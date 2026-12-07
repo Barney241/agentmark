@@ -1,6 +1,7 @@
 package acceptance
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -41,7 +42,10 @@ func appendToDefinition(taskDir, text string) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, append(raw, []byte("\n"+text+"\n")...), 0o644)
+	if len(raw) > 0 && !bytes.HasSuffix(raw, []byte("\n")) {
+		raw = append(raw, '\n')
+	}
+	return os.WriteFile(path, append(raw, []byte(text+"\n")...), 0o644)
 }
 
 func (w *world) taskDeclaresSandbox(setting string) error {
@@ -135,13 +139,13 @@ func (w *world) queuedBigTestsJobs(budget string, count int, memory string) erro
 	if err := w.app.Save(settings); err != nil {
 		return err
 	}
-	bytes, err := taskpack.ParseSize(memory)
+	memoryBytes, err := taskpack.ParseSize(memory)
 	if err != nil {
 		return err
 	}
 	probe := &budgetProbe{}
 	for i := range count {
-		jobID, err := w.queueTestsJobWithMemory(fmt.Sprintf("budget-%d", i), bytes)
+		jobID, err := w.queueTestsJobWithMemory(fmt.Sprintf("budget-%d", i), memoryBytes)
 		if err != nil {
 			return err
 		}
