@@ -169,6 +169,7 @@ type SubmissionDetail struct {
 	Canary     *model.CanaryResult  `json:"canary"`
 	Judge      *model.JudgeVerdicts `json:"judge"`
 	Override   *model.Override      `json:"override"`
+	Sandbox    model.SandboxLimits  `json:"sandbox"`
 	Findings   []FindingView        `json:"findings"`
 	Audit      []AuditView          `json:"audit"`
 }
@@ -196,6 +197,7 @@ func showSubmission(e *core.RequestEvent) error {
 		diff = diff[:maxDiffResponse]
 	}
 	detail.Diff = string(diff)
+	detail.Sandbox = material.Task.Limits
 	_ = submission.UnmarshalJSONField("diff_stats", &detail.DiffStats)
 	_ = submission.UnmarshalJSONField("answers", &detail.Answers)
 	if t := material.Trajectory; t != nil {

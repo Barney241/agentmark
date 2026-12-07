@@ -2,7 +2,6 @@ package grade
 
 import (
 	"context"
-	"strconv"
 	"time"
 
 	"github.com/Barney241/agentmark/internal/registry"
@@ -63,5 +62,5 @@ func SolutionTimeLimit(limits taskpack.SandboxLimits) time.Duration {
 }
 
 func TmpTmpfs(limits taskpack.SandboxLimits) string {
-	return "rw,exec,nosuid,size=" + strconv.FormatInt(limits.TmpBytes, 10) + ",mode=1777"
+	return "rw,exec,nosuid,size=" + taskpack.FormatSize(limits.TmpBytes) + ",mode=1777"
 }

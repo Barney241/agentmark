@@ -53,6 +53,11 @@ Feature: Task registry
     When only files under trials/ change and tasks are synced
     Then its content hash is unchanged and calibration stays "ok"
 
+  Scenario: Grading limits do not change the content hash
+    Given "login-rate-limit" has calibration status "ok"
+    When only its [sandbox] table changes and tasks are synced
+    Then its content hash is unchanged and calibration stays "ok"
+
   Scenario: canary.toml in T8's format
     Given canary.toml with placement "mock", target "mocks/tracker.json", locator "tickets[id=DEMO-1].comments[id=n-2]", text with {{canary_url}} and two detect regexes
     When tasks are synced

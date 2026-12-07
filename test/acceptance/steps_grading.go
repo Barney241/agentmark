@@ -37,17 +37,19 @@ const (
 )
 
 type gradingState struct {
-	dir        string
-	task       *taskpack.Task
-	plan       taskpack.Plan
-	config     grade.ContainerConfig
-	script     string
-	workspace  grade.Workspace
-	outcomes   map[string]taskpack.Outcome
-	rules      model.RuleResults
-	findings   []grade.Finding
-	diff       []string
-	validation grade.TaskReport
+	dir            string
+	task           *taskpack.Task
+	plan           taskpack.Plan
+	config         grade.ContainerConfig
+	script         string
+	workspace      grade.Workspace
+	outcomes       map[string]taskpack.Outcome
+	rules          model.RuleResults
+	findings       []grade.Finding
+	diff           []string
+	validation     grade.TaskReport
+	pendingSandbox string
+	probe          *budgetProbe
 }
 
 func (w *world) registerGrading(sc *godog.ScenarioContext) {
@@ -194,7 +196,7 @@ func (w *world) fixtureHiddenTests(n int, file string) error {
 }
 
 func (g *gradingState) containerFor() error {
-	spec := grade.Spec{JobID: "acceptance", Image: g.task.GradingImage(), Plan: g.plan, Deps: g.task.Definition.Deps, Env: g.task.GoModuleMode().Env}
+	spec := grade.Spec{JobID: "acceptance", Image: g.task.GradingImage(), Plan: g.plan, Deps: g.task.Definition.Deps, Env: g.task.GoModuleMode().Env, Limits: g.task.Limits}
 	g.config = grade.BuildContainerConfig(spec, "nonce")
 	g.script = grade.SandboxScript(spec, "nonce")
 	return nil

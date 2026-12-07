@@ -73,6 +73,23 @@ Feature: Grading sandbox and rules
     When the 300 s timeout passes
     Then the container is killed and correctness_ratio is 0 with finding "tests timed out"
 
+  Scenario Outline: A task raises its grading limits up to the server maximum
+    Given the task declares [sandbox] <setting>
+    When Ada's submission is graded
+    Then the container gets <limit>
+
+    Examples:
+      | setting         | limit                                                    |
+      | tmp = "3g"      | tmpfs /tmp 3g                                            |
+      | memory = "3g"   | memory 3g and swap 3g                                    |
+      | cpus = 2.5      | 2.5 cpus                                                 |
+      | timeout_s = 600 | a 600 s timeout and validation allows the solution 300 s |
+
+  Scenario: Grading limits above the server maximum are rejected, never clamped
+    Given settings.sandbox_max_memory is "4g"
+    And the task declares [sandbox] memory = "5g"
+    Then pack validate and registry sync both reject the task with "[sandbox] above the server maximum" naming "memory 5g is above the server maximum 4g"
+
   Scenario: Network access is impossible
     Given Ada's code calls an external API in an init function
     Then the call fails inside the sandbox and the tests decide the outcome
@@ -160,6 +177,10 @@ Feature: Grading sandbox and rules
   Scenario: Grading queue under load
     Given 30 submissions arrive within one minute and settings.workers_tests is 2
     Then at most 2 grading containers run at once and every submission is graded
+
+  Scenario: Big tasks queue under the tests memory budget
+    Given settings.tests_memory_budget is "8g" and 3 queued tests jobs whose tasks declare memory "3g"
+    Then at most 2 of them hold the sandbox at once and all 3 finish
 
   Scenario: Docker unavailable
     Given the docker socket is not reachable
