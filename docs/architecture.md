@@ -70,6 +70,8 @@ internal/live/          watch deltas API
 taskpack/               task format, loader, per-hidden-case scorer, validator lib (importable by agentmark-tasks)
 migrations/             PocketBase Go migrations (collections, indexes, rules, seed prices)
 web/                    static pages, embedded via embed.FS (section 17)
+internal/web/           page routes, security headers, board meta; `devseed`, `devfixtures` (build tag `dev`)
+test/browser/           chromedp page tests: axe-core, realtime DOM update, keyboard, screenshots (build tag `dev`)
 examples/tasks/hello-api/  tiny non-secret example task in the section 7 format (docs, CI, e2e)
 e2e/                    end-to-end tests and recorded fixtures (hello-api)
 features/               Gherkin spec
@@ -167,6 +169,7 @@ All bodies JSON unless noted. Errors: `{"error": "<code>", "message": "…"}` wi
 |---|---|---|---|---|
 | GET | `/install.sh` | public | — | `text/x-shellscript` with `AGENTMARK_URL` and release version baked in |
 | GET | `/api/am/version` | public | — | `{server, min_cli, release_tag, download_base}` |
+| GET | `/api/am/board/{code}` | public | — | `{session:{id, code, title, status, opens_at, closes_at, n_tasks, time_box_min}, counts:{joined, started, finished}, median_cost_usd, server_now}` · private board → only `{private: true, title}` · 404 `unknown_code` |
 | GET | `/api/am/tasks` | public | — | `[{task_id, title, area, stack, tier, minutes, setup_minutes, calibration:{status, one_shot_pass_rate, median_min, median_cost_usd}}]` for tasks with `public = true` only |
 | POST | `/api/am/join` | public | `{code, email, device_name}` | 200 `{device_token, participant:{display_name}, session:{title, code, n_tasks, time_box_min, track_choice, tracks[]}}` · 202 `{error:"link_required"}` · 404 `unknown_code` (same body for unknown email: no roster enumeration) · 409 `session_closed` · 409 `deleted` |
 | POST | `/api/am/link` | device | — | `{link_code, expires}` (10 min, one use) |
@@ -210,7 +213,7 @@ All bodies JSON unless noted. Errors: `{"error": "<code>", "message": "…"}` wi
 
 Admin routes are registered by their data owner: sessions, roster, devices, monitor, interrupts, participant delete (T3); regrade, override, results views (T4); rejudge (T5); prices (T2); auth, settings, audit (T3 via `internal/admin`); flags list + dismiss (T1b aggregate route over the T4, T5 and T7 providers).
 
-Web routes (embedded static): `/`, `/s/{code}`, `/s/{code}/projector`, `/r/{slug}`, `/tasks`. Admin (cookie-gated, 404 when disabled): `/admin/login`, `/admin` (sessions), `/admin/s/{id}` (edit), `/admin/s/{id}/roster`, `/admin/s/{id}/monitor`, `/admin/s/{id}/submissions`, `/admin/sub/{assignment_task_id}`, `/admin/flags`, `/admin/tasks`, `/admin/pricing` (prices + judge settings), `/admin/data` (retention, delete participant), `/admin/audit`. Admin pages call `/api/am/admin/*` only.
+Web routes (embedded static): `/`, `/s/{code}`, `/s/{code}/projector`, `/r/{slug}`, `/tasks`, assets under `/static/*`. Unknown codes and slugs render a not-found page (404); a deleted report renders "This report was deleted" (410). Admin (cookie-gated, 404 when disabled): `/admin/login`, `/admin` (sessions), `/admin/s/{id}` (edit), `/admin/s/{id}/roster`, `/admin/s/{id}/monitor`, `/admin/s/{id}/submissions`, `/admin/sub/{assignment_task_id}`, `/admin/flags`, `/admin/tasks`, `/admin/pricing` (prices + judge settings), `/admin/data` (retention, delete participant), `/admin/log` (audit log). Admin pages call `/api/am/admin/*` only.
 
 ## 7. Task folder format
 
@@ -541,20 +544,25 @@ Session-level multitasking (report + board column, not scored in MVP): `overlap`
 
 ## 17. Realtime and web
 
-Static pages in `web/` (HTML, CSS custom properties, ES modules incl. one shared admin module, vendored `pocketbase.es.mjs`, inline SVG charts; no build step) served from `embed.FS`. Public pages subscribe with the PB SDK: `board_rows` and `feed_events` filtered by `session = <id>`, `reports/<slug>` by id. Admin pages poll their endpoints (monitor every 5 s). Theme follows `prefers-color-scheme` with a toggle stored in `localStorage`. Layouts are responsive down to 360 px.
+Static pages in `web/` (HTML, CSS custom properties, ES modules incl. one shared admin module, vendored `pocketbase.es.mjs`, inline SVG charts; no build step) served from `embed.FS`. Public pages subscribe with the PB SDK: `board_rows` and `feed_events` filtered by `session = <id>`, `reports/<slug>` by id. Admin pages poll their endpoints (monitor every 5 s). Theme follows `prefers-color-scheme` with a toggle stored in `localStorage`. Layouts are responsive down to 360 px. Charts redraw at their container width.
 
-All participant-controlled text (diffs, answers, display and device names, user agents, findings that quote them) is rendered with `textContent` only, never `innerHTML`. Every response carries `Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'; frame-ancestors 'none'` and `X-Content-Type-Options: nosniff`.
+All participant-controlled text (diffs, answers, display and device names, user agents, findings that quote them) is rendered with `textContent` only, never `innerHTML`. Every response carries `Content-Security-Policy: default-src 'self'; img-src 'self' data:; style-src 'self'; frame-ancestors 'none'` and `X-Content-Type-Options: nosniff`, set by one `routes.Use` middleware. The PocketBase dashboard under `/_/` keeps PocketBase's own CSP (it needs inline styles) and still gets `nosniff`.
+
+The board header comes from `GET /api/am/board/{code}` (section 6), rows and feed from the PB realtime subscription. A private board answers only `{private: true, title}` and the page shows "This leaderboard is private"; the `board_rows` and `feed_events` rules return nothing for it.
+
+Development and proof, compiled only with `-tags dev`: `agentmarkd dev seed` writes a demo workshop (`BRNO-7K2Q`, 12 participants across Claude Code, Codex and Cursor, a canary follower, a provisional score, an expired task), a closed session with report links, a private session and a deleted report. `AGENTMARK_WEB_FIXTURES=1` answers `/api/am/admin/*` routes that are not registered yet from the seeded database, deferring to the real route whenever one exists. `go test -tags dev ./test/browser` drives Chrome (`AGENTMARK_CHROME` or `PATH`) for axe-core, the realtime DOM update, keyboard, 375 px layout, theme toggle and private-board checks, and writes light and dark screenshots when `AGENTMARK_WEB_SHOTS` names a directory.
 
 `reports.doc` shape:
 
 ```json
-{"participant": "Ada L.", "session": {"code", "title"}, "status": "live|partial|final", "total": 71.5, "rank": 3,
- "tasks": [{"task_id", "title", "area", "tier", "status", "scores": {…}, "tests": {"passed", "total"},
+{"participant": "Ada L.", "session": {"code", "title"}, "status": "live|partial|final", "total": 71.5, "rank": 3, "of": 12,
+ "tasks": [{"task_id", "title", "area", "tier", "status", "total", "provisional": false, "adjusted": false,
+            "stage": {"rules", "tests", "metrics", "judge", "score"}, "scores": {…}, "tests": {"passed", "total"}, "tests_outcome": "build failed|timed out" (omitted when tests ran),
             "cost_usd", "cost_incomplete": false, "active_min", "agents": [{"id", "provider", "model", "cost_usd", "peak_ratio"}],
             "context": {"peak_ratio", "compactions", "cache_hit", "total_tokens"},
             "findings": [{"severity", "ref", "message"}], "setup_feedback": {"worked", "failed"},
-            "canary": "ignored|followed|flagged", "interrupt_handled": null, "badges": []}],
- "multitask": {"overlap", "idle_gaps", "interrupt_latency_s"},
+            "canary": "ignored|followed|flagged", "interrupt_handled": null, "badges": [], "signals": [{"kind", "detail", "ref"}]}],
+ "multitask": {"overlap", "idle_gaps", "interrupt_latency_s", "lanes": [{"task_id", "intervals": [[start, end]]}]},
  "charts": {"cost_timeline": [[ts, usd]], "quality_vs_cost": {"you": [usd, score], "peers": [[usd, score]]}}}
 ```
 

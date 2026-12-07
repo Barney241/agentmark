@@ -1,0 +1,15 @@
+{{define "body"}}{{template "topbar" .}}
+<main id="main" class="container page board-page" tabindex="-1">
+<div data-root>
+<div class="board-head">
+<div class="skeleton skeleton-line w-30"></div>
+<div class="skeleton skeleton-title w-60"></div>
+<div class="stat-row"><div class="skeleton skeleton-stat"></div><div class="skeleton skeleton-stat"></div><div class="skeleton skeleton-stat"></div><div class="skeleton skeleton-stat"></div></div>
+</div>
+<div class="board-layout">
+<div class="card board-card"><div class="skeleton skeleton-row"></div><div class="skeleton skeleton-row"></div><div class="skeleton skeleton-row"></div><div class="skeleton skeleton-row"></div><div class="skeleton skeleton-row"></div></div>
+<div class="card feed-card"><div class="skeleton skeleton-line w-40"></div><div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line"></div><div class="skeleton skeleton-line"></div></div>
+</div>
+</div>
+</main>
+{{template "footer" .}}{{end}}

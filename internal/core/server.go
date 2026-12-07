@@ -17,6 +17,7 @@ import (
 	"github.com/Barney241/agentmark/internal/logx"
 	"github.com/Barney241/agentmark/internal/registry/boot"
 	"github.com/Barney241/agentmark/internal/registry/routes"
+	"github.com/Barney241/agentmark/internal/registry/servercmd"
 	_ "github.com/Barney241/agentmark/migrations"
 	"github.com/spf13/cobra"
 )
@@ -39,6 +40,9 @@ func NewServer(version string, getenv config.Getenv, args []string) (*pocketbase
 	app.RootCmd.Version = version
 	app.RootCmd.SetVersionTemplate("{{.Version}}\n")
 	app.RootCmd.AddCommand(newPackCommand())
+	for _, cmd := range servercmd.All() {
+		app.RootCmd.AddCommand(cmd.New(app))
+	}
 
 	var cfg config.Config
 	loaded := false

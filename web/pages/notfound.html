@@ -1,0 +1,10 @@
+{{define "body"}}{{template "topbar" .}}
+<main id="main" class="container page" tabindex="-1">
+<div class="state state-page">
+<svg class="state-art" viewBox="0 0 120 80" aria-hidden="true"><rect x="10" y="14" width="100" height="56" rx="10" class="art-card"/><path d="M28 50l14-16 12 10 10-8 18 18" class="art-line"/><circle cx="88" cy="30" r="5" class="art-dot"/></svg>
+<h1 class="state-title">{{.Heading}}</h1>
+<p class="state-text">{{.Message}}</p>
+<div class="state-actions"><a class="btn btn-secondary" href="/">Go to the start page</a><a class="btn btn-ghost" href="/tasks">Browse tasks</a></div>
+</div>
+</main>
+{{template "footer" .}}{{end}}

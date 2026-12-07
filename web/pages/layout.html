@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}}</title>
+{{with .Description}}<meta name="description" content="{{.}}">{{end}}
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#fafafa" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0c0c10" media="(prefers-color-scheme: dark)">
+{{with .OG}}<meta property="og:type" content="website">
+<meta property="og:site_name" content="agentmark">
+<meta property="og:title" content="{{.Title}}">
+<meta property="og:description" content="{{.Description}}">
+<meta property="og:url" content="{{.URL}}">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="{{.Title}}">
+<meta name="twitter:description" content="{{.Description}}">
+{{end}}{{range $key, $value := .Meta}}<meta name="am:{{$key}}" content="{{$value}}">
+{{end}}<link rel="icon" href="/static/img/mark.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/static/css/app.css">
+<script src="/static/js/theme.js"></script>
+{{range .Scripts}}<script type="module" src="{{.}}"></script>
+{{end}}</head>
+<body class="{{.BodyClass}}">
+<a class="skip-link" href="#main">Skip to content</a>
+{{template "body" .}}
+</body>
+</html>

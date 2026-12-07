@@ -1,0 +1,14 @@
+{{define "body"}}<main id="main" class="auth-wrap" tabindex="-1">
+<div class="auth-card card">
+<a class="brand" href="/">{{template "mark"}}<span>agentmark</span><span class="brand-tag">admin</span></a>
+<h1 class="auth-title">Sign in</h1>
+<p class="muted">Use the organizer secret from <code>AGENTMARK_ADMIN_SECRET</code>. Your name goes into the audit log.</p>
+<form class="form" method="post" data-login novalidate>
+<div class="field"><label for="name">Your name</label><input class="input" id="name" name="name" autocomplete="name" required maxlength="80" placeholder="Organizer"></div>
+<div class="field"><label for="secret">Admin secret</label><input class="input" id="secret" name="secret" type="password" autocomplete="current-password" required></div>
+<p class="form-error" data-error role="alert" hidden></p>
+<button class="btn btn-primary btn-block" type="submit">Sign in</button>
+</form>
+</div>
+<div class="auth-theme">{{template "theme-toggle"}}</div>
+</main>{{end}}
