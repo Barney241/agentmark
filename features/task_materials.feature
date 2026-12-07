@@ -90,3 +90,8 @@ Feature: Task materials
   Scenario: Task built from an OSS repo
     Given "slow-reports" is based on an MIT repo pinned at a commit
     Then its task dir contains the upstream LICENSE unchanged
+
+  Scenario: TASK.md and status list protected files
+    When Ada opens TASK.md
+    Then TASK.md lists "go.mod" under protected files with "these files are restored before grading; changes to them are discarded"
+    And "agentmark status" lists "go.mod" with the same note

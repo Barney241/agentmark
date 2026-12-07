@@ -58,6 +58,7 @@ func (w *world) register(sc *godog.ScenarioContext) {
 	w.registerSubmission(sc)
 	w.registerIdentity(sc)
 	w.registerSessions(sc)
+	w.registerMaterials(sc)
 }
 
 func (w *world) setUp() error {
