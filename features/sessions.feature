@@ -95,3 +95,9 @@ Feature: Sessions
   Scenario: Session close freezes scores
     When the admin closes the session
     Then all running runs end, unsubmitted tasks expire, efficiency medians are final and scores stop being provisional
+
+  Scenario: Task setup runs before the clock starts
+    Given task "login-rate-limit" has setup "touch .setup-done" with setup_minutes 5
+    When Ada runs "agentmark start"
+    Then the CLI prints "setting up… (≤ 5 min)" and runs the setup in the task dir
+    And her clock starts when setup finishes, not later than 5 minutes after start

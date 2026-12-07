@@ -5,6 +5,8 @@ import (
 	m "github.com/pocketbase/pocketbase/migrations"
 )
 
+const taskPoolLimit = 999
+
 type addedField struct {
 	collection string
 	field      core.Field
@@ -34,10 +36,26 @@ func addParticipantLoopFields(app core.App) error {
 			return err
 		}
 	}
-	return nil
+	return setTaskPoolLimit(app, taskPoolLimit)
+}
+
+func setTaskPoolLimit(app core.App, limit int) error {
+	sessions, err := app.FindCollectionByNameOrId("sessions")
+	if err != nil {
+		return err
+	}
+	pool, ok := sessions.Fields.GetByName("task_pool").(*core.RelationField)
+	if !ok {
+		return nil
+	}
+	pool.MaxSelect = limit
+	return app.Save(sessions)
 }
 
 func removeParticipantLoopFields(app core.App) error {
+	if err := setTaskPoolLimit(app, 0); err != nil {
+		return err
+	}
 	for _, added := range participantLoopFields() {
 		collection, err := app.FindCollectionByNameOrId(added.collection)
 		if err != nil {

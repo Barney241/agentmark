@@ -86,6 +86,18 @@ func TestReportRunIsHidden(t *testing.T) {
 	}
 }
 
+func TestSessionTaskPoolHoldsManyTasks(t *testing.T) {
+	app := apptest.New(t, apptest.Config(t, nil))
+	sessions, err := app.FindCollectionByNameOrId("sessions")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pool, ok := sessions.Fields.GetByName("task_pool").(*core.RelationField)
+	if !ok || !pool.IsMultiple() {
+		t.Fatalf("sessions.task_pool must accept many tasks, got %+v", pool)
+	}
+}
+
 func TestOneRunIndexIgnoresResetRuns(t *testing.T) {
 	app := apptest.New(t, apptest.Config(t, nil))
 	session := save(t, app, "sessions", map[string]any{"code": "TEST-0001", "n_tasks": 1})

@@ -9,6 +9,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -341,11 +342,11 @@ func MultipartBody(meta SubmissionMeta, diff, trajectory []byte) ([]byte, string
 	return buffer.Bytes(), writer.FormDataContentType(), nil
 }
 
-func (c *Client) absolute(path string) string {
-	if strings.HasPrefix(path, "http://") || strings.HasPrefix(path, "https://") {
-		return path
+func (c *Client) absolute(link string) string {
+	if parsed, err := url.Parse(link); err == nil && parsed.IsAbs() {
+		return c.Server + parsed.EscapedPath()
 	}
-	return c.Server + path
+	return c.Server + link
 }
 
 func (c *Client) request(ctx context.Context, method, url string, body io.Reader, contentType string) (*http.Request, error) {

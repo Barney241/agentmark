@@ -36,6 +36,7 @@ type world struct {
 	cleanups    []func()
 	traj        *transcriptWorld
 	pricing     *costWorld
+	loopState   *loopWorld
 }
 
 func newWorld() *world { return &world{} }
@@ -53,6 +54,8 @@ func (w *world) register(sc *godog.ScenarioContext) {
 	w.registerTranscripts(sc)
 	w.registerCost(sc)
 	w.registerPrivacy(sc)
+	w.registerIdentity(sc)
+	w.registerSessions(sc)
 }
 
 func (w *world) setUp() error {

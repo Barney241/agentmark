@@ -71,6 +71,9 @@ func deviceName() string {
 
 func formatRemaining(d time.Duration) string {
 	d = d.Round(time.Second)
+	if d >= time.Hour {
+		d = d.Round(time.Minute)
+	}
 	hours := int(d.Hours())
 	minutes := int(d.Minutes()) % 60
 	seconds := int(d.Seconds()) % 60
