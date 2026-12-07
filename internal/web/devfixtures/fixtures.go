@@ -24,9 +24,7 @@ type fixture struct {
 }
 
 func table() []fixture {
-	return []fixture{
-		{http.MethodPost, "/api/am/admin/results/{id}/rejudge", rejudge},
-	}
+	return []fixture{}
 }
 
 func Enable() {

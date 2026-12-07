@@ -30,10 +30,10 @@ func init() {
 }
 
 func JudgeJob(ctx context.Context, app core.App, job *core.Record) error {
-	if !Enabled() {
-		return fmt.Errorf("%w: %w", worker.ErrWaiting, ErrDisabled)
-	}
 	atID := job.GetString("assignment_task")
+	if !Enabled() {
+		return scoreWithoutVerdict(app, atID, fmt.Errorf("%w: %w", worker.ErrWaiting, ErrDisabled))
+	}
 	in, err := LoadInputs(app, atID)
 	if err != nil {
 		return err
@@ -41,7 +41,7 @@ func JudgeJob(ctx context.Context, app core.App, job *core.Record) error {
 	settings := JudgeSettings(app, atID, job)
 	outcome, err := Run(ctx, Default.Get(), in, settings)
 	if err != nil {
-		return classify(job, err)
+		return scoreWithoutVerdict(app, atID, classify(job, err))
 	}
 	return app.RunInTransaction(func(tx core.App) error {
 		if err := store.UpdateResult(tx, atID, map[string]any{"judge": outcome.Verdicts}); err != nil {
@@ -62,6 +62,17 @@ func classify(job *core.Record, err error) error {
 		job.Set("attempts", len(worker.RetryBackoff)+1)
 	}
 	return err
+}
+
+func scoreWithoutVerdict(app core.App, atID string, cause error) error {
+	stages, err := worker.Stage(app, atID)
+	if err == nil && (stages.Score != model.StageDone || !errors.Is(cause, worker.ErrWaiting)) {
+		err = worker.Enqueue(app, model.JobScore, atID)
+	}
+	if err != nil {
+		return errors.Join(cause, err)
+	}
+	return cause
 }
 
 func processFindings(process *model.ProcessVerdict) []grade.Finding {

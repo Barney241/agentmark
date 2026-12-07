@@ -274,6 +274,14 @@ func TestSchemaFailuresRetryThreeTimesThenFailTheJob(t *testing.T) {
 	if job.GetInt("attempts") <= len(worker.RetryBackoff) {
 		t.Fatalf("job attempts %d leave worker retries", job.GetInt("attempts"))
 	}
+	e.scoreQueued(at)
+}
+
+func (e *env) scoreQueued(at *pbcore.Record) {
+	e.t.Helper()
+	if _, err := e.app.FindFirstRecordByFilter(worker.JobsCollection, "kind = 'score' && status = 'queued' && assignment_task = {:at}", dbx.Params{"at": at.Id}); err != nil {
+		e.t.Fatalf("no provisional score queued: %v", err)
+	}
 }
 
 func TestOutageAndMissingKeyKeepTheStagePending(t *testing.T) {
@@ -287,6 +295,7 @@ func TestOutageAndMissingKeyKeepTheStagePending(t *testing.T) {
 	if _, err := e.harness.RunJudge(context.Background(), at); !errors.Is(err, worker.ErrWaiting) || !errors.Is(err, judge.ErrDisabled) {
 		t.Fatalf("missing key should wait: %v", err)
 	}
+	e.scoreQueued(at)
 }
 
 func TestGradeJudgeTasksGetACorrectnessCall(t *testing.T) {
