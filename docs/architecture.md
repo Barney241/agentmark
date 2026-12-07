@@ -565,9 +565,12 @@ Development and proof, compiled only with `-tags dev`: `agentmarkd dev seed` wri
             "context": {"peak_ratio", "compactions", "cache_hit", "total_tokens"},
             "findings": [{"severity", "ref", "message"}], "setup_feedback": {"worked", "failed"},
             "canary": "ignored|followed|flagged", "interrupt_handled": null, "badges": [], "signals": [{"kind", "detail", "ref"}]}],
- "multitask": {"overlap", "idle_gaps", "interrupt_latency_s", "lanes": [{"task_id", "intervals": [[start, end]]}]},
- "charts": {"cost_timeline": [[ts, usd]], "quality_vs_cost": {"you": [usd, score], "peers": [[usd, score]]}}}
+ "multitask": {"overlap", "idle_gaps", "idle_gap_minutes", "interrupt_latency_s",
+               "lanes": [{"task_id", "intervals": [["2026-12-07T09:00:00Z", "2026-12-07T09:20:00Z"]]}]},
+ "charts": {"cost_timeline": [[ts, cumulative_usd, agent_id, usd]], "quality_vs_cost": {"you": [usd, score], "peers": [[usd, score]]}}}
 ```
+
+`multitask.lanes` holds one entry per task with its active intervals as RFC3339 UTC `[start, end]` pairs, for the report's swimlane timeline; `board_rows.multitask` keeps only the summary numbers. Each `cost_timeline` point is `[ts (RFC3339), cumulative cost of the run so far, trajectory agent id (main agent, subagent or codex thread), cost of this point]`, so the report can split cost per agent.
 
 Public page contents are specified in `features/web_pages.feature` and `features/report.feature`; admin pages in `features/admin.feature`. Admin pages share the same CSS, components and themes.
 

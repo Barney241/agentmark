@@ -603,3 +603,57 @@ func (p *pipeline) namesake(of *pbcore.Record, email, token string) *pbcore.Reco
 		"task_token": token, "canary_token": "can_" + token,
 	})
 }
+
+func TestReportCarriesActivityLanesAndCostPerAgent(t *testing.T) {
+	p := newPipeline(t)
+	ada := p.participant("Ada")
+	p.submit(ada, p.diff, trajectoryFor(p.diff))
+	p.drain()
+	start := time.Date(2026, 12, 7, 9, 0, 0, 0, time.UTC)
+	record, err := p.app.FindFirstRecordByFilter("results", "assignment_task = {:at}", dbx.Params{"at": ada.Id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	record.Set("metrics", model.TaskMetrics{
+		CostUSD:         0.75,
+		ActiveS:         1200,
+		ActiveIntervals: []model.Interval{{Start: start, End: start.Add(20 * time.Minute)}},
+		CostTimeline:    []model.CostPoint{{TS: start.Add(time.Minute), Agent: "a1", USD: 0.5}, {TS: start.Add(2 * time.Minute), Agent: "sub-1", USD: 0.25}},
+	})
+	if err := p.app.Save(record); err != nil {
+		t.Fatal(err)
+	}
+	if err := score.ProjectAssignment(p.app, ada.Id); err != nil {
+		t.Fatal(err)
+	}
+	report, err := p.app.FindFirstRecordByFilter("reports", "run = {:run}", dbx.Params{"run": ada.GetString("run")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		Multitask struct {
+			Lanes []struct {
+				TaskID    string      `json:"task_id"`
+				Intervals [][2]string `json:"intervals"`
+			} `json:"lanes"`
+		} `json:"multitask"`
+		Charts struct {
+			CostTimeline [][4]any `json:"cost_timeline"`
+		} `json:"charts"`
+	}
+	if err := report.UnmarshalJSONField("doc", &doc); err != nil {
+		t.Fatal(err)
+	}
+	lanes := doc.Multitask.Lanes
+	if len(lanes) != 1 || lanes[0].TaskID != packtest.ExampleTaskID || len(lanes[0].Intervals) != 1 || lanes[0].Intervals[0] != [2]string{"2026-12-07T09:00:00Z", "2026-12-07T09:20:00Z"} {
+		t.Fatalf("lanes %+v", lanes)
+	}
+	points := doc.Charts.CostTimeline
+	if len(points) != 2 || points[0][2] != "a1" || points[1][2] != "sub-1" || points[1][1] != 0.75 || points[1][3] != 0.25 {
+		t.Fatalf("cost timeline %v", points)
+	}
+	row := p.boardRow(ada)
+	if strings.Contains(row.GetString("multitask"), "lanes") {
+		t.Fatalf("board row multitask carries lanes: %s", row.GetString("multitask"))
+	}
+}

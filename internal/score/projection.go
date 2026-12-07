@@ -75,7 +75,7 @@ type QualityVsCost struct {
 }
 
 type ReportCharts struct {
-	CostTimeline  [][2]any      `json:"cost_timeline"`
+	CostTimeline  [][4]any      `json:"cost_timeline"`
 	QualityVsCost QualityVsCost `json:"quality_vs_cost"`
 }
 
@@ -87,8 +87,26 @@ type ReportDoc struct {
 	Rank        int                `json:"rank"`
 	Of          int                `json:"of"`
 	Tasks       []ReportTask       `json:"tasks"`
-	Multitask   Multitask          `json:"multitask"`
+	Multitask   ReportMultitask    `json:"multitask"`
 	Charts      ReportCharts       `json:"charts"`
+}
+
+type ReportMultitask struct {
+	Multitask
+	Lanes []ActivityLane `json:"lanes"`
+}
+
+type ActivityLane struct {
+	TaskID    string      `json:"task_id"`
+	Intervals [][2]string `json:"intervals"`
+}
+
+func activityLane(task ReportTask) ActivityLane {
+	lane := ActivityLane{TaskID: task.TaskID, Intervals: make([][2]string, 0, len(task.Activity.Intervals))}
+	for _, interval := range task.Activity.Intervals {
+		lane.Intervals = append(lane.Intervals, [2]string{interval.Start.UTC().Format(time.RFC3339), interval.End.UTC().Format(time.RFC3339)})
+	}
+	return lane
 }
 
 func BoardRowID(runID string) string {
@@ -279,28 +297,30 @@ func buildDoc(run, session, participant *core.Record, tasks []ReportTask) Report
 		Participant: participant.GetString("display_name"),
 		Session:     ReportSession{Code: session.GetString("code"), Title: session.GetString("title")},
 		Tasks:       tasks,
-		Charts:      ReportCharts{CostTimeline: [][2]any{}, QualityVsCost: QualityVsCost{Peers: [][2]float64{}}},
+		Charts:      ReportCharts{CostTimeline: [][4]any{}, QualityVsCost: QualityVsCost{Peers: [][2]float64{}}},
 	}
 	doc.Status = reportStatus(run, session, tasks)
 	totals := make([]float64, 0, len(tasks))
 	var activity []TaskActivity
+	lanes := make([]ActivityLane, 0, len(tasks))
 	var timeline []model.CostPoint
 	var lastSubmission time.Time
 	for _, task := range tasks {
 		totals = append(totals, task.Total)
 		activity = append(activity, task.Activity)
+		lanes = append(lanes, activityLane(task))
 		timeline = append(timeline, task.CostTimeline...)
 		if task.SubmittedAt.After(lastSubmission) {
 			lastSubmission = task.SubmittedAt
 		}
 	}
 	doc.Total = SessionTotal(totals, len(tasks))
-	doc.Multitask = ComputeMultitask(activity, lastSubmission)
+	doc.Multitask = ReportMultitask{Multitask: ComputeMultitask(activity, lastSubmission), Lanes: lanes}
 	sort.Slice(timeline, func(i, j int) bool { return timeline[i].TS.Before(timeline[j].TS) })
 	cumulative := 0.0
 	for _, point := range timeline {
 		cumulative += point.USD
-		doc.Charts.CostTimeline = append(doc.Charts.CostTimeline, [2]any{point.TS, round2(cumulative*100) / 100})
+		doc.Charts.CostTimeline = append(doc.Charts.CostTimeline, [4]any{point.TS, round2(cumulative*100) / 100, point.Agent, point.USD})
 	}
 	return doc
 }
@@ -394,7 +414,7 @@ func upsertBoardRow(app core.App, run, session, participant *core.Record, doc Re
 	row.Set("total", Round1(doc.Total))
 	row.Set("cost_usd", round2(doc.costUSD()))
 	row.Set("badges", doc.badges())
-	row.Set("multitask", doc.Multitask)
+	row.Set("multitask", doc.Multitask.Multitask)
 	return app.Save(row)
 }
 
