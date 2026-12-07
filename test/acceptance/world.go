@@ -62,6 +62,7 @@ func (w *world) register(sc *godog.ScenarioContext) {
 	w.registerGrading(sc)
 	w.registerSandbox(sc)
 	w.registerTaskRegistry(sc)
+	w.registerTaskImages(sc)
 	w.registerTranscripts(sc)
 	w.registerCost(sc)
 	w.registerPrivacy(sc)

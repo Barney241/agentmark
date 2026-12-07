@@ -271,7 +271,11 @@ func (t *Task) checkDeps(ctx context.Context, images ImageInspector) {
 	}
 	for _, dep := range t.Definition.Deps {
 		ok, err := images.HasPath(ctx, t.GradingImage(), "/deps/"+strings.TrimPrefix(dep, "/"))
-		if err != nil || !ok {
+		if err != nil {
+			t.addProblem(ReasonImageUnavailable, err.Error())
+			return
+		}
+		if !ok {
 			t.addProblem(ReasonMissingDepsPath, dep)
 		}
 	}

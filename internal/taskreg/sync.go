@@ -32,6 +32,7 @@ const (
 type Rejection struct {
 	TaskID  string   `json:"task_id"`
 	Reasons []string `json:"reasons"`
+	Kept    bool     `json:"kept"`
 }
 
 type Result struct {
@@ -99,6 +100,14 @@ func Sync(ctx context.Context, app core.App) (Result, error) {
 		if err != nil {
 			return result, err
 		}
+		if !task.Valid() && existing != nil && existing.GetBool("active") && onlyImageUnavailable(task) {
+			kept := rejection(task)
+			kept.Kept = true
+			result.Rejected = append(result.Rejected, kept)
+			logx.Warn(app, "task image unavailable; keeping the last good task", "task_id", task.ID(), "content_hash", existing.GetString("content_hash"), "reasons", kept.Reasons)
+			active[task.ID()] = true
+			continue
+		}
 		if !task.Valid() {
 			result.Rejected = append(result.Rejected, rejection(task))
 			logx.Warn(app, "task rejected", "task_id", task.ID(), "reasons", rejection(task).Reasons)
@@ -146,6 +155,15 @@ func rejection(task *taskpack.Task) Rejection {
 		reasons = append(reasons, problem.Reason)
 	}
 	return Rejection{TaskID: task.ID(), Reasons: reasons}
+}
+
+func onlyImageUnavailable(task *taskpack.Task) bool {
+	for _, problem := range task.Problems {
+		if problem.Reason != taskpack.ReasonImageUnavailable {
+			return false
+		}
+	}
+	return len(task.Problems) > 0
 }
 
 func findTask(app core.App, taskID string) (*core.Record, error) {
