@@ -58,7 +58,7 @@ func adminPages(s *site) []pageCase {
 		{name: "admin-tasks", path: "/admin/tasks", ready: `.admin-main table`, admin: true},
 		{name: "admin-pricing", path: "/admin/pricing", ready: `.admin-main table`, admin: true},
 		{name: "admin-data", path: "/admin/data", ready: `.danger-zone`, admin: true},
-		{name: "admin-audit", path: "/admin/audit", ready: `.admin-main table`, admin: true},
+		{name: "admin-audit", path: "/admin/log", ready: `.admin-main table`, admin: true},
 	}
 }
 

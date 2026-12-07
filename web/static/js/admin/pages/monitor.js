@@ -10,6 +10,10 @@ let session = null;
 
 const TASK_TONE = { graded: "chip-graded", grading: "chip-judging", submitted: "chip-judging", started: "chip-working", assigned: "", expired: "chip-expired" };
 
+function deviceCount(p) {
+  return (p.devices || []).filter((d) => !d.revoked).length;
+}
+
 function taskCell(t) {
   const flags = (t.flags || []).filter((f) => f.status !== "dismissed");
   return h("div", { class: ["mchip", TASK_TONE[t.status] || ""], title: `${t.task_id}: ${humanize(t.status)}` },
@@ -47,7 +51,7 @@ async function load() {
     rows: people,
     empty: emptyState({ title: "Nobody has joined yet", text: "Participants appear here as soon as they join with the session code." }),
     columns: [
-      { label: "Participant", render: (p) => h("div", { class: "cell-main" }, p.display_name || "—", h("span", { class: "muted" }, `${p.claimed ? "joined" : "invited"} · ${p.devices || 0} device${p.devices === 1 ? "" : "s"}`)) },
+      { label: "Participant", render: (p) => h("div", { class: "cell-main" }, p.display_name || "—", h("span", { class: "muted" }, `${p.claimed ? "joined" : "invited"} · ${deviceCount(p)} device${deviceCount(p) === 1 ? "" : "s"}`)) },
       { label: "Run", render: (p) => runPill(p.run_status) },
       { label: "Tasks", render: (p) => ((p.tasks || []).length ? h("div", { class: "mchips" }, p.tasks.map(taskCell)) : h("span", { class: "muted" }, "not started")) },
       { label: "Last activity", render: (p) => (p.last_event_at ? relTime(new Date(p.last_event_at), now) : "—") },

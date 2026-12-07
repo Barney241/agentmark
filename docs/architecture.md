@@ -213,7 +213,7 @@ All bodies JSON unless noted. Errors: `{"error": "<code>", "message": "…"}` wi
 
 Admin routes are registered by their data owner: sessions, roster, devices, monitor, interrupts, participant delete (T3); regrade, override, results views (T4); rejudge (T5); prices (T2); auth, settings, audit (T3 via `internal/admin`); flags list + dismiss (T1b aggregate route over the T4, T5 and T7 providers).
 
-Web routes (embedded static): `/`, `/s/{code}`, `/s/{code}/projector`, `/r/{slug}`, `/tasks`, assets under `/static/*`. Unknown codes and slugs render a not-found page (404); a deleted report renders "This report was deleted" (410). Admin (cookie-gated, 404 when disabled): `/admin/login`, `/admin` (sessions), `/admin/s/{id}` (edit), `/admin/s/{id}/roster`, `/admin/s/{id}/monitor`, `/admin/s/{id}/submissions`, `/admin/sub/{assignment_task_id}`, `/admin/flags`, `/admin/tasks`, `/admin/pricing` (prices + judge settings), `/admin/data` (retention, delete participant), `/admin/audit`. Admin pages call `/api/am/admin/*` only.
+Web routes (embedded static): `/`, `/s/{code}`, `/s/{code}/projector`, `/r/{slug}`, `/tasks`, assets under `/static/*`. Unknown codes and slugs render a not-found page (404); a deleted report renders "This report was deleted" (410). Admin (cookie-gated, 404 when disabled): `/admin/login`, `/admin` (sessions), `/admin/s/{id}` (edit), `/admin/s/{id}/roster`, `/admin/s/{id}/monitor`, `/admin/s/{id}/submissions`, `/admin/sub/{assignment_task_id}`, `/admin/flags`, `/admin/tasks`, `/admin/pricing` (prices + judge settings), `/admin/data` (retention, delete participant), `/admin/log` (audit log). Admin pages call `/api/am/admin/*` only.
 
 ## 7. Task folder format
 

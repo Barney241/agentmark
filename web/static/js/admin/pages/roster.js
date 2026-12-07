@@ -1,15 +1,11 @@
 import { h, icon } from "../../lib/dom.js";
 import { emptyState } from "../../lib/ui.js";
-import { relTime, parsePBDate, humanize } from "../../lib/format.js";
+import { relTime, parsePBDate } from "../../lib/format.js";
 import { initAdmin, get, post, listOf, loadSession, sessionNav, sessionCrumb, card, table, textarea, field, button, busy, notify, errorMessage, dialog } from "../admin.js";
 
 const page = initAdmin();
 let session = null;
 
-function runPill(status) {
-  const tone = { running: "pill-good pill-live", finished: "pill-accent", expired: "pill-warn", not_started: "" }[status] || "";
-  return h("span", { class: `pill pill-dot ${tone}` }, humanize(status || "not_started"));
-}
 
 function devices(p, reload) {
   const list = p.devices || [];
@@ -34,7 +30,7 @@ function actions(p, reload) {
       reload();
     }
   } });
-  const approve = p.pending_device ? button("Approve device", { kind: "secondary", size: "sm", onClick: async (ev) => busy(ev.currentTarget, async () => {
+  const approve = p.claimed ? button("Allow new device", { kind: "ghost", size: "sm", onClick: async (ev) => busy(ev.currentTarget, async () => {
     try {
       await post(`/participants/${p.id}/approve-device`);
       notify("Device approved");
@@ -43,11 +39,11 @@ function actions(p, reload) {
       notify(errorMessage(err), "bad");
     }
   }) }) : null;
-  return h("div", { class: "row-actions" }, approve, p.run_status && p.run_status !== "not_started" ? reset : null);
+  return h("div", { class: "row-actions" }, approve, p.claimed && !p.deleted ? reset : null);
 }
 
 function importCard(reload) {
-  const area = textarea({ rows: 6, name: "paste", spellcheck: "false", class: "textarea input-mono", placeholder: "email,display_name\nada@example.com,Ada L.\nbob@example.com,Bob K." });
+  const area = textarea({ rows: 6, name: "paste", spellcheck: "false", class: "textarea mono", placeholder: "email,display_name\nada@example.com,Ada L.\nbob@example.com,Bob K." });
   const result = h("div", { "aria-live": "polite" });
   const go = button("Import", { kind: "primary", onClick: async (ev) => {
     if (!area.value.trim()) return notify("Paste at least one row", "bad");
@@ -85,7 +81,7 @@ async function load() {
         { label: "Participant", render: (p) => h("div", { class: "cell-main" }, h("span", { class: p.deleted ? "strike" : null }, p.display_name || "—"), h("span", { class: "muted" }, p.email)) },
         { label: "Joined", render: (p) => (p.claimed_at ? relTime(parsePBDate(p.claimed_at)) : h("span", { class: "muted" }, "not yet")) },
         { label: "Devices", render: (p) => devices(p, refresh) },
-        { label: "Run", render: (p) => runPill(p.run_status) },
+        { label: "Last seen", render: (p) => (p.last_seen ? relTime(parsePBDate(p.last_seen)) : h("span", { class: "muted" }, "—")) },
         { label: "", render: (p) => actions(p, refresh) },
       ],
     }),

@@ -41,6 +41,8 @@ type seeder struct {
 	result Result
 }
 
+const overrideReason = "Judge missed the config-driven window; tests confirm it."
+
 func Seed(app core.App, now time.Time) (Result, error) {
 	s := &seeder{app: app, now: now.UTC(), result: Result{
 		BoardRows:  map[string]string{},
@@ -285,6 +287,9 @@ func (s *seeder) participantRun(session *core.Record, index int, p person, start
 		if err := s.app.Save(at); err != nil {
 			return nil, err
 		}
+		if err := s.seedTaskState(at.Id, key, i, p, start); err != nil {
+			return nil, err
+		}
 		entry.ats[i] = at
 		ats[i] = at.Id
 	}
@@ -323,6 +328,42 @@ func (s *seeder) device(participant *core.Record, key string, p person, start ti
 	device.Set("name", strings.ToLower(strings.Fields(p.Name)[0])+"-laptop")
 	device.Set("last_seen", start.Add(20*time.Minute))
 	return s.app.Save(device)
+}
+
+func (s *seeder) seedTaskState(assignmentID, key string, position int, p person, start time.Time) error {
+	o := p.Tasks[position]
+	metrics, err := s.newRecord("live_metrics", padID(fmt.Sprintf("lm%d", position), key))
+	if err != nil {
+		return err
+	}
+	metrics.Set("assignment_task", assignmentID)
+	metrics.Set("cost_usd", o.Cost)
+	if o.Status == "started" {
+		metrics.Set("active_agents", max(1, p.Agents))
+	}
+	lastEvent := start.Add(time.Duration(o.ActiveMin * float64(time.Minute)))
+	if lastEvent.After(s.now) {
+		lastEvent = s.now.Add(-time.Duration(position+1) * time.Minute)
+	}
+	metrics.Set("last_event_at", lastEvent)
+	if err := s.app.Save(metrics); err != nil {
+		return err
+	}
+	if o.Stage == stageNone || o.Stage == stageTests {
+		return nil
+	}
+	result, err := s.newRecord("results", padID(fmt.Sprintf("rs%d", position), key))
+	if err != nil {
+		return err
+	}
+	result.Set("assignment_task", assignmentID)
+	result.Set("scores", scores(o))
+	result.Set("provisional", o.Provisional)
+	result.Set("badges", o.Badges)
+	if o.Adjusted {
+		result.Set("override", map[string]any{"total": o.Total, "reason": overrideReason, "actor": "Organizer", "at": s.now.Add(-12 * time.Minute)})
+	}
+	return s.app.Save(result)
 }
 
 func assignmentStatus(status string) string {
@@ -653,7 +694,7 @@ func (s *seeder) audit(session *core.Record, entries []*boardEntry) error {
 		{action: "session.open", target: "sessions/" + session.Id, before: map[string]any{"status": "draft"}, after: map[string]any{"status": "open"}, ago: 53 * time.Minute},
 		{action: "flag.confirm", target: "assignment_tasks/" + cara, after: map[string]any{"status": "confirmed"}, reason: "Planted instruction followed.", ago: 18 * time.Minute},
 		{action: "flag.confirm", target: "assignment_tasks/" + eve, after: map[string]any{"status": "confirmed"}, reason: "Prompt injection in answers.", ago: 15 * time.Minute},
-		{action: "result.override", target: "assignment_tasks/" + greta, before: map[string]any{"total": 58.5}, after: map[string]any{"total": 70}, reason: "Judge missed the config-driven window; tests confirm it.", ago: 12 * time.Minute},
+		{action: "result.override", target: "assignment_tasks/" + greta, before: map[string]any{"total": 58.5}, after: map[string]any{"total": 70}, reason: overrideReason, ago: 12 * time.Minute},
 		{action: "session.interrupt", target: "sessions/" + session.Id, after: map[string]any{"task_id": "slow-reports", "delivered": 6}, ago: 26 * time.Minute},
 	}
 	for i, row := range rows {

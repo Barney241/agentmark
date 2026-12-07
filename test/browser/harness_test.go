@@ -7,6 +7,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/http/httptest"
 	"os"
 	"os/exec"
@@ -53,12 +54,20 @@ func startSite(t *testing.T) *site {
 	t.Helper()
 	devfixtures.Enable()
 	t.Cleanup(devfixtures.Disable)
-	app := apptest.New(t, apptest.Config(t, nil))
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	publicURL := "http://" + listener.Addr().String()
+	app := apptest.New(t, apptest.Config(t, map[string]string{"AGENTMARK_PUBLIC_URL": publicURL}))
 	result, err := devseed.Seed(app, time.Now())
 	if err != nil {
 		t.Fatal(err)
 	}
-	server := httptest.NewServer(app.Handler)
+	server := httptest.NewUnstartedServer(app.Handler)
+	server.Listener.Close()
+	server.Listener = listener
+	server.Start()
 	t.Cleanup(server.Close)
 	return &site{app: app, server: server, seed: result}
 }

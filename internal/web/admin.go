@@ -33,7 +33,7 @@ var adminPages = []adminPage{
 	{path: "/admin/tasks", template: "admin/tasks", title: "Task registry", section: "tasks"},
 	{path: "/admin/pricing", template: "admin/pricing", title: "Pricing & judge", section: "pricing"},
 	{path: "/admin/data", template: "admin/data", title: "Data & retention", section: "data"},
-	{path: "/admin/audit", template: "admin/audit", title: "Audit log", section: "audit"},
+	{path: "/admin/log", template: "admin/audit", title: "Audit log", section: "audit"},
 }
 
 func registerAdminPages() {

@@ -292,6 +292,6 @@ export function toLocalInput(value) {
 }
 
 export function fromLocalInput(value) {
-  if (!value) return "";
-  return new Date(value).toISOString().replace("T", " ");
+  if (!value) return null;
+  return new Date(value).toISOString();
 }

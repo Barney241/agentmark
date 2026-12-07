@@ -88,11 +88,11 @@ func Mount(r *router.Router[*core.RequestEvent]) {
 		r.Bind(&hook.Handler[*core.RequestEvent]{Id: middleware.Name, Priority: middleware.Priority, Func: middleware.Handle})
 	}
 	for _, route := range All() {
-		r.Route(route.Method, route.Path, guarded(route))
+		r.Route(route.Method, route.Path, Guarded(route))
 	}
 }
 
-func guarded(route Route) func(*core.RequestEvent) error {
+func Guarded(route Route) func(*core.RequestEvent) error {
 	if route.Audience == Public {
 		return route.Handle
 	}

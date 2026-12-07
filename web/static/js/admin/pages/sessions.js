@@ -24,9 +24,7 @@ function newSession() {
 page.setActions(button("New session", { kind: "primary", icon: "plus", onClick: newSession }));
 
 function counts(s) {
-  const c = s.counts || {};
-  if (c.participants === undefined) return "—";
-  return `${c.participants} · ${c.started || 0} · ${c.finished || 0}`;
+  return `${s.participants ?? 0} · ${s.runs ?? 0}`;
 }
 
 async function load() {
@@ -40,12 +38,11 @@ async function load() {
         { label: "Session", render: (s) => h("div", { class: "cell-main" }, h("a", { class: "row-link", href: `/admin/s/${s.id}` }, s.title || s.code), h("span", { class: "mono muted" }, s.code)) },
         { label: "Status", render: (s) => statusPill(s.status) },
         { label: "Tasks", num: true, render: (s) => h("span", { class: "nowrap" }, `${s.n_tasks} · ${s.time_box_min} min`) },
-        { label: "Joined · started · done", num: true, render: counts },
+        { label: "Roster · runs", num: true, render: counts },
         { label: "Opens", render: (s) => h("span", { class: "nowrap" }, s.opens_at ? dateTime(s.opens_at) : "—") },
         { label: "Board", render: (s) => (s.public_board ? h("a", { href: `/s/${s.code}` }, "Public") : h("span", { class: "muted" }, "Private")) },
         { label: "", render: (s) => h("div", { class: "row-actions" },
-          h("a", { class: "btn btn-ghost btn-sm", href: `/admin/s/${s.id}/monitor` }, "Monitor"),
-          h("a", { class: "btn btn-ghost btn-sm", href: `/admin/s/${s.id}/roster` }, "Roster")) },
+          h("a", { class: "btn btn-ghost btn-sm", href: `/admin/s/${s.id}/monitor` }, "Monitor")) },
       ],
     }), h("p", { class: "table-foot muted" }, plural(sessions.length, "session", "sessions")));
   } catch (err) {

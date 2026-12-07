@@ -6,7 +6,7 @@ import {
 } from "../admin.js";
 
 const page = initAdmin();
-const LOCKED = ["n_tasks", "seed", "tier_mix", "task_pool", "tag_filter"];
+const LOCKED = ["n_tasks", "seed", "tier_mix", "task_pool", "tag_filter", "track_choice", "tracks"];
 
 function statusActions(session, reload) {
   const act = (verb, label, kind, confirmText) => button(label, {
@@ -102,7 +102,7 @@ async function render() {
   page.setTitle(session.title || session.code);
   page.setCrumb(...sessionCrumb(session));
   page.setActions(statusPill(session.status), ...statusActions(session, () => render().catch((err) => page.fail(err, render))));
-  const locked = Boolean(session.locked || (session.counts && session.counts.started > 0));
+  const locked = Number(session.runs) > 0;
   const f = {
     title: input({ value: session.title, maxlength: 120, required: true }),
     code: input({ value: session.code, maxlength: 16, mono: true, required: true }),
@@ -116,12 +116,13 @@ async function render() {
   };
   const publicBoard = toggle("Public leaderboard", session.public_board, null, { visibleLabel: true });
   const trackChoice = toggle("Participants choose a track", session.track_choice, null, { visibleLabel: true });
+  trackChoice.querySelector("input").disabled = locked;
   const mix = tierMix(session, locked);
   const pool = taskPool(session, tasks, locked);
   const interrupts = interruptsEditor(session, tasks);
   const save = button("Save changes", { kind: "primary", type: "submit" });
   const form = h("form", { class: "form", novalidate: true },
-    locked ? h("div", { class: "banner banner-info" }, icon("lock"), h("span", null, "Runs have started, so task count, seed, tier mix and task pool are locked.")) : null,
+    locked ? h("div", { class: "banner banner-info" }, icon("lock"), h("span", null, "Runs have started, so task count, seed, tier mix, task pool and tracks are locked.")) : null,
     card("Basics",
       h("div", { class: "form-grid" },
         field("Title", f.title), field("Join code", f.code),
@@ -138,9 +139,9 @@ async function render() {
       title: f.title.value.trim(), code: f.code.value.trim().toUpperCase(), time_box_min: Number(f.time_box_min.value),
       opens_at: fromLocalInput(f.opens_at.value), closes_at: fromLocalInput(f.closes_at.value), judge_model: f.judge_model.value.trim(),
       retention_days: Number(f.retention_days.value), public_board: publicBoard.querySelector("input").checked,
-      track_choice: trackChoice.querySelector("input").checked, interrupts: interrupts.value(),
+      interrupts: interrupts.value(),
     };
-    if (!locked) Object.assign(body, { n_tasks: Number(f.n_tasks.value), seed: f.seed.value.trim(), tier_mix: mix.value(), task_pool: pool.value() });
+    if (!locked) Object.assign(body, { n_tasks: Number(f.n_tasks.value), seed: f.seed.value.trim(), tier_mix: mix.value(), task_pool: pool.value(), track_choice: trackChoice.querySelector("input").checked });
     await busy(save, async () => {
       try {
         await patch(`/sessions/${session.id}`, body);
