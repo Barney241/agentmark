@@ -20,12 +20,22 @@ func runCLI(t *testing.T, args ...string) (int, string, string) {
 	return code, stdout.String(), stderr.String()
 }
 
-func TestEverySpecCommandIsAStubThatFails(t *testing.T) {
-	for _, name := range []string{"join", "link", "start", "status", "submit", "watch", "mcp", "delete"} {
+func TestWatchIsStillAStub(t *testing.T) {
+	code, _, stderr := runCLI(t, "watch")
+	if code == 0 || !strings.Contains(stderr, "not implemented yet") {
+		t.Errorf("watch: code=%d stderr=%q", code, stderr)
+	}
+}
+
+func TestDeviceCommandsNeedAJoinFirst(t *testing.T) {
+	for _, name := range []string{"start", "status", "submit", "mcp", "delete", "link"} {
 		code, _, stderr := runCLI(t, name)
-		if code == 0 || !strings.Contains(stderr, "not implemented yet") {
+		if code == 0 || !strings.Contains(stderr, "agentmark join CODE") {
 			t.Errorf("%s: code=%d stderr=%q", name, code, stderr)
 		}
+	}
+	if code, _, stderr := runCLI(t, "join"); code == 0 || !strings.Contains(stderr, "usage: agentmark join") {
+		t.Errorf("join without a code: code=%d stderr=%q", code, stderr)
 	}
 }
 
