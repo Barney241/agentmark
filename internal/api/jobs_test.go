@@ -21,7 +21,7 @@ func TestDeletedParticipantIsNeitherExpiredNorInterrupted(t *testing.T) {
 	if err := app.Save(a.Run); err != nil {
 		t.Fatal(err)
 	}
-	apptest.Save(t, app, "board_rows", map[string]any{"session": a.Session.Id, "display_name": "Ada"})
+	apptest.Save(t, app, "board_rows", map[string]any{"session": a.Session.Id, "run": a.Run.Id, "display_name": "Ada"})
 	if _, err := api.Tombstone(app, a.Participant.Id); err != nil {
 		t.Fatal(err)
 	}

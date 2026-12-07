@@ -36,7 +36,7 @@ var expected = map[string]expectation{
 	"canary_hits":      {},
 	"model_prices":     {unique: []string{"model"}},
 	"jobs":             {},
-	"board_rows":       {listRule: ptr("session.public_board = true"), viewRule: ptr("session.public_board = true")},
+	"board_rows":       {unique: []string{"run WHERE run != ''"}, listRule: ptr("session.public_board = true"), viewRule: ptr("session.public_board = true")},
 	"feed_events":      {listRule: ptr("session.public_board = true"), viewRule: ptr("session.public_board = true")},
 	"reports":          {viewRule: ptr("deleted = false")},
 	"admin_sessions":   {unique: []string{"token_hash"}},

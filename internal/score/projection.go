@@ -1,8 +1,6 @@
 package score
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"sort"
 	"time"
@@ -13,8 +11,6 @@ import (
 
 	"github.com/Barney241/agentmark/internal/model"
 )
-
-const boardRowIDLength = 15
 
 type ReportSession struct {
 	Code  string `json:"code"`
@@ -109,11 +105,6 @@ func activityLane(task ReportTask) ActivityLane {
 	return lane
 }
 
-func BoardRowID(participantID string) string {
-	sum := sha256.Sum256([]byte("board:" + participantID))
-	return hex.EncodeToString(sum[:])[:boardRowIDLength]
-}
-
 func ProjectAssignment(app core.App, atID string) error {
 	at, err := app.FindRecordById("assignment_tasks", atID)
 	if err != nil {
@@ -136,11 +127,8 @@ func ProjectRun(app core.App, runID string) error {
 		if err != nil {
 			return err
 		}
-		if participant.GetBool("deleted") {
-			return removeBoardRow(tx, participant.Id)
-		}
-		if run.GetString("status") == string(model.RunReset) {
-			return removeResetRunRow(tx, run, participant.Id)
+		if participant.GetBool("deleted") || run.GetString("status") == string(model.RunReset) {
+			return removeBoardRow(tx, run.Id)
 		}
 		tasks, err := reportTasks(tx, run)
 		if err != nil {
@@ -153,16 +141,19 @@ func ProjectRun(app core.App, runID string) error {
 		if err := rankSession(tx, session.Id); err != nil {
 			return err
 		}
-		row, err := tx.FindRecordById("board_rows", BoardRowID(participant.Id))
+		row, err := BoardRowOf(tx, run.Id)
 		if err != nil {
 			return err
+		}
+		if row == nil {
+			return fmt.Errorf("board row of run %s missing after upsert", run.Id)
 		}
 		doc.Rank = row.GetInt("rank")
 		doc.Of, err = countBoardRows(tx, session.Id)
 		if err != nil {
 			return err
 		}
-		doc.Charts.QualityVsCost, err = qualityVsCost(tx, session.Id, participant.Id, doc)
+		doc.Charts.QualityVsCost, err = qualityVsCost(tx, session.Id, run.Id, doc)
 		if err != nil {
 			return err
 		}
@@ -392,51 +383,6 @@ func boardTasks(doc ReportDoc) []model.BoardTask {
 	return list
 }
 
-func upsertBoardRow(app core.App, run, session, participant *core.Record, doc ReportDoc) error {
-	id := BoardRowID(participant.Id)
-	row, err := optional(app.FindRecordById("board_rows", id))
-	if err != nil {
-		return err
-	}
-	if row == nil {
-		collection, err := app.FindCollectionByNameOrId("board_rows")
-		if err != nil {
-			return err
-		}
-		row = core.NewRecord(collection)
-		row.Id = id
-	}
-	reportID := ""
-	if doc.Status == model.ReportFinal {
-		reportID = run.GetString("report")
-	}
-	row.Set("session", session.Id)
-	row.Set("display_name", participant.GetString("display_name"))
-	row.Set("report_id", reportID)
-	row.Set("tasks", boardTasks(doc))
-	row.Set("total", Round1(doc.Total))
-	row.Set("cost_usd", round2(doc.costUSD()))
-	row.Set("badges", doc.badges())
-	row.Set("multitask", doc.Multitask.Multitask)
-	return app.Save(row)
-}
-
-func removeBoardRow(app core.App, participantID string) error {
-	row, err := optional(app.FindRecordById("board_rows", BoardRowID(participantID)))
-	if err != nil || row == nil {
-		return err
-	}
-	return app.Delete(row)
-}
-
-func removeResetRunRow(app core.App, run *core.Record, participantID string) error {
-	active, err := app.CountRecords("runs", dbx.HashExp{"participant": participantID}, dbx.NewExp("status != {:reset}", dbx.Params{"reset": string(model.RunReset)}))
-	if err != nil || active > 0 {
-		return err
-	}
-	return removeBoardRow(app, participantID)
-}
-
 type rankedRow struct {
 	record         *core.Record
 	total          float64
@@ -449,17 +395,9 @@ func rankSession(app core.App, sessionID string) error {
 	if err != nil {
 		return err
 	}
-	runs, err := app.FindRecordsByFilter("runs", "session = {:session} && status != {:reset}", "", 0, 0, dbx.Params{"session": sessionID, "reset": string(model.RunReset)})
-	if err != nil {
-		return err
-	}
-	runByRow := map[string]string{}
-	for _, run := range runs {
-		runByRow[BoardRowID(run.GetString("participant"))] = run.Id
-	}
 	ranked := make([]rankedRow, 0, len(rows))
 	for _, row := range rows {
-		last, err := lastSubmission(app, runByRow[row.Id])
+		last, err := lastSubmission(app, row.GetString("run"))
 		if err != nil {
 			return err
 		}
@@ -520,15 +458,14 @@ func countBoardRows(app core.App, sessionID string) (int, error) {
 	return int(total), err
 }
 
-func qualityVsCost(app core.App, sessionID, participantID string, doc ReportDoc) (QualityVsCost, error) {
+func qualityVsCost(app core.App, sessionID, runID string, doc ReportDoc) (QualityVsCost, error) {
 	out := QualityVsCost{You: [2]float64{round2(doc.costUSD()), Round1(doc.Total)}, Peers: [][2]float64{}}
 	rows, err := app.FindRecordsByFilter("board_rows", "session = {:session}", "rank", 0, 0, dbx.Params{"session": sessionID})
 	if err != nil {
 		return out, err
 	}
-	self := BoardRowID(participantID)
 	for _, row := range rows {
-		if row.Id != self {
+		if row.GetString("run") != runID {
 			out.Peers = append(out.Peers, [2]float64{row.GetFloat("cost_usd"), row.GetFloat("total")})
 		}
 	}
@@ -571,11 +508,7 @@ func saveReport(app core.App, run *core.Record, doc ReportDoc) error {
 			return fmt.Errorf("link report to run: %w", err)
 		}
 		if doc.Status == model.ReportFinal {
-			row, err := app.FindRecordById("board_rows", BoardRowID(run.GetString("participant")))
-			if err == nil {
-				row.Set("report_id", report.Id)
-				return app.Save(row)
-			}
+			return writeBoardFields(app, run.Id, run.GetString("session"), map[string]any{"report_id": report.Id})
 		}
 	}
 	return nil
