@@ -56,7 +56,7 @@ func (p Prompt) params(tool anthropic.ToolUnionParam, messages []anthropic.Messa
 		MaxTokens:  p.MaxTokens,
 		System:     p.System,
 		Tools:      []anthropic.ToolUnionParam{tool},
-		ToolChoice: anthropic.ToolChoiceParamOfTool(ToolName),
+		ToolChoice: anthropic.ToolChoiceUnionParam{OfAuto: &anthropic.ToolChoiceAutoParam{DisableParallelToolUse: anthropic.Bool(true)}},
 		Messages:   messages,
 	}
 	if p.Temperature != nil {
@@ -85,7 +85,7 @@ func runCall[T any](ctx context.Context, transport Transport, prompt Prompt, spe
 			slots := spec.refs(verdict)
 			if bad := slots.invalid(index); len(bad) > 0 && !refsRetried {
 				refsRetried = true
-				messages = append(messages, feedback(block, invalidRefsMessage(bad))...)
+				messages = append(messages, feedback(message, block, invalidRefsMessage(bad))...)
 				continue
 			}
 			outcome.dropped = slots.drop(index)
@@ -95,7 +95,7 @@ func runCall[T any](ctx context.Context, transport Transport, prompt Prompt, spe
 			return nil, outcome, fmt.Errorf("%w: %s call after %d retries: %s", ErrInvalidOutput, spec.kind, MaxSchemaRetries, strings.Join(problems, "; "))
 		}
 		schemaFailures++
-		messages = append(messages, feedback(block, "The verdict is invalid: "+strings.Join(problems, "; ")+". Call "+ToolName+" again with a corrected verdict.")...)
+		messages = append(messages, feedback(message, block, "The verdict is invalid: "+strings.Join(problems, "; ")+". Call "+ToolName+" again with a corrected verdict.")...)
 	}
 }
 
@@ -127,15 +127,13 @@ func decodeVerdict[T any](block *anthropic.ContentBlockUnion, verdict *T, valida
 	return validate(verdict)
 }
 
-func feedback(block *anthropic.ContentBlockUnion, text string) []anthropic.MessageParam {
-	if block == nil {
-		return []anthropic.MessageParam{
-			anthropic.NewAssistantMessage(anthropic.NewTextBlock("(no verdict recorded)")),
-			anthropic.NewUserMessage(anthropic.NewTextBlock(text)),
-		}
+func feedback(message *anthropic.Message, block *anthropic.ContentBlockUnion, text string) []anthropic.MessageParam {
+	reply := anthropic.NewUserMessage(anthropic.NewTextBlock(text))
+	if block != nil {
+		reply = anthropic.NewUserMessage(anthropic.NewToolResultBlock(block.ID, text, true))
 	}
-	return []anthropic.MessageParam{
-		anthropic.NewAssistantMessage(anthropic.NewToolUseBlock(block.ID, block.Input, ToolName)),
-		anthropic.NewUserMessage(anthropic.NewToolResultBlock(block.ID, text, true)),
+	if len(message.Content) == 0 {
+		return []anthropic.MessageParam{anthropic.NewAssistantMessage(anthropic.NewTextBlock("(no verdict recorded)")), reply}
 	}
+	return []anthropic.MessageParam{message.ToParam(), reply}
 }

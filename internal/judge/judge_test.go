@@ -119,7 +119,7 @@ func TestCachedPrefixIsByteIdenticalAcrossParticipants(t *testing.T) {
 	}
 }
 
-func TestEachCallForcesRecordVerdictAndWrapsDataInARandomTag(t *testing.T) {
+func TestEachCallRequiresRecordVerdictAndWrapsDataInARandomTag(t *testing.T) {
 	e := newEnv(t, nil, nil)
 	at := e.submitted("Ada", hello())
 	verdicts := e.judge(at)
@@ -129,7 +129,7 @@ func TestEachCallForcesRecordVerdictAndWrapsDataInARandomTag(t *testing.T) {
 	}
 	tags := map[string]bool{}
 	for _, request := range requests {
-		if string(request.Body.ToolChoice) != `{"name":"record_verdict","type":"tool"}` {
+		if string(request.Body.ToolChoice) != `{"disable_parallel_tool_use":true,"type":"auto"}` || !strings.Contains(string(request.Body.System), "Answer only by calling the record_verdict tool") {
 			t.Fatalf("tool_choice = %s", request.Body.ToolChoice)
 		}
 		if !strings.Contains(string(request.Body.Tools), `"name":"record_verdict"`) {
@@ -255,6 +255,25 @@ func TestInvalidRefsAreRetriedOnceThenDropped(t *testing.T) {
 	}
 	if verdicts.Meta.DroppedRefs != 2 {
 		t.Fatalf("dropped = %d", verdicts.Meta.DroppedRefs)
+	}
+}
+
+func TestATextReplyIsRetriedUntilTheToolIsCalled(t *testing.T) {
+	e := newEnv(t, nil, nil)
+	at := e.submitted("Ada", hello())
+	e.fake.Respond = func(request judgetest.Request) judgetest.Reply {
+		if request.Kind == judge.KindQuality && !strings.Contains(request.Text, "no record_verdict call") {
+			return judgetest.Reply{Text: "The solution looks good overall."}
+		}
+		return e.fake.Default(request)
+	}
+	verdicts := e.judge(at)
+	quality := e.fake.RequestsOf(judge.KindQuality)
+	if len(quality) != 2 || verdicts.Quality == nil || verdicts.Meta.Calls[0].Attempts != 2 {
+		t.Fatalf("quality requests %d, verdict %+v", len(quality), verdicts.Meta)
+	}
+	if !strings.Contains(string(quality[1].Raw), "The solution looks good overall.") {
+		t.Fatalf("the retry does not carry the assistant's text turn: %s", quality[1].Raw)
 	}
 }
 

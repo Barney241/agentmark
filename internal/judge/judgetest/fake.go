@@ -34,6 +34,7 @@ type Request struct {
 type Reply struct {
 	Status int
 	Input  any
+	Text   string
 }
 
 type Fake struct {
@@ -124,6 +125,10 @@ func (f *Fake) serve(w http.ResponseWriter, r *http.Request) {
 		"stop_reason": "tool_use",
 		"content":     []map[string]any{{"type": "tool_use", "id": fmt.Sprintf("toolu_%d", len(f.Requests())), "name": judge.ToolName, "input": json.RawMessage(input)}},
 		"usage":       usage,
+	}
+	if reply.Text != "" {
+		response["stop_reason"] = "end_turn"
+		response["content"] = []map[string]any{{"type": "text", "text": reply.Text}}
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(response)

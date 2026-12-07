@@ -9,7 +9,7 @@ Feature: Judge
   Scenario: Two judge calls per submission
     When Ada's submission passes the tests stage
     Then the worker calls the judge for quality (with the understanding answers) and process
-    And each call forces the "record_verdict" tool with its JSON schema
+    And each call offers only the "record_verdict" tool with its JSON schema, and a reply that does not call it is retried
 
   Scenario: Temperature is configuration
     Given settings.judge_temperature is empty

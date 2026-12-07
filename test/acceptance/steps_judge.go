@@ -58,7 +58,7 @@ func (w *world) registerJudge(sc *godog.ScenarioContext) {
 
 	sc.Step(`^Ada's submission passes the tests stage$`, w.adaPassesTests)
 	sc.Step(`^the worker calls the judge for quality \(with the understanding answers\) and process$`, w.qualityAndProcessCalled)
-	sc.Step(`^each call forces the "([^"]*)" tool with its JSON schema$`, w.eachCallForcesTool)
+	sc.Step(`^each call offers only the "([^"]*)" tool with its JSON schema, and a reply that does not call it is retried$`, w.eachCallOffersOnlyTool)
 
 	sc.Step(`^settings\.judge_temperature is empty$`, w.temperatureEmpty)
 	sc.Step(`^calls use the model's default temperature$`, w.callsUseDefaultTemperature)
@@ -280,18 +280,39 @@ func (w *world) qualityAndProcessCalled() error {
 	return nil
 }
 
-func (w *world) eachCallForcesTool(tool string) error {
-	for _, request := range w.judging().fake.Requests() {
-		var choice struct{ Type, Name string }
+func (w *world) eachCallOffersOnlyTool(tool string) error {
+	j := w.judging()
+	for _, request := range j.fake.Requests() {
+		var choice struct {
+			Type     string `json:"type"`
+			Parallel bool   `json:"disable_parallel_tool_use"`
+		}
 		_ = json.Unmarshal(request.Body.ToolChoice, &choice)
 		var tools []struct {
 			Name        string         `json:"name"`
 			InputSchema map[string]any `json:"input_schema"`
 		}
 		_ = json.Unmarshal(request.Body.Tools, &tools)
-		if choice.Type != "tool" || choice.Name != tool || len(tools) != 1 || tools[0].Name != tool || tools[0].InputSchema["properties"] == nil {
+		if choice.Type != "auto" || !choice.Parallel || len(tools) != 1 || tools[0].Name != tool || tools[0].InputSchema["properties"] == nil {
 			return fmt.Errorf("%s call: tool_choice %s, tools %s", request.Kind, request.Body.ToolChoice, request.Body.Tools)
 		}
+		if !strings.Contains(string(request.Body.System), "Answer only by calling the "+tool+" tool") {
+			return fmt.Errorf("%s call does not require the tool", request.Kind)
+		}
+	}
+	j.fake.Reset()
+	j.fake.Respond = func(request judgetest.Request) judgetest.Reply {
+		if request.Kind == judge.KindQuality && !strings.Contains(request.Text, "no "+tool+" call") {
+			return judgetest.Reply{Text: "Looks fine to me."}
+		}
+		return j.fake.Default(request)
+	}
+	defer func() { j.fake.Respond = j.fake.Default }()
+	if _, err := j.harness.RunJudge(context.Background(), j.ats["Ada"]); err != nil {
+		return err
+	}
+	if quality := j.fake.RequestsOf(judge.KindQuality); len(quality) != 2 {
+		return fmt.Errorf("a text reply was not retried: %d quality requests", len(quality))
 	}
 	return nil
 }
@@ -660,6 +681,7 @@ func (w *world) noKey() error {
 
 func (w *world) restartApp() error {
 	if w.app != nil {
+		worker.For(w.app).Stop()
 		if err := w.app.ClearBootstrap(); err != nil {
 			return err
 		}

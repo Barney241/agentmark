@@ -502,7 +502,7 @@ Sandbox output: each runner's stdout and stderr go to `/tmp/.agentmark/out-<n>` 
 
 ## 14. Judge
 
-`anthropic-sdk-go`, model precedence `session.judge_model` → `settings.judge_model` → `AGENTMARK_JUDGE_MODEL` → `claude-sonnet-5-5`; key from `ANTHROPIC_API_KEY` or the file at `ANTHROPIC_API_KEY_FILE`. Temperature from `settings.judge_temperature` (unset = model default). Structured output through a JSON-schema tool (`record_verdict`, `tool_choice` forced). Two calls per submission plus optional ones:
+`anthropic-sdk-go`, model precedence `session.judge_model` → `settings.judge_model` → `AGENTMARK_JUDGE_MODEL` → `claude-sonnet-5-5`; key from `ANTHROPIC_API_KEY` or the file at `ANTHROPIC_API_KEY_FILE`. Temperature from `settings.judge_temperature` (unset = model default). Structured output through a JSON-schema tool (`record_verdict`), the only tool offered, with `tool_choice: auto` and parallel tool use off: the 5.5 models reject a forced `tool_choice` (`tool` or `any`), so the prompt says to answer only through the tool and a reply without the call counts as a schema failure and is retried with that feedback. Two calls per submission plus optional ones:
 
 | Call | Inputs | Output schema (all with `refs: ["a1#7", "diff:path:line"]` per item) |
 |---|---|---|
