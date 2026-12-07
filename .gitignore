@@ -1,0 +1,6 @@
+.env
+pb_data/
+/bin/
+/dist/
+*.local
+secrets/
