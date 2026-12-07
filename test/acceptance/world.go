@@ -60,6 +60,7 @@ func (w *world) register(sc *godog.ScenarioContext) {
 	w.registerSessions(sc)
 	w.registerMaterials(sc)
 	w.registerPrivacyLoop(sc)
+	w.registerGradingUpload(sc)
 }
 
 func (w *world) setUp() error {

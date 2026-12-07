@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"fmt"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -13,7 +14,7 @@ var unsafeModes = []string{"120000", "160000"}
 
 var pathHeaders = []string{"--- ", "+++ ", "rename from ", "rename to ", "copy from ", "copy to "}
 
-var modeHeaders = []string{"new file mode ", "deleted file mode ", "old mode ", "new mode ", "index "}
+var modeHeaders = []string{"new file mode ", "deleted file mode ", "old mode ", "new mode "}
 
 func CheckDiffSafety(diff []byte) error {
 	scanner := bufio.NewScanner(bytes.NewReader(diff))
@@ -37,14 +38,8 @@ func CheckDiffSafety(diff []byte) error {
 			inHeader = false
 			continue
 		}
-		for _, prefix := range modeHeaders {
-			if rest, ok := strings.CutPrefix(line, prefix); ok {
-				for _, mode := range unsafeModes {
-					if strings.HasSuffix(strings.TrimSpace(rest), mode) {
-						return fmt.Errorf("file mode %s is not allowed", mode)
-					}
-				}
-			}
+		if mode, ok := headerMode(line); ok && slices.Contains(unsafeModes, mode) {
+			return fmt.Errorf("file mode %s is not allowed", mode)
 		}
 		for _, prefix := range pathHeaders {
 			if rest, ok := strings.CutPrefix(line, prefix); ok {
@@ -55,6 +50,22 @@ func CheckDiffSafety(diff []byte) error {
 		}
 	}
 	return scanner.Err()
+}
+
+func headerMode(line string) (string, bool) {
+	if rest, ok := strings.CutPrefix(line, "index "); ok {
+		fields := strings.Fields(rest)
+		if len(fields) == 2 {
+			return fields[1], true
+		}
+		return "", false
+	}
+	for _, prefix := range modeHeaders {
+		if rest, ok := strings.CutPrefix(line, prefix); ok {
+			return strings.TrimSpace(rest), true
+		}
+	}
+	return "", false
 }
 
 func gitHeaderPaths(rest string) []string {
