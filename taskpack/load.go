@@ -70,7 +70,8 @@ func HasTasks(packDir string) bool {
 
 func LoadTask(ctx context.Context, dir string, opts Options) (*Task, error) {
 	task := &Task{Dir: dir}
-	if _, err := toml.DecodeFile(filepath.Join(dir, DefinitionFile), &task.Definition); err != nil {
+	meta, err := toml.DecodeFile(filepath.Join(dir, DefinitionFile), &task.Definition)
+	if err != nil {
 		task.Definition.ID = filepath.Base(dir)
 		task.addProblem(ReasonInvalidDefinition, err.Error())
 		return task, nil
@@ -88,6 +89,7 @@ func LoadTask(ctx context.Context, dir string, opts Options) (*Task, error) {
 	task.readFiles()
 	task.validateDefinition()
 	task.checkSandboxIsATable()
+	task.rejectUnknownSandboxKeys(meta)
 	task.resolveSandbox(opts.SandboxMaximums)
 	task.loadCanary()
 	task.loadCalibration()

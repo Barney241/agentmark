@@ -2,6 +2,7 @@ package taskpack
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"reflect"
 	"regexp"
@@ -42,11 +43,15 @@ func ParseSize(text string) (int64, error) {
 	if match == nil {
 		return 0, fmt.Errorf("size %q is not a whole number followed by k, m or g", text)
 	}
+	unit := sizeUnits[strings.ToLower(match[2])]
 	count, err := strconv.ParseInt(match[1], 10, 64)
-	if err != nil || count <= 0 {
+	if err != nil || count > math.MaxInt64/unit {
+		return 0, fmt.Errorf("size %q is too large", text)
+	}
+	if count <= 0 {
 		return 0, fmt.Errorf("size %q must be positive", text)
 	}
-	return count * sizeUnits[strings.ToLower(match[2])], nil
+	return count * unit, nil
 }
 
 func FormatSize(bytes int64) string {
@@ -97,8 +102,8 @@ func (c sandboxLimitsChecker) size(key, text string, maximum int64) int64 {
 }
 
 func (c sandboxLimitsChecker) cpus(cpus float64) float64 {
-	if cpus <= 0 {
-		c.task.addProblem(ReasonInvalidSandbox, fmt.Sprintf("cpus %v must be positive", cpus))
+	if math.IsNaN(cpus) || math.IsInf(cpus, 0) || cpus <= 0 {
+		c.task.addProblem(ReasonInvalidSandbox, fmt.Sprintf("cpus %v must be a positive number", cpus))
 		return 0
 	}
 	if cpus > c.maximums.CPUs {
@@ -116,6 +121,14 @@ func (c sandboxLimitsChecker) timeout(seconds int) int {
 		c.task.addProblem(ReasonSandboxAboveMax, fmt.Sprintf("timeout_s %d is above the server maximum %d", seconds, c.maximums.TimeoutS))
 	}
 	return seconds
+}
+
+func (t *Task) rejectUnknownSandboxKeys(meta toml.MetaData) {
+	for _, key := range meta.Undecoded() {
+		if len(key) > 1 && key[0] == SandboxKey {
+			t.addProblem(ReasonInvalidSandbox, "unknown key "+key.String())
+		}
+	}
 }
 
 func WithoutSandboxTable(definition []byte) []byte {

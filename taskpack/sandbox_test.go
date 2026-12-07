@@ -89,6 +89,10 @@ func TestSandboxLimits(t *testing.T) {
 		{name: "server maximum", table: "[sandbox]\ntmp = \"2g\"\n", maximums: taskpack.SandboxLimits{TmpBytes: 1 << 30}, reason: taskpack.ReasonSandboxAboveMax, detail: "tmp 2g is above the server maximum 1g"},
 		{name: "unparseable size", table: "[sandbox]\ntmp = \"lots\"\n", reason: taskpack.ReasonInvalidSandbox},
 		{name: "negative cpus", table: "[sandbox]\ncpus = -1\n", reason: taskpack.ReasonInvalidSandbox},
+		{name: "nan cpus", table: "[sandbox]\ncpus = nan\n", reason: taskpack.ReasonInvalidSandbox, detail: "cpus NaN must be a positive number"},
+		{name: "infinite cpus", table: "[sandbox]\ncpus = inf\n", reason: taskpack.ReasonInvalidSandbox, detail: "cpus +Inf must be a positive number"},
+		{name: "size that overflows", table: "[sandbox]\nmemory = \"17179869185g\"\n", reason: taskpack.ReasonInvalidSandbox, detail: "memory: size \"17179869185g\" is too large"},
+		{name: "unknown key", table: "[sandbox]\nmemroy = \"2g\"\n", reason: taskpack.ReasonInvalidSandbox, detail: "unknown key sandbox.memroy"},
 		{name: "dotted keys", table: "sandbox.tmp = \"1g\"\n", reason: taskpack.ReasonSandboxNotATable},
 		{name: "inline table", table: "sandbox = { tmp = \"1g\" }\n", reason: taskpack.ReasonSandboxNotATable},
 		{name: "subtable", table: "[sandbox]\ntmp = \"1g\"\n[sandbox.extra]\nx = 1\n", reason: taskpack.ReasonSandboxNotATable},
@@ -125,7 +129,7 @@ func TestSizes(t *testing.T) {
 			t.Fatalf("%s: got %d %v %s", text, got, err, taskpack.FormatSize(got))
 		}
 	}
-	for _, bad := range []string{"", "3", "1.5g", "0g", "-1g", "3gb"} {
+	for _, bad := range []string{"", "3", "1.5g", "0g", "-1g", "3gb", "17179869185g", "9007199254740992k", "99999999999999999999m"} {
 		if _, err := taskpack.ParseSize(bad); err == nil {
 			t.Fatalf("%q parsed", bad)
 		}
