@@ -12,8 +12,9 @@ function statusActions(session, reload) {
   const act = (verb, label, kind, confirmText) => button(label, {
     kind,
     onClick: async (ev) => {
+      const target = ev.currentTarget;
       if (confirmText && !(await dialog({ title: `${label}?`, body: h("p", { class: "muted" }, confirmText), confirmLabel: label, danger: verb === "close" }))) return;
-      await busy(ev.currentTarget, async () => {
+      await busy(target, async () => {
         try {
           await post(`/sessions/${session.id}/${verb}`);
           notify(`Session ${verb === "stop" ? "paused" : verb === "open" ? "opened" : "closed"}`);
@@ -43,8 +44,16 @@ function tierMix(session, locked) {
   };
 }
 
-function taskPool(session, tasks, locked) {
+function poolNote(available, unlisted) {
+  if (!available) return "The task list is unavailable, so the pool is left unchanged.";
+  if (unlisted.length) return `${unlisted.length} selected task${unlisted.length === 1 ? "" : "s"} not in the active list. They stay in the pool.`;
+  return "No active tasks. Sync the task registry first.";
+}
+
+function taskPool(session, tasks, locked, available) {
   const chosen = new Set(session.task_pool || []);
+  const listed = new Set(tasks.map((t) => t.id));
+  const unlisted = [...chosen].filter((id) => !listed.has(id));
   const boxes = tasks.map((t) => {
     const box = h("input", { type: "checkbox", value: t.id, disabled: locked, id: `pool-${t.id}` });
     box.checked = chosen.has(t.id);
@@ -52,14 +61,15 @@ function taskPool(session, tasks, locked) {
   });
   return {
     node: h("fieldset", { class: "field fieldset" }, h("legend", { class: "field-label" }, "Task pool"),
-      tasks.length ? h("div", { class: "check-grid" }, boxes) : h("p", { class: "muted" }, "No active tasks. Sync the task registry first.")),
-    value: () => boxes.map((b) => b.querySelector("input")).filter((b) => b.checked).map((b) => b.value),
+      tasks.length ? h("div", { class: "check-grid" }, boxes) : h("p", { class: "muted" }, poolNote(available, unlisted))),
+    value: () => [...unlisted, ...boxes.map((b) => b.querySelector("input")).filter((b) => b.checked).map((b) => b.value)],
   };
 }
 
 function interruptsEditor(session, tasks) {
   const list = h("div", { class: "stack-2" });
-  const options = [["", "Choose a task"], ...tasks.map((t) => [t.task_id, t.task_id])];
+  const known = [...new Set([...tasks.map((t) => t.task_id), ...(session.interrupts || []).map((i) => i.task_id)])];
+  const options = [["", "Choose a task"], ...known.map((id) => [id, id])];
   const addRow = (item = {}) => {
     const task = select(options, item.task_id || "", { "aria-label": "Interrupted task" });
     const after = input({ type: "number", min: 1, max: 240, value: item.after_min ?? 20, "aria-label": "Minutes after start", inputmode: "numeric" });
@@ -86,7 +96,8 @@ function interruptNow(session, tasks) {
       await busy(ev.currentTarget, async () => {
         try {
           const res = await post(`/sessions/${session.id}/interrupt`, { task_id: task.value });
-          notify(`Interrupt delivered to ${res && res.delivered !== undefined ? res.delivered : "every"} running participant${res && res.delivered === 1 ? "" : "s"}`);
+          const delivered = (res && res.delivered || []).length;
+          notify(`Interrupt delivered to ${delivered} running participant${delivered === 1 ? "" : "s"}`);
         } catch (err) {
           notify(errorMessage(err), "bad");
         }
@@ -98,7 +109,8 @@ function interruptNow(session, tasks) {
 
 async function render() {
   const session = await loadSession(page.id);
-  const tasks = listOf(await get("/tasks").catch(() => []), "tasks").filter((t) => t.active !== false);
+  const catalog = await get("/tasks").then((res) => ({ ok: true, tasks: listOf(res, "tasks").filter((t) => t.active !== false) }), () => ({ ok: false, tasks: [] }));
+  const tasks = catalog.tasks;
   page.setTitle(session.title || session.code);
   page.setCrumb(...sessionCrumb(session));
   page.setActions(statusPill(session.status), ...statusActions(session, () => render().catch((err) => page.fail(err, render))));
@@ -118,7 +130,7 @@ async function render() {
   const trackChoice = toggle("Participants choose a track", session.track_choice, null, { visibleLabel: true });
   trackChoice.querySelector("input").disabled = locked;
   const mix = tierMix(session, locked);
-  const pool = taskPool(session, tasks, locked);
+  const pool = taskPool(session, tasks, locked, catalog.ok);
   const interrupts = interruptsEditor(session, tasks);
   const save = button("Save changes", { kind: "primary", type: "submit" });
   const form = h("form", { class: "form", novalidate: true },
@@ -141,7 +153,8 @@ async function render() {
       retention_days: Number(f.retention_days.value), public_board: publicBoard.querySelector("input").checked,
       interrupts: interrupts.value(),
     };
-    if (!locked) Object.assign(body, { n_tasks: Number(f.n_tasks.value), seed: f.seed.value.trim(), tier_mix: mix.value(), task_pool: pool.value(), track_choice: trackChoice.querySelector("input").checked });
+    if (!locked) Object.assign(body, { n_tasks: Number(f.n_tasks.value), seed: f.seed.value.trim(), tier_mix: mix.value(), track_choice: trackChoice.querySelector("input").checked });
+    if (!locked && catalog.ok) body.task_pool = pool.value();
     await busy(save, async () => {
       try {
         await patch(`/sessions/${session.id}`, body);

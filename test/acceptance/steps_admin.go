@@ -68,11 +68,11 @@ func (w *world) adminState() *adminWorld {
 func (w *world) registerAdmin(sc *godog.ScenarioContext) {
 	sc.Step(`^AGENTMARK_ADMIN_SECRET_FILE points at a file containing "([^"]*)"$`, w.adminSecretFile)
 	sc.Step(`^I open "/admin"$`, w.openAdminPage)
-	sc.Step(`^I am redirected to "/admin/login"$`, pendingUntil(pagesOwner))
+	sc.Step(`^I am redirected to "/admin/login"$`, w.adminPageRedirectsSignedOut)
 	sc.Step(`^I submit secret "([^"]*)" and name "([^"]*)"$`, w.submitSecretAs)
 	sc.Step(`^I submit secret "([^"]*)"$`, w.submitSecret)
 	sc.Step(`^I get cookie "am_admin" with HttpOnly, Secure, SameSite=Strict and Max-Age (\d+)$`, w.adminCookieAttributes)
-	sc.Step(`^I land on the sessions page$`, pendingUntil(pagesOwner))
+	sc.Step(`^I land on the sessions page$`, w.landsOnSessionsPage)
 	sc.Step(`^the audit log has "([^"]*)" by "([^"]*)"$`, w.auditBy)
 	sc.Step(`^I get 401 "bad_secret", and no cookie; the check is a constant-time compare of SHA-256 digests$`, w.badSecretNoCookie)
 	sc.Step(`^the audit log has "login.failed" with my IP hash and never the submitted value$`, w.failedLoginAudited)
@@ -337,7 +337,7 @@ func (w *world) expiredCookieRefused() error {
 	if res.status != http.StatusUnauthorized || res.field("error") != admin.ErrLoginRequired {
 		return fmt.Errorf("API with an expired cookie: %d %s", res.status, res.body)
 	}
-	return pendingUntil(pagesOwner)()
+	return w.adminPageRedirectsWithCookie("/admin/s/abc/monitor", w.loop().adminCookie)
 }
 
 func (w *world) forgedAndRevokedCookies() error {

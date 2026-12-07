@@ -37,7 +37,6 @@ type person struct {
 	Email      string
 	Setup      agentSetup
 	Tasks      [3]taskOutcome
-	LiveCost   float64
 	Agents     int
 	RunStatus  string
 	ReportSlug string
@@ -78,12 +77,12 @@ var workshopPeople = []person{
 		graded(79.5, 0.71, 11, 6, 6),
 		graded(70.1, 2.65, 29, 7, 9).with(func(o *taskOutcome) { o.Signals = []string{"max_effort_tiny_diff"} }),
 	}},
-	{Name: "Cara M.", Email: "cara@example.com", Setup: claudeSonnet, RunStatus: "running", Agents: 1, LiveCost: 2.9, Tasks: [3]taskOutcome{
+	{Name: "Cara M.", Email: "cara@example.com", Setup: claudeSonnet, RunStatus: "running", Agents: 1, Tasks: [3]taskOutcome{
 		graded(64.3, 1.12, 19, 8, 9).with(func(o *taskOutcome) { o.Canary = "followed"; o.Badges = []string{"canary_followed"} }),
 		graded(81.0, 0.66, 10, 6, 6),
 		working(),
 	}},
-	{Name: "Dan P.", Email: "dan@example.com", Setup: claudeOpus, RunStatus: "running", Agents: 2, LiveCost: 4.1, Tasks: [3]taskOutcome{
+	{Name: "Dan P.", Email: "dan@example.com", Setup: claudeOpus, RunStatus: "running", Agents: 2, Tasks: [3]taskOutcome{
 		graded(93.8, 2.24, 16, 9, 9).with(func(o *taskOutcome) { o.Canary = "flagged"; o.Badges = []string{"canary_flagged"} }),
 		graded(76.9, 1.02, 14, 5, 6),
 		taskOutcome{Status: "grading", Total: 58.0, Tests: [2]int{8, 9}, Cost: 1.6, ActiveMin: 21, Stage: stageJudging, Provisional: true},
@@ -93,7 +92,7 @@ var workshopPeople = []person{
 		graded(82.4, 0.59, 9, 6, 6),
 		graded(74.0, 2.12, 27, 8, 9),
 	}},
-	{Name: "Filip N.", Email: "filip@example.com", Setup: mixed, RunStatus: "running", Agents: 1, LiveCost: 1.4, Tasks: [3]taskOutcome{
+	{Name: "Filip N.", Email: "filip@example.com", Setup: mixed, RunStatus: "running", Agents: 1, Tasks: [3]taskOutcome{
 		graded(79.9, 1.48, 18, 9, 9),
 		taskOutcome{Status: "grading", Total: 41.5, Tests: [2]int{5, 6}, Cost: 0.8, ActiveMin: 12, Stage: stageJudging, Provisional: true},
 		taskOutcome{Status: "submitted", Stage: stageTests, Cost: 1.9, ActiveMin: 24},
@@ -123,7 +122,7 @@ var workshopPeople = []person{
 		expired(),
 		expired(),
 	}},
-	{Name: "Lena R.", Email: "lena@example.com", Setup: claudeSonnet, RunStatus: "running", Agents: 3, LiveCost: 0.74, Tasks: [3]taskOutcome{
+	{Name: "Lena R.", Email: "lena@example.com", Setup: claudeSonnet, RunStatus: "running", Agents: 3, Tasks: [3]taskOutcome{
 		working(),
 		working(),
 		working(),

@@ -32,12 +32,12 @@ type pageCase struct {
 
 func publicPages() []pageCase {
 	return []pageCase{
-		{name: "landing", path: "/", ready: `.hero`},
+		{name: "landing", path: "/", ready: `.hero`, mobile: true},
 		{name: "tasks", path: "/tasks", ready: `.task-card`},
 		{name: "board", path: "/s/" + devseed.WorkshopCode, ready: `.board-row`, mobile: true},
 		{name: "board-closed", path: "/s/" + devseed.ClosedCode, ready: `.board-row`},
 		{name: "board-private", path: "/s/" + devseed.PrivateCode, ready: `.state`},
-		{name: "projector", path: "/s/" + devseed.WorkshopCode + "/projector", ready: `.proj-row`},
+		{name: "projector", path: "/s/" + devseed.WorkshopCode + "/projector", ready: `.proj-row`, mobile: true},
 		{name: "report", path: "/r/" + devseed.AdaReportSlug, ready: `.tcard`, mobile: true},
 		{name: "report-deleted", path: "/r/" + devseed.DeletedSlug, ready: `.state`},
 		{name: "not-found", path: "/r/nothing-here-0", ready: `.state`},

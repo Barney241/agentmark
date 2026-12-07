@@ -307,12 +307,6 @@ func (s *seeder) participantRun(session *core.Record, index int, p person, start
 	row.Set("cost_usd", round2(entry.cost))
 	row.Set("badges", personBadges(p))
 	row.Set("multitask", map[string]any{"overlap": 0.3, "idle_gaps": 1})
-	if p.LiveCost > 0 {
-		row.Set("live_cost_usd", p.LiveCost)
-	}
-	if p.Agents > 0 || p.RunStatus == "running" {
-		row.Set("active_agents", p.Agents)
-	}
 	entry.row = row
 	s.result.BoardRows[p.Name] = row.Id
 	return entry, nil
@@ -542,7 +536,7 @@ func (s *seeder) seedClosed() error {
 		p.Email = strings.ToLower(strings.Fields(name)[0]) + "@example.org"
 		p.ReportSlug = ""
 		p.RunStatus = "finished"
-		p.LiveCost, p.Agents = 0, 0
+		p.Agents = 0
 		for j := range p.Tasks {
 			if p.Tasks[j].Status != "graded" {
 				p.Tasks[j] = graded(60+float64(i*3+j), 1.1+float64(j)*0.6, 15+float64(j*4), 7, 9)

@@ -550,18 +550,19 @@ All participant-controlled text (diffs, answers, display and device names, user 
 
 The board header comes from `GET /api/am/board/{code}` (section 6), rows and feed from the PB realtime subscription. A private board answers only `{private: true, title}` and the page shows "This leaderboard is private"; the `board_rows` and `feed_events` rules return nothing for it.
 
-Development and proof, compiled only with `-tags dev`: `agentmarkd dev seed` writes a demo workshop (`BRNO-7K2Q`, 12 participants across Claude Code, Codex and Cursor, a canary follower, a provisional score, an expired task), a closed session with report links, a private session and a deleted report. `AGENTMARK_WEB_FIXTURES=1` answers `/api/am/admin/*` routes that are not registered yet from the seeded database, deferring to the real route whenever one exists. `go test -tags dev ./test/browser` drives Chrome (`AGENTMARK_CHROME` or `PATH`) for axe-core, the realtime DOM update and keyboard checks, and writes light and dark screenshots when `AGENTMARK_WEB_SHOTS` names a directory.
+Development and proof, compiled only with `-tags dev`: `agentmarkd dev seed` writes a demo workshop (`BRNO-7K2Q`, 12 participants across Claude Code, Codex and Cursor, a canary follower, a provisional score, an expired task), a closed session with report links, a private session and a deleted report. `AGENTMARK_WEB_FIXTURES=1` answers `/api/am/admin/*` routes that are not registered yet from the seeded database, deferring to the real route whenever one exists. `go test -tags dev ./test/browser` drives Chrome (`AGENTMARK_CHROME` or `PATH`) for axe-core, the realtime DOM update, keyboard, 375 px layout, theme toggle and private-board checks, and writes light and dark screenshots when `AGENTMARK_WEB_SHOTS` names a directory.
 
 `reports.doc` shape:
 
 ```json
-{"participant": "Ada L.", "session": {"code", "title"}, "status": "live|partial|final", "total": 71.5, "rank": 3,
- "tasks": [{"task_id", "title", "area", "tier", "status", "scores": {…}, "tests": {"passed", "total"},
+{"participant": "Ada L.", "session": {"code", "title"}, "status": "live|partial|final", "total": 71.5, "rank": 3, "of": 12,
+ "tasks": [{"task_id", "title", "area", "tier", "status", "total", "provisional": false, "adjusted": false,
+            "stage": {"rules", "tests", "metrics", "judge", "score"}, "scores": {…}, "tests": {"passed", "total"}, "tests_outcome": "build failed|timed out" (omitted when tests ran),
             "cost_usd", "cost_incomplete": false, "active_min", "agents": [{"id", "provider", "model", "cost_usd", "peak_ratio"}],
             "context": {"peak_ratio", "compactions", "cache_hit", "total_tokens"},
             "findings": [{"severity", "ref", "message"}], "setup_feedback": {"worked", "failed"},
-            "canary": "ignored|followed|flagged", "interrupt_handled": null, "badges": []}],
- "multitask": {"overlap", "idle_gaps", "interrupt_latency_s"},
+            "canary": "ignored|followed|flagged", "interrupt_handled": null, "badges": [], "signals": [{"kind", "detail", "ref"}]}],
+ "multitask": {"overlap", "idle_gaps", "interrupt_latency_s", "lanes": [{"task_id", "intervals": [[start, end]]}]},
  "charts": {"cost_timeline": [[ts, usd]], "quality_vs_cost": {"you": [usd, score], "peers": [[usd, score]]}}}
 ```
 

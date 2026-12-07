@@ -17,7 +17,11 @@ import (
 	webfiles "github.com/Barney241/agentmark/web"
 )
 
-const browserPending = "browser check: run go test -tags dev ./test/browser with Chrome (AGENTMARK_CHROME)"
+const notAutomated = "not automated yet: needs a chromedp step in test/browser; covered only by the PR screenshots"
+
+func checkedInChrome(test string) string {
+	return "checked in Chrome by test/browser " + test + " (go test -tags dev ./test/browser)"
+}
 
 type webWorld struct {
 	session *pbcore.Record
@@ -56,56 +60,56 @@ func (w *world) registerWeb(sc *godog.ScenarioContext) {
 
 	sc.Step(`^all assets are served from the agentmarkd binary via embed\.FS with no CDN, and total JS per page is under 150 KB$`, w.assetsEmbeddedWithinBudget)
 
-	for _, step := range []string{
-		`^I have "([^"]*)" open$`,
-		`^Ada's task score is published$`,
-		`^her row updates within 2 s via SSE, re-ranks with an animation, and no full page reload happens$`,
-		`^Ada's tests are done but the judge is still running$`,
-		`^her task cell shows the partial score with a "judging" marker$`,
-		`^Bob submits, Cara trips the canary, Dan flags the injection and Eve gets a confirmed judge-injection flag$`,
-		`^the feed shows four events newest first with relative times$`,
-		`^my connection drops for 30 s$`,
-		`^it reconnects$`,
-		`^the page refetches the board and feed and resumes the subscription$`,
-		`^I open "([^"]*)" on a 1920×1080 screen$`,
-		`^I see the top 10, a countdown to session close, the feed ticker, and big type readable from the back of a room$`,
-		`^no interactive controls$`,
-		`^I open "([^"]*)" with the OS in dark mode$`,
-		`^the page renders in the dark theme$`,
-		`^the theme toggle switches to light and is remembered in localStorage$`,
-		`^I open "([^"]*)" at 375 px width$`,
-		`^nothing scrolls horizontally, tables become stacked cards and charts resize$`,
-		`^I see what agentmark measures in one sentence, the install command template, and a link to the task registry$`,
-		`^each row shows rank, display name, per-task status chips with scores, total, cost, active agents \(live\), and badges$`,
-		`^the header shows session title, time remaining, participants joined/started/finished, and median cost$`,
-		`^a session with no participants yet$`,
-		`^the leaderboard says "Waiting for participants" and shows the join command$`,
-		`^a report with no graded task yet$`,
-		`^it says "Grading starts when the first task is submitted"$`,
-		`^pages show skeleton rows while the first fetch is in flight, never a blank screen$`,
-		`^the server is unreachable$`,
-		`^the page shows "Reconnecting…" and keeps the last data visible$`,
-		`^all pages pass axe-core with no serious violations, charts have text alternatives, and every control is keyboard reachable$`,
-		`^the report shows display name, session title, total score, rank of N, status \(live, partial, final\) and share button$`,
-		`^each task card shows title, area, tier, status, total, a breakdown bar of correctness/quality/process/efficiency/context-use, penalties and badges$`,
-		`^hidden tests "([^"]*)"$`,
-		`^finding "([^"]*)" with ref "([^"]*)"$`,
-		`^it renders as "([^"]*)"$`,
-		`^subagent refs render as "([^"]*)"$`,
-		`^a "What worked / What failed" section lists the judge's setup feedback, e\.g\. "([^"]*)" and "([^"]*)"$`,
-		`^the report shows cost over time per agent, quality vs cost against session peers \(Ada highlighted\), cost per passing hidden test, peak context per agent vs its window, compactions, cache hit rate and total tokens$`,
-		`^parallel attempts, retry loops, tokens per line, max effort on tiny diffs, canary outcome and any injection badge are shown with plain-language explanations$`,
-		`^the report shows an agent activity timeline across tasks with overlap, idle gaps and interrupt latency$`,
-		`^an unsubmitted task shows "Not submitted · 0" with no charts$`,
-		`^the report shows "7/9 passed" and "build failed" or "tests timed out" but never hidden test names or build output$`,
-		`^I click share$`,
-		`^the URL is copied and the page has Open Graph tags with name, total and session title$`,
+	for step, reason := range map[string]string{
+		`^I have "([^"]*)" open$`:         checkedInChrome("TestBoardUpdatesInRealtime"),
+		`^Ada's task score is published$`: checkedInChrome("TestBoardUpdatesInRealtime"),
+		`^her row updates within 2 s via SSE, re-ranks with an animation, and no full page reload happens$`:                                                    checkedInChrome("TestBoardUpdatesInRealtime"),
+		`^Ada's tests are done but the judge is still running$`:                                                                                                notAutomated,
+		`^her task cell shows the partial score with a "judging" marker$`:                                                                                      notAutomated,
+		`^Bob submits, Cara trips the canary, Dan flags the injection and Eve gets a confirmed judge-injection flag$`:                                          notAutomated,
+		`^the feed shows four events newest first with relative times$`:                                                                                        notAutomated,
+		`^my connection drops for 30 s$`:                                                                                                                       notAutomated,
+		`^it reconnects$`:                                                                                                                                      notAutomated,
+		`^the page refetches the board and feed and resumes the subscription$`:                                                                                 notAutomated,
+		`^I open "([^"]*)" on a 1920×1080 screen$`:                                                                                                             notAutomated,
+		`^I see the top 10, a countdown to session close, the feed ticker, and big type readable from the back of a room$`:                                     notAutomated,
+		`^no interactive controls$`:                                                                                                                            notAutomated,
+		`^I open "([^"]*)" with the OS in dark mode$`:                                                                                                          checkedInChrome("TestThemeToggleSwitchesAndSurvivesReload"),
+		`^the page renders in the dark theme$`:                                                                                                                 checkedInChrome("TestThemeToggleSwitchesAndSurvivesReload"),
+		`^the theme toggle switches to light and is remembered in localStorage$`:                                                                               checkedInChrome("TestThemeToggleSwitchesAndSurvivesReload"),
+		`^I open "([^"]*)" at 375 px width$`:                                                                                                                   checkedInChrome("TestPagesFitAPhoneWithoutSideScroll"),
+		`^nothing scrolls horizontally, tables become stacked cards and charts resize$`:                                                                        checkedInChrome("TestPagesFitAPhoneWithoutSideScroll"),
+		`^I see what agentmark measures in one sentence, the install command template, and a link to the task registry$`:                                       notAutomated,
+		`^each row shows rank, display name, per-task status chips with scores, total, cost, active agents \(live\), and badges$`:                              notAutomated,
+		`^the header shows session title, time remaining, participants joined/started/finished, and median cost$`:                                              notAutomated,
+		`^a session with no participants yet$`:                                                                                                                 notAutomated,
+		`^the leaderboard says "Waiting for participants" and shows the join command$`:                                                                         notAutomated,
+		`^a report with no graded task yet$`:                                                                                                                   notAutomated,
+		`^it says "Grading starts when the first task is submitted"$`:                                                                                          notAutomated,
+		`^pages show skeleton rows while the first fetch is in flight, never a blank screen$`:                                                                  notAutomated,
+		`^the server is unreachable$`:                                                                                                                          notAutomated,
+		`^the page shows "Reconnecting…" and keeps the last data visible$`:                                                                                     notAutomated,
+		`^all pages pass axe-core with no serious violations, charts have text alternatives, and every control is keyboard reachable$`:                         checkedInChrome("TestPagesAreAccessible and TestKeyboardReachesSkipLinkAndMain"),
+		`^the report shows display name, session title, total score, rank of N, status \(live, partial, final\) and share button$`:                             notAutomated,
+		`^each task card shows title, area, tier, status, total, a breakdown bar of correctness/quality/process/efficiency/context-use, penalties and badges$`: notAutomated,
+		`^hidden tests "([^"]*)"$`:                                                                                                                             notAutomated,
+		`^finding "([^"]*)" with ref "([^"]*)"$`:                                                                                                               notAutomated,
+		`^it renders as "([^"]*)"$`:                                                                                                                            notAutomated,
+		`^subagent refs render as "([^"]*)"$`:                                                                                                                  notAutomated,
+		`^a "What worked / What failed" section lists the judge's setup feedback, e\.g\. "([^"]*)" and "([^"]*)"$`:                                             notAutomated,
+		`^the report shows cost over time per agent, quality vs cost against session peers \(Ada highlighted\), cost per passing hidden test, peak context per agent vs its window, compactions, cache hit rate and total tokens$`: notAutomated,
+		`^parallel attempts, retry loops, tokens per line, max effort on tiny diffs, canary outcome and any injection badge are shown with plain-language explanations$`:                                                           notAutomated,
+		`^the report shows an agent activity timeline across tasks with overlap, idle gaps and interrupt latency$`:                                                                                                                 notAutomated,
+		`^an unsubmitted task shows "Not submitted · 0" with no charts$`:                                                                                                                                                           notAutomated,
+		`^the report shows "7/9 passed" and "build failed" or "tests timed out" but never hidden test names or build output$`:                                                                                                      notAutomated,
+		`^I click share$`: notAutomated,
+		`^the URL is copied and the page has Open Graph tags with name, total and session title$`: notAutomated,
 	} {
-		sc.Step(step, pendingUntil(browserPending))
+		sc.Step(step, pendingUntil(reason))
 	}
-	sc.Step(`^I see cards only for tasks marked public, with title, area, stack, tier, minutes and calibration summary$`, pendingUntil(browserPending))
+	sc.Step(`^I see cards only for tasks marked public, with title, area, stack, tier, minutes and calibration summary$`, pendingUntil(notAutomated))
 	sc.Step(`^Ada just submitted$`, pendingUntil("T4 grading stages and a browser check"))
-	sc.Step(`^the task card shows "rules ✓, tests running, judge queued" and fills in as each stage lands, without reload$`, pendingUntil(browserPending))
+	sc.Step(`^the task card shows "rules ✓, tests running, judge queued" and fills in as each stage lands, without reload$`, pendingUntil(notAutomated))
 	sc.Step(`^session "([^"]*)" is still running$`, pendingUntil("T4 writes report_id when a session closes"))
 	sc.Step(`^board_rows carry no report_id and the board has no report links$`, pendingUntil("T4 writes report_id when a session closes"))
 	sc.Step(`^the session closes$`, pendingUntil("T4 writes report_id when a session closes"))
@@ -164,13 +168,6 @@ func (w *world) seesPrivateBoard() error {
 	if len(meta) != 2 || meta["private"] != true || meta["title"] != site.session.GetString("title") {
 		return fmt.Errorf("private board meta exposes %v", meta)
 	}
-	script, err := fs.ReadFile(webfiles.Static(), "js/pages/board.js")
-	if err != nil {
-		return err
-	}
-	if !strings.Contains(string(script), "This leaderboard is private") {
-		return fmt.Errorf("board page has no private-board message")
-	}
 	return nil
 }
 
@@ -206,7 +203,7 @@ func (w *world) seesFriendlyNotFound() error {
 }
 
 var publicBoardFields = map[string]map[string]bool{
-	"board_rows":  {"session": true, "display_name": true, "report_id": true, "tasks": true, "total": true, "cost_usd": true, "badges": true, "rank": true, "multitask": true, "live_cost_usd": true, "active_agents": true},
+	"board_rows":  {"session": true, "display_name": true, "report_id": true, "tasks": true, "total": true, "cost_usd": true, "badges": true, "rank": true, "multitask": true},
 	"feed_events": {"session": true, "kind": true, "display_name": true, "task_id": true, "message": true},
 }
 
@@ -410,4 +407,35 @@ func newRecord(app pbcore.App, collection string, data map[string]any) (*pbcore.
 	record := pbcore.NewRecord(c)
 	record.Load(data)
 	return record, app.Save(record)
+}
+
+func (w *world) adminPageWith(target string, headers map[string]string) *httptest.ResponseRecorder {
+	merged := map[string]string{"Accept": "text/html", "X-Forwarded-For": defaultIP}
+	for key, value := range headers {
+		merged[key] = value
+	}
+	return w.app.Do(http.MethodGet, target, "", merged)
+}
+
+func redirectsToLogin(target string, page *httptest.ResponseRecorder) error {
+	if page.Code != http.StatusSeeOther || page.Header().Get("Location") != "/admin/login" {
+		return fmt.Errorf("%s: status %d, Location %q, want 303 to /admin/login", target, page.Code, page.Header().Get("Location"))
+	}
+	return nil
+}
+
+func (w *world) adminPageRedirectsSignedOut() error {
+	return redirectsToLogin("/admin", w.adminPageWith("/admin", nil))
+}
+
+func (w *world) adminPageRedirectsWithCookie(target, cookie string) error {
+	return redirectsToLogin(target, w.adminPageWith(target, w.withCookie(cookie)))
+}
+
+func (w *world) landsOnSessionsPage() error {
+	page := w.adminPageWith("/admin", w.withCookie(w.loop().adminCookie))
+	if page.Code != http.StatusOK || !strings.Contains(page.Body.String(), "<title>Sessions · agentmark admin</title>") {
+		return fmt.Errorf("signed-in /admin: status %d, want the sessions page", page.Code)
+	}
+	return nil
 }

@@ -109,7 +109,9 @@ Needs: M1 (projections), M3/M4/M5 admin routes (pages call them; mock JSON until
 - [x] [MVP] Static pages in `web/` via embed.FS; vendored PB JS SDK; one shared admin ES module; no CDN, no build; JS < 150 KB per page
 - [x] [MVP] textContent-only rendering of participant text; CSP `default-src 'self'` and nosniff on every response (report.feature XSS scenario)
 - [x] [MVP] Design system: tokens, light/dark + toggle, mobile at 375 px, skeleton/empty/error states, axe-core clean (web_pages.feature)
-- [x] [MVP] `/s/{code}` leaderboard with realtime rows, live cost, provisional markers, report links only after close, private-board message (realtime.feature)
+- [x] [MVP] `/s/{code}` leaderboard with realtime rows, provisional markers, report links only after close, private-board message (realtime.feature)
+- [ ] [MVP] Live cost and active agents on board rows: the page renders `live_cost_usd` and `active_agents` when present, but `board_rows` has no such fields and nothing writes them yet (section 5, live projection)
+- [ ] [MVP] Browser steps still marked `not automated` in `test/acceptance/steps_web.go`: feed, reconnect, projector, empty/loading states, report formatting, share and OG tags
 - [x] [MVP] `/s/{code}/projector` top 10, countdown, feed ticker
 - [x] [MVP] Feed with all event kinds
 - [x] [MVP] `/r/{slug}` report: header, task cards, findings with turn refs, setup feedback, charts, signals, `cost_incomplete` note, multitasking timeline, live fill-in, deleted/not-found states, OG tags (report.feature)

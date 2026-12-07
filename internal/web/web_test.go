@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/Barney241/agentmark/internal/admin"
 	"github.com/Barney241/agentmark/internal/apptest"
 	"github.com/Barney241/agentmark/internal/web"
 	webfiles "github.com/Barney241/agentmark/web"
@@ -134,7 +135,18 @@ func TestAdminPagesRequireSignIn(t *testing.T) {
 	if res := htmlGet(app, "/admin/login"); res.StatusCode != http.StatusOK {
 		t.Fatalf("login page: status %d", res.StatusCode)
 	}
-	signedIn := app.Do(http.MethodGet, "/admin/flags", "", map[string]string{"Accept": "text/html", "Cookie": web.AdminCookie + "=x"})
+	forged := app.Do(http.MethodGet, "/admin/flags", "", map[string]string{"Accept": "text/html", "Cookie": web.AdminCookie + "=forged"})
+	if forged.Code != http.StatusSeeOther || forged.Header().Get("Location") != "/admin/login" {
+		t.Fatalf("forged cookie: status %d location %q", forged.Code, forged.Header().Get("Location"))
+	}
+	login := app.Do(http.MethodPost, admin.LoginPath, `{"secret":"`+apptest.TestAdminSecret+`","name":"Organizer"}`, map[string]string{
+		"Content-Type": "application/json", "Origin": "http://localhost:8090",
+	})
+	if login.Code != http.StatusNoContent {
+		t.Fatalf("login: %d %s", login.Code, login.Body.String())
+	}
+	cookie := strings.Split(login.Header().Get("Set-Cookie"), ";")[0]
+	signedIn := app.Do(http.MethodGet, "/admin/flags", "", map[string]string{"Accept": "text/html", "Cookie": cookie})
 	if signedIn.Code != http.StatusOK {
 		t.Fatalf("signed in: status %d", signedIn.Code)
 	}

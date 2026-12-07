@@ -38,7 +38,8 @@ async function sync(ev) {
   await busy(ev.currentTarget, async () => {
     try {
       const res = await post("/tasks/sync");
-      notify(`Synced: ${res.added ?? 0} added, ${res.updated ?? 0} updated, ${res.deactivated ?? 0} deactivated`);
+      const count = (key) => (res[key] || []).length;
+      notify(`Synced: ${count("added")} added, ${count("updated")} updated, ${count("deactivated")} deactivated`);
       load();
     } catch (err) {
       notify(errorMessage(err), "bad");

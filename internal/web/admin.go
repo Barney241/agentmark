@@ -44,16 +44,6 @@ func registerAdminPages() {
 }
 
 func adminDisabled(e *core.RequestEvent) error {
-	if strings.Contains(e.Request.Header.Get("Accept"), "text/html") {
-		return render(e, Page{
-			Template: "notfound",
-			Title:    "Admin disabled · agentmark",
-			Status:   http.StatusNotFound,
-			Heading:  "The admin view is disabled",
-			Message:  "admin_disabled: set AGENTMARK_ADMIN_SECRET or AGENTMARK_ADMIN_SECRET_FILE to enable it.",
-			Scripts:  []string{"/static/js/pages/plain.js"},
-		})
-	}
 	return e.JSON(http.StatusNotFound, map[string]string{"error": "admin_disabled", "message": "admin view is disabled on this server"})
 }
 
@@ -73,7 +63,7 @@ func (p adminPage) serve(e *core.RequestEvent) error {
 	if !config.From(e.App.Store()).AdminEnabled() {
 		return adminDisabled(e)
 	}
-	if cookie, err := e.Request.Cookie(AdminCookie); err != nil || cookie.Value == "" {
+	if !passesAdminGuard(e) {
 		return e.Redirect(http.StatusSeeOther, adminLoginPath)
 	}
 	name := strings.TrimPrefix(p.template, "admin/")
