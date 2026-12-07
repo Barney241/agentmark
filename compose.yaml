@@ -1,0 +1,29 @@
+services:
+  agentmarkd:
+    image: ${AGENTMARK_IMAGE:-agentmark:local}
+    build:
+      context: .
+      args:
+        VERSION: ${AGENTMARK_VERSION:-dev}
+    ports: ["${AGENTMARK_PORT:-8090}:8090"]
+    environment:
+      AGENTMARK_PUBLIC_URL: ${AGENTMARK_PUBLIC_URL:-http://localhost:8090}
+      ANTHROPIC_API_KEY_FILE: /run/agentmark/anthropic_api_key
+      AGENTMARK_ADMIN_SECRET_FILE: /run/agentmark/admin_secret
+      AGENTMARK_TRUSTED_PROXY_HEADERS: ${AGENTMARK_TRUSTED_PROXY_HEADERS:-}
+      AGENTMARK_PB_ADMIN_UI: ${AGENTMARK_PB_ADMIN_UI:-on}
+    volumes:
+      - pb_data:/pb_data
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${AGENTMARK_TASKS_PATH:-./agentmark-tasks}:/tasks:ro
+      - ${AGENTMARK_SECRETS_PATH:-./secrets}:/run/agentmark:ro
+    group_add: ["${DOCKER_GID:-999}"]
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/api/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+    restart: unless-stopped
+volumes:
+  pb_data:

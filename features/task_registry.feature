@@ -30,6 +30,7 @@ Feature: Task registry
       | canary.toml locator matches no item      | canary locator not found |
       | grade is "tests" and no [[runner]]       | no runner               |
       | a deps path is missing from the image    | missing deps path       |
+      | repo/ contains a symlink                 | symlink in task         |
 
   Scenario: Task with its own grading image
     Given "/tasks/table-a11y/Dockerfile" exists

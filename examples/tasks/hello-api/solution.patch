@@ -1,0 +1,50 @@
+diff --git a/server.go b/server.go
+index abccffc..b374155 100644
+--- a/server.go
++++ b/server.go
+@@ -3,11 +3,13 @@ package helloapi
+ import (
+ 	"encoding/json"
+ 	"net/http"
++	"strings"
+ )
+ 
+ func NewHandler() http.Handler {
+ 	mux := http.NewServeMux()
+ 	mux.HandleFunc("GET /health", health)
++	mux.HandleFunc("GET /greet", greet)
+ 	return mux
+ }
+ 
+@@ -15,6 +17,15 @@ func health(w http.ResponseWriter, _ *http.Request) {
+ 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+ }
+ 
++func greet(w http.ResponseWriter, r *http.Request) {
++	name := strings.TrimSpace(r.URL.Query().Get("name"))
++	if name == "" {
++		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "name is required"})
++		return
++	}
++	writeJSON(w, http.StatusOK, map[string]string{"message": "hello, " + name})
++}
++
+ func writeJSON(w http.ResponseWriter, status int, body any) {
+ 	w.Header().Set("Content-Type", "application/json")
+ 	w.WriteHeader(status)
+diff --git a/server_test.go b/server_test.go
+index 76c249c..d6b2835 100644
+--- a/server_test.go
++++ b/server_test.go
+@@ -13,3 +13,11 @@ func TestHealth(t *testing.T) {
+ 		t.Fatalf("status = %d", rec.Code)
+ 	}
+ }
++
++func TestGreet(t *testing.T) {
++	rec := httptest.NewRecorder()
++	NewHandler().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/greet?name=Ada", nil))
++	if rec.Code != http.StatusOK {
++		t.Fatalf("status = %d", rec.Code)
++	}
++}

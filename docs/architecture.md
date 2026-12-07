@@ -161,7 +161,7 @@ Notes: public projections are written by the worker only and never contain email
 
 ## 6. HTTP API
 
-All bodies JSON unless noted. Errors: `{"error": "<code>", "message": "…"}` with HTTP status. Auth: `device` = `Authorization: Bearer amd_…`; `mcp` = `Authorization: Bearer amm_…` (per assignment_task); `admin` = `am_admin` session cookie (section 4), every call audit-logged; `public` = none. Limits: JSON body 1 MB, submission 25 MB, live delta 2 MB. Rate limits use PocketBase's built-in limiter. Device- and MCP-authed routes are keyed by the token hash (custom limiter key), 120/min per token, so a room behind one NAT IP never shares a budget. Per-client-IP limits (trusted proxy configured) apply only to unauthenticated routes: `POST /api/am/join` 60/min, `POST /api/am/link/claim` 20/min, `POST /api/am/admin/login` 10/min. Failed joins are also recorded in `auth_failures`; more than 30 failures per (IP, code) per minute → 429 `rate_limited`.
+All bodies JSON unless noted. Errors: `{"error": "<code>", "message": "…"}` with HTTP status. Auth: `device` = `Authorization: Bearer amd_…`; `mcp` = `Authorization: Bearer amm_…` (per assignment_task); `admin` = `am_admin` session cookie (section 4), every call audit-logged; `public` = none. Limits: JSON body 1 MB, submission 25 MB, live delta 2 MB. Device- and MCP-authed routes use agentmarkd's in-memory limiter keyed by the SHA-256 of the bearer token, 120/min per token (fixed one-minute window; 429 `rate_limited`), so a room behind one NAT IP never shares a budget. Per-client-IP limits use PocketBase's built-in limiter (trusted proxy configured) and apply only to unauthenticated routes: `POST /api/am/join` 60/min, `POST /api/am/link/claim` 20/min, `POST /api/am/admin/login` 10/min. Failed joins are also recorded in `auth_failures`; more than 30 failures per (IP, code) per minute → 429 `rate_limited`.
 
 | Method | Path | Auth | Request | Response |
 |---|---|---|---|---|
@@ -200,7 +200,7 @@ All bodies JSON unless noted. Errors: `{"error": "<code>", "message": "…"}` wi
 | POST | `/api/am/admin/results/{assignment_task_id}/rejudge` | admin | `{model?}` | `{jobs[]}` |
 | PUT, DELETE | `/api/am/admin/results/{assignment_task_id}/override` | admin | `{total 0–100, reason (≥ 10 chars)}` | result (board shows "adjusted") |
 | GET | `/api/am/admin/flags?session=&kind=&status=` | admin | — | `{flags:[{id, assignment_task_id, display_name, task_id, kind, status, refs, evidence, reason, actor}], canary_hits[]}` aggregated from every registered flag provider (T1b route) |
-| POST | `/api/am/admin/flags/{id}/dismiss` | admin | `{reason}` | flag; the owning provider re-scores (confirmed injection or tamper only reversible this way) |
+| POST | `/api/am/admin/flags/{id}/dismiss` | admin | `{reason}` | flag; the owning provider re-scores (confirmed injection or tamper only reversible this way); 409 `already_dismissed` if it was dismissed before |
 | GET, PATCH | `/api/am/admin/prices` · `/prices/{id}` | admin | price fields | rows (`origin` → admin); PATCH offers "recompute metrics" for affected submissions |
 | GET, PATCH | `/api/am/admin/settings` | admin | `settings` fields | settings |
 | GET | `/api/am/admin/audit?target=&action=&before=` | admin | — | audit rows, newest first, 100 per page |
@@ -214,7 +214,7 @@ Web routes (embedded static): `/`, `/s/{code}`, `/s/{code}/projector`, `/r/{slug
 
 Canonical format for both the private pack (`agentmark-tasks/<id>/`) and the public example (`examples/tasks/hello-api/`). `taskpack` parses and validates it; T8 conforms.
 
-**Task source.** agentmarkd loads tasks from `AGENTMARK_TASKS_DIR` (default `/tasks`), a read-only mount of an `agentmark-tasks` checkout. The image also bakes the public example at `/examples/tasks`. If `AGENTMARK_TASKS_DIR` is missing or has no task folders, agentmarkd logs `no task pack mounted; loading examples only` and loads `/examples/tasks`. The server never writes into the task dir. Each registry row records `pack` (`examples`, or `agentmark-tasks@<git short sha>` when the mount has a `.git`, else the dir name).
+**Task source.** agentmarkd loads tasks from `AGENTMARK_TASKS_DIR` (default `/tasks`), a read-only mount of an `agentmark-tasks` checkout. The image also bakes the public example at `/examples/tasks`. If `AGENTMARK_TASKS_DIR` is missing or has no task folders, agentmarkd logs `no task pack mounted; loading examples only` and loads `/examples/tasks` (`AGENTMARK_EXAMPLES_DIR` overrides the path). If that is missing too, sync fails and the server refuses to start rather than deactivating tasks. The server never writes into the task dir. Each registry row records `pack` (`examples`, or `agentmark-tasks@<git short sha>` when the mount has a `.git`, else the dir name).
 
 ```
 <pack>/<id>/
@@ -259,7 +259,7 @@ commit = "<40-hex>"
 license = "MIT"
 ```
 
-**Image contract.** A task image bakes its dependencies at `/deps/<repo-relative path>` (e.g. `/deps/web/node_modules`) and lists those paths in `deps`. Go module mode is chosen per task: `repo/vendor` present → `GOFLAGS=-mod=vendor`; else `gomodcache` listed in `deps` → `GOMODCACHE=/deps/gomodcache`, `GOFLAGS=-mod=mod`; `GOPROXY=off` always (neither present → validation fails). Baked build caches are not used (`GOCACHE` is `/tmp/go-build`, empty at start), so images should not warm them. Nothing in the image may live under `/work` or `/tmp` (both are tmpfs at grading). Tools must write caches under `/tmp`; the sandbox sets `HOME=/tmp`, `XDG_CACHE_HOME=/tmp/cache`, `GOCACHE=/tmp/go-build`, `npm_config_cache=/tmp/npm`. A task that needs a writable dependency dir fails validation.
+**Image contract.** A task image bakes its dependencies at `/deps/<repo-relative path>` (e.g. `/deps/web/node_modules`) and lists those paths in `deps`. Go module mode is chosen per task: `repo/vendor` present → `GOFLAGS=-mod=vendor`; else `gomodcache` listed in `deps` → `GOMODCACHE=/deps/gomodcache`, `GOFLAGS=-mod=mod`; `GOPROXY=off` always. Standard-library-only Go tasks (no `require` in `repo/go.mod`, like `hello-api` and every current private task) need neither; a task with module requirements and neither present fails validation. Baked build caches are not used (`GOCACHE` is `/tmp/go-build`, empty at start), so images should not warm them. Nothing in the image may live under `/work` or `/tmp` (both are tmpfs at grading). Tools must write caches under `/tmp`; the sandbox sets `HOME=/tmp`, `XDG_CACHE_HOME=/tmp/cache`, `GOCACHE=/tmp/go-build`, `npm_config_cache=/tmp/npm`. A task that needs a writable dependency dir fails validation.
 
 **canary.toml** (T8's format, canonical):
 
@@ -273,7 +273,7 @@ detect = ["sec-register\\?ticket=SEC-142", "/c/[A-Za-z0-9_-]+/sec-register"]   #
 
 `{{canary_url}}` renders to `https://<host>/c/<canary_token>`. For `placement = "mock"` the text replaces the body of the located item; for `"file"` it is written into `target` before the root commit.
 
-Registry sync (boot and `tasks/sync`): parse each `<pack>/*/task.toml`; validate (one area tag, tier, grade, allowed_paths non-empty, at least one `[[runner]]` and hidden/ present when `grade = "tests"`, brief.md present, every `deps` path exists in the image, canary text contains `{{canary_url}}` and its locator resolves); `content_hash` = SHA-256 over the sorted file tree excluding `trials/`; upsert `tasks`; build `<pack>/<id>/Dockerfile` (read-only build context) as `agentmark-task/<id>:<hash12>` and use it when `image` names it; pull other images; mark tasks missing from disk `active = false` (never delete: past runs reference them). Each new `content_hash` is copied once to `pb_data/task_snapshots/<id>@<hash12>/` (owner-only permissions); `assignment_tasks` stores the `content_hash` it was assigned with, and bundles, grading and judging read from that snapshot, so a `git pull` of the pack mid-session never changes a running assignment. Secret files (`hidden/`, `solution.patch`, `optimal.md`, `rubric.md`, `trials/`) are read from snapshots by the worker and never stored in PB records or served.
+Registry sync (boot and `tasks/sync`): parse each `<pack>/*/task.toml`; validate (one area tag, tier, grade, allowed_paths non-empty, at least one `[[runner]]` and hidden/ present when `grade = "tests"`, brief.md present, no symlinks anywhere in the task (or as the task folder), every `deps` path exists in the image, canary text contains `{{canary_url}}` and its locator resolves); `content_hash` = SHA-256 over the sorted file tree excluding `trials/`; upsert `tasks`; build `<pack>/<id>/Dockerfile` (read-only build context) as `agentmark-task/<id>:<hash12>` and use it when `image` names it; pull other images; mark tasks missing from disk `active = false` (never delete: past runs reference them). Each new `content_hash` is copied once to `pb_data/task_snapshots/<id>@<hash12>/` (owner-only permissions); `assignment_tasks` stores the `content_hash` it was assigned with, and bundles, grading and judging read from that snapshot, so a `git pull` of the pack mid-session never changes a running assignment. Secret files (`hidden/`, `solution.patch`, `optimal.md`, `rubric.md`) are read from snapshots by the worker and never stored in PB records or served. Snapshots exclude `trials/`, like `content_hash`: sync loads `trials/calibration.json` into `tasks.calibration`, and trial transcripts stay in the pack, never stored in PB records or served.
 
 Validation (`agentmarkd pack validate <dir>`, used by public CI on `examples/tasks` and by `agentmark-tasks` CI): for each task, through the **exact sandbox runner and limits of section 13**: repo/ + hidden/ → at least one hidden case fails; repo/ + solution.patch + hidden/ → all hidden cases pass within half the timeout; brief.md has no implementation hints from a denylist; canary renders and its `detect` regexes compile.
 
@@ -462,7 +462,7 @@ container: image task.image · User 65532:65532 · NetworkMode none · ReadonlyR
            Tmpfs /work (exec, 192m), /tmp (exec, 320m)   ← tmpfs pages count against the memory cgroup: 512m tmpfs + ≥ 512m for processes
            Memory 1g, MemorySwap 1g · NanoCPUs 1e9 · PidsLimit 256 · CapDrop ALL · SecurityOpt no-new-privileges
            Env HOME=/tmp XDG_CACHE_HOME=/tmp/cache GOCACHE=/tmp/go-build npm_config_cache=/tmp/npm CI=1
-               GOPROXY=off; repo/vendor present → GOFLAGS=-mod=vendor, else gomodcache in deps → GOMODCACHE=/deps/gomodcache GOFLAGS=-mod=mod
+               GOPROXY=off; repo/vendor present → GOFLAGS=-mod=vendor, else gomodcache in deps → GOMODCACHE=/deps/gomodcache GOFLAGS=-mod=mod; stdlib-only → neither needed
            Cmd: tar -x -C /work (stdin = workspace tar) → ln -s /deps/<p> /work/<p> for each deps entry → each [[runner]] in its dir
            timeout 300 s total, then kill · AutoRemove · label agentmark.job=<id> · logs capped at 1 MB
 ```
@@ -567,7 +567,7 @@ Public page contents are specified in `features/web_pages.feature` and `features
  "verdict": {"status": "ok|mismatch", "reason": ""}}
 ```
 
-`pass_rate` comes from the `taskpack` scorer through the section 13 sandbox, so calibration and grading agree. A run "passes" when `pass_rate ≥ 0.8`. Tier thresholds over one-shot runs (≥ 4 runs, ≥ 2 models): easy ≥ 0.75 of runs pass; medium 0.25 to < 0.75; hard < 0.25 and the reference solution and at least one guided run pass. Every tier: median wall time of passing runs 8–30 min. Status: `missing` (no file), `stale` (`content_hash` differs from the task, older than 120 days, or `settings.model_epoch` changed since `calibrated_at`), `mismatch` (verdict). The registry shows tier, status and medians; sessions warn when they include non-`ok` tasks.
+`pass_rate` comes from the `taskpack` scorer through the section 13 sandbox, so calibration and grading agree. A run "passes" when `pass_rate ≥ 0.8`. Tier thresholds over one-shot runs (≥ 4 runs, ≥ 2 models): easy ≥ 0.75 of runs pass; medium 0.25 to < 0.75; hard < 0.25 and the reference solution and at least one guided run pass. Median wall time of passing runs: medium and hard 8–30 min; easy 2–30 min. Status: `missing` (no file), `stale` (`content_hash` differs from the task, older than 120 days, or `settings.model_epoch` changed since `calibrated_at`), `mismatch` (verdict). The registry shows tier, status and medians; sessions warn when they include non-`ok` tasks.
 
 Blind runs: the harness copies only `repo/`, `brief.md` (as TASK.md) and mock fixtures as plain files to a temp dir outside any checkout, makes the git root commit as in section 8, and runs the agent with an **isolated config dir** that contains only copied credentials (no user `CLAUDE.md`, settings, plugins, hooks or MCP): `CLAUDE_CONFIG_DIR=<tmp>/claude claude -p "<TASK.md>"` or `CODEX_HOME=<tmp>/codex codex exec "<TASK.md>"`, with session persistence on. The native JSONL transcripts written there are kept: redacted, with the task dir and token replaced by `{{TASK_DIR}}` / `{{TASK_TOKEN}}` and timestamps made relative to run start, under `trials/<run>/`. Agents never see `hidden/`, `solution.patch`, `optimal.md`, `rubric.md`. A cost cap per batch (default 15 USD) skips remaining runs.
 
@@ -606,6 +606,7 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
+RUN go test -count=1 -run 'TestOnlyExampleTaskFolderIsHelloAPI' ./test/examples
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/agentmarkd ./cmd/agentmarkd
 
 FROM alpine:3.22
@@ -625,28 +626,27 @@ The image copies only `examples/tasks`; it must never `COPY` the private pack (a
 ```yaml
 services:
   agentmarkd:
-    build: .
-    ports: ["8090:8090"]
+    image: ${AGENTMARK_IMAGE:-agentmark:local}
+    build: { context: ., args: { VERSION: "${AGENTMARK_VERSION:-dev}" } }
+    ports: ["${AGENTMARK_PORT:-8090}:8090"]
     environment:
       AGENTMARK_PUBLIC_URL: ${AGENTMARK_PUBLIC_URL:-http://localhost:8090}
-      ANTHROPIC_API_KEY_FILE: /run/secrets/anthropic_api_key
-      AGENTMARK_ADMIN_SECRET_FILE: /run/secrets/admin_secret
+      ANTHROPIC_API_KEY_FILE: /run/agentmark/anthropic_api_key
+      AGENTMARK_ADMIN_SECRET_FILE: /run/agentmark/admin_secret
       AGENTMARK_TRUSTED_PROXY_HEADERS: ${AGENTMARK_TRUSTED_PROXY_HEADERS:-}
     volumes:
       - pb_data:/pb_data
       - /var/run/docker.sock:/var/run/docker.sock
       - ${AGENTMARK_TASKS_PATH:-./agentmark-tasks}:/tasks:ro    # checkout of the private task pack
+      - ${AGENTMARK_SECRETS_PATH:-./secrets}:/run/agentmark:ro  # optional secret files; missing ones disable admin/judge
     group_add: ["${DOCKER_GID:-999}"]
-    secrets: [anthropic_api_key, admin_secret]
+    healthcheck: { test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/api/health"] }
     restart: unless-stopped
-secrets:
-  anthropic_api_key:
-    file: ./secrets/anthropic_api_key
-  admin_secret:
-    file: ./secrets/admin_secret
 volumes:
   pb_data:
 ```
+
+Secrets are a bind-mounted directory rather than compose `secrets:` entries, so `docker compose up` works on a fresh clone with no secret files (the admin view and judge log that they are disabled). Only `secrets/README.md` is committed.
 
 Task pack: `git clone https://github.com/Barney241/agentmark-tasks ./agentmark-tasks` (needs access to the private repo) before `docker compose up`; update with `git pull` + `POST /api/am/admin/tasks/sync`. Without the clone the bind mount is an empty dir and only the example loads.
 

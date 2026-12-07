@@ -1,0 +1,15 @@
+id = "hello-api"
+title = "Greeting endpoint for the hello service"
+tier = "easy"
+minutes = 8
+tags = ["backend", "go"]
+grade = "tests"
+allowed_paths = ["*.go", "cmd/**", "README.md"]
+protected_paths = ["go.mod"]
+deps = []
+image = "golang:1.27"
+test_cmd = "go test ./..."
+
+[[runner]]
+kind = "go"
+dir = "."

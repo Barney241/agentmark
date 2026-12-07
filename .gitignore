@@ -3,4 +3,6 @@ pb_data/
 /bin/
 /dist/
 *.local
-secrets/
+secrets/*
+!secrets/README.md
+/agentmark-tasks/

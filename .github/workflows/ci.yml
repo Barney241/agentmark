@@ -1,0 +1,55 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || (gofmt -l . && exit 1)
+      - name: go vet
+        run: go vet ./...
+      - name: only hello-api is a task folder
+        run: go test -count=1 -run 'TestOnlyExampleTaskFolderIsHelloAPI|TestImageCopiesOnlyExampleTasks' ./test/examples
+      - name: hello-api hidden tests fail on repo and pass with solution.patch
+        run: go test -count=1 -run 'TestHiddenTestsFailOnRepoAndPassWithSolution' -v ./test/examples
+      - name: go test
+        run: go test -count=1 ./...
+      - name: acceptance (godog, docker scenarios on)
+        env:
+          AGENTMARK_ACCEPTANCE_DOCKER: "1"
+          AGENTMARK_ACCEPTANCE_SUMMARY: ${{ runner.temp }}/acceptance.md
+        run: |
+          go test -count=1 -run TestFeatures -v ./test/acceptance
+          cat "$AGENTMARK_ACCEPTANCE_SUMMARY" >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: build binaries
+        run: |
+          CGO_ENABLED=0 go build -trimpath -o bin/agentmarkd ./cmd/agentmarkd
+          CGO_ENABLED=0 go build -trimpath -o bin/agentmark ./cmd/agentmark
+          ./bin/agentmarkd --version
+          ./bin/agentmark --version
+      - name: docker build
+        run: docker build --build-arg VERSION=ci-${{ github.sha }} -t agentmark:ci .
