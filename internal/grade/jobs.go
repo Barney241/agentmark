@@ -12,6 +12,7 @@ import (
 	"github.com/Barney241/agentmark/internal/registry"
 	"github.com/Barney241/agentmark/internal/registry/jobs"
 	"github.com/Barney241/agentmark/internal/store"
+	"github.com/Barney241/agentmark/internal/worker"
 	"github.com/Barney241/agentmark/taskpack"
 )
 
@@ -92,7 +93,7 @@ func TestsJob(ctx context.Context, app core.App, job *core.Record) error {
 	defer origin.Close()
 	graded, err := Grade(ctx, Default.Get(), Attempt{JobID: job.Id, Task: m.Task, Origin: origin, Diff: m.Diff})
 	if errors.Is(err, registry.ErrNotImplemented) {
-		return fmt.Errorf("%w: no grading sandbox", ErrDockerUnavailable)
+		return fmt.Errorf("%w: %w: no grading sandbox", worker.ErrWaiting, ErrDockerUnavailable)
 	}
 	if err != nil {
 		return err

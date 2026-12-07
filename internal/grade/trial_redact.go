@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/Barney241/agentmark/internal/redact"
 )
 
 const (
@@ -21,10 +23,6 @@ type secretPattern struct {
 }
 
 var trialSecretPatterns = []secretPattern{
-	{regexp.MustCompile(`sk-ant-[A-Za-z0-9_-]{10,}`), "<redacted-key>"},
-	{regexp.MustCompile(`sk-[A-Za-z0-9]{20,}`), "<redacted-key>"},
-	{regexp.MustCompile(`gh[pousr]_[A-Za-z0-9]{20,}`), "<redacted-token>"},
-	{regexp.MustCompile(`github_pat_[A-Za-z0-9_]{20,}`), "<redacted-token>"},
 	{regexp.MustCompile(`eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}`), "<redacted-jwt>"},
 	{regexp.MustCompile(`[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}`), "<redacted-email>"},
 }
@@ -40,6 +38,15 @@ type TrialRedactor struct {
 	Root    string
 	Token   string
 	Started time.Time
+	Secrets *redact.Redactor
+}
+
+func NewTrialRedactor(trial TrialDir, started time.Time) (TrialRedactor, error) {
+	secrets, err := redact.ForCurrentUser(nil, []string{TaskDirPlaceholder, TaskTokenPlaceholder, trialAuthorEmail, gitAuthorEmail}, nil)
+	if err != nil {
+		return TrialRedactor{}, err
+	}
+	return TrialRedactor{Workdir: trial.Workdir, Root: trial.Root, Token: trial.Token, Started: started, Secrets: secrets}, nil
 }
 
 func (r TrialRedactor) Text(text string) string {
@@ -68,6 +75,9 @@ func (r TrialRedactor) Text(text string) string {
 			}
 			return secret.replacement
 		})
+	}
+	if r.Secrets != nil {
+		text = r.Secrets.String(text)
 	}
 	if !r.Started.IsZero() {
 		text = isoTimestamp.ReplaceAllStringFunc(text, r.relative)

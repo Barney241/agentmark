@@ -255,7 +255,11 @@ func (c Calibrator) trial(ctx context.Context, task *taskpack.Task, agent AgentS
 	if err != nil {
 		return TrialOutcome{Err: err}
 	}
-	transcript, err := keepTranscripts(task, home, runID, TrialRedactor{Workdir: trial.Workdir, Root: trial.Root, Token: trial.Token, Started: started})
+	redactor, err := NewTrialRedactor(trial, started)
+	if err != nil {
+		return TrialOutcome{Err: err}
+	}
+	transcript, err := keepTranscripts(task, home, runID, redactor)
 	if err != nil {
 		return TrialOutcome{Err: err}
 	}

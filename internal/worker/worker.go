@@ -29,6 +29,10 @@ const (
 
 var RetryBackoff = []time.Duration{10 * time.Second, 60 * time.Second, 300 * time.Second}
 
+var WaitingRecheck = 5 * time.Minute
+
+var ErrWaiting = errors.New("waiting for a dependency that is not configured")
+
 type pool struct {
 	name  string
 	kinds []model.JobKind
@@ -259,6 +263,10 @@ func (w *Worker) execute(job *core.Record) {
 		w.requeue(job, w.now())
 		return
 	}
+	if errors.Is(err, ErrWaiting) {
+		w.wait(job, kind, atID, err)
+		return
+	}
 	w.fail(job, kind, atID, err)
 }
 
@@ -314,6 +322,14 @@ func (w *Worker) fail(job *core.Record, kind model.JobKind, atID string, cause e
 	}
 	_ = recordFailure(w.app, atID, kind, message)
 	runJobHooks(w.app, kind, atID)
+}
+
+func (w *Worker) wait(job *core.Record, kind model.JobKind, atID string, cause error) {
+	job.Set("error", truncate(cause.Error(), errorMaxLength))
+	w.requeue(job, w.now().Add(WaitingRecheck))
+	if isStage(kind) && atID != "" {
+		_ = setStage(w.app, atID, kind, model.StagePending)
+	}
 }
 
 func (w *Worker) requeue(job *core.Record, at time.Time) {

@@ -22,6 +22,7 @@ func init() {
 }
 
 func useSandbox(app core.App) error {
+	Default.Use(noopRunner{})
 	cfg := config.From(app.Store())
 	if !cfg.DockerAvailable {
 		return nil
