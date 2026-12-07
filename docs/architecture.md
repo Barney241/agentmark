@@ -302,8 +302,8 @@ Task token: amt_<20 base32 chars>     (unique per assignment_task)
 Data sources (MCP, streamable HTTP): https://<host>/mcp
   Header: Authorization: Bearer amm_<…>
   Tools: tracker_list_tickets, tracker_get_ticket, errors_list_incidents, errors_get_incident (those the task ships)
-Run `agentmark mcp` to print config snippets for Claude Code, Codex and Cursor. Run `agentmark status` for the deadline.
 Protected files (these files are restored before grading; changes to them are discarded): go.mod, go.sum
+Run `agentmark mcp` to print config snippets for Claude Code, Codex and Cursor. Run `agentmark status` for the deadline.
 ```
 
 The protected line appears only when the task has `protected_paths`; `agentmark status` lists the same paths with the same note. `amm_` tokens are an HMAC of the assignment_task id under a server key in `pb_data/agentmark.key` (created 0600 on first use); deleting or rotating that file invalidates every live MCP token, so participants must re-run `agentmark start` to get new ones.
