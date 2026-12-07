@@ -131,3 +131,34 @@ func TestSizes(t *testing.T) {
 		}
 	}
 }
+
+func TestSandboxTableRemovalKeepsEveryOtherByte(t *testing.T) {
+	cases := map[string]struct{ in, want string }{
+		"table at the end":      {in: "id = \"x\"\n\n[sandbox]\nmemory = \"3g\"\n", want: "id = \"x\"\n\n"},
+		"commented header":      {in: "id = \"x\"\n[sandbox]  # x\ncpus = 2\n[[runner]]\nkind = \"go\"\n", want: "id = \"x\"\n[[runner]]\nkind = \"go\"\n"},
+		"indented header":       {in: "  [sandbox]\ntmp = \"3g\"\n  [source]\nrepo = \"r\"", want: "  [source]\nrepo = \"r\""},
+		"crlf lines":            {in: "id = \"x\"\r\n[sandbox]\r\ntmp = \"3g\"\r\n[[runner]]\r\n", want: "id = \"x\"\r\n[[runner]]\r\n"},
+		"no newline at the end": {in: "id = \"x\"\n[sandbox]\ntmp = \"3g\"", want: "id = \"x\"\n"},
+		"other tables stay":     {in: "[source]\nrepo = \"r\"\n[sandbox.extra]\nx = 1\n", want: "[source]\nrepo = \"r\"\n[sandbox.extra]\nx = 1\n"},
+		"two sandbox tables":    {in: "[sandbox]\na = 1\n[[runner]]\nk = 1\n[sandbox]\nb = 2\n", want: "[[runner]]\nk = 1\n"},
+		"no sandbox":            {in: "id = \"x\"\n", want: "id = \"x\"\n"},
+	}
+	for name, tc := range cases {
+		if got := string(taskpack.WithoutSandboxTable([]byte(tc.in))); got != tc.want {
+			t.Errorf("%s: got %q, want %q", name, got, tc.want)
+		}
+	}
+}
+
+func TestContentHashWithTheSandboxTableLast(t *testing.T) {
+	dir := t.TempDir()
+	packtest.Write(t, dir, "task.toml", "id = \"synth\"\n\n[sandbox]  # x\ntmp = \"3g\"\n")
+	got, err := taskpack.ContentHash(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	listing := sha256Hex("id = \"synth\"\n\n") + "  task.toml\n"
+	if want := sha256Hex(listing); got != want {
+		t.Fatalf("content hash = %s, want %s", got, want)
+	}
+}

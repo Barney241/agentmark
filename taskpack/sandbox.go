@@ -119,23 +119,18 @@ func (c sandboxLimitsChecker) timeout(seconds int) int {
 }
 
 func WithoutSandboxTable(definition []byte) []byte {
-	lines := strings.Split(string(definition), "\n")
-	kept := make([]string, 0, len(lines))
+	var kept strings.Builder
 	inSandbox := false
-	for _, line := range lines {
+	for _, line := range strings.SplitAfter(string(definition), "\n") {
 		trimmed := strings.TrimSpace(line)
-		switch {
-		case tableHeaderText(trimmed) == SandboxHeader:
-			inSandbox = true
-			continue
-		case strings.HasPrefix(trimmed, "["):
-			inSandbox = false
+		if strings.HasPrefix(trimmed, "[") {
+			inSandbox = tableHeaderText(trimmed) == SandboxHeader
 		}
 		if !inSandbox {
-			kept = append(kept, line)
+			kept.WriteString(line)
 		}
 	}
-	return []byte(strings.Join(kept, "\n"))
+	return []byte(kept.String())
 }
 
 func tableHeaderText(trimmed string) string {
