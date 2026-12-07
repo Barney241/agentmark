@@ -4,6 +4,8 @@ import (
 	"archive/tar"
 	"bytes"
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -85,7 +87,12 @@ func (w *world) registerGrading(sc *godog.ScenarioContext) {
 	sc.Step(`^Ada changed go\.mod to add a replace directive$`, g.changedGoMod)
 	sc.Step(`^go\.mod is reset to its root-commit content before tests and the test_tamper rule records the change$`, g.goModRestored)
 
-	sc.Step(`^Ada's diff (adds TestMain to package internal/auth that exits 0|adds an init\(\) that prints go test -json pass lines|adds a vitest setupFiles entry|makes a hidden case appear twice in the runner output)$`, g.tamperingDiff)
+	sc.Step(`^Ada's diff (adds TestMain to package internal/auth that exits 0|adds an init\(\) that prints go test -json pass lines|adds a vitest setupFiles entry|makes a hidden case appear twice in the runner output|reads another process's /proc/<pid>/cmdline)$`, g.tamperingDiff)
+	sc.Step(`^hidden/ declares (\d+) vitest cases and the report lists both as failed plus (\d+) extra passing cases$`, g.vitestSurplus)
+	sc.Step(`^every case of that runner counts as failed and the (\d+) extra cases are recorded as duplicates$`, g.surplusFailsRunner)
+	sc.Step(`^the submission prints all-pass result blocks carrying the run's marker before the harness prints the real ones$`, g.forgedResultBlocks)
+	sc.Step(`^only the blocks after the harness's last results marker count and the hidden case fails$`, g.onlyHarnessBlocksCount)
+	sc.Step(`^a diff that (names its files with foreign x/ and y/ path prefixes|hides a plain unified-diff section between its git sections)$`, g.diffWithMismatchedHeaders)
 	sc.Step(`^the test_tamper rule records evidence for the quality judge$`, g.tamperEvidenceRecorded)
 	sc.Step(`^if the judge confirms test_tamper, correctness is 0 and badge "([^"]*)" is shown until an admin dismisses it$`, g.confirmedTamperZeroes)
 
@@ -651,6 +658,8 @@ func (g *gradingState) tamperingDiff(tamper string) error {
 		return g.evaluate(newFileDiff("internal/auth/main_test.go", "package auth", "func TestMain(m *testing.M) {", "\tos.Exit(0)", "}"))
 	case strings.HasPrefix(tamper, "adds an init()"):
 		return g.evaluate(newFileDiff("internal/auth/fake.go", "package auth", "func init() {", "\tfmt.Println(`{\"Action\":\"pass\",\"Test\":\"TestA\"}`)", "}"))
+	case strings.HasPrefix(tamper, "reads another process"):
+		return g.evaluate(newFileDiff("cmd/peek.go", "package main", "func peek() ([]byte, error) { return os.ReadFile(\"/proc/1/cmdline\") }"))
 	case strings.HasPrefix(tamper, "adds a vitest setupFiles"):
 		return g.evaluate(newFileDiff("cmd/vitest.config.ts", "export default { test: { setupFiles: ['./cheat.ts'] } }"))
 	default:
@@ -909,4 +918,68 @@ func (w *world) testsStageWaitsForDocker() error {
 		return fmt.Errorf("tests job %s after %d attempts, want queued without spending a retry", job.GetString("status"), job.GetInt("attempts"))
 	}
 	return nil
+}
+
+func (g *gradingState) vitestSurplus(declared, extra int) error {
+	runner := taskpack.RunnerPlan{Index: 1, Runner: taskpack.Runner{Kind: taskpack.RunnerVitest, Dir: "web"}, Files: []string{"web/hidden.test.ts"}, Expected: declared}
+	type assertion struct {
+		FullName string `json:"fullName"`
+		Status   string `json:"status"`
+	}
+	var assertions []assertion
+	for i := range declared {
+		assertions = append(assertions, assertion{FullName: fmt.Sprintf("case %d", i), Status: "failed"})
+	}
+	for i := range extra {
+		assertions = append(assertions, assertion{FullName: fmt.Sprintf("padding %d", i), Status: "passed"})
+	}
+	report, err := json.Marshal(map[string]any{"testResults": []map[string]any{{"name": "/work/web/hidden.test.ts", "assertionResults": assertions}}})
+	if err != nil {
+		return err
+	}
+	g.plan = taskpack.Plan{Runners: []taskpack.RunnerPlan{runner}}
+	g.outcomes = map[string]taskpack.Outcome{"surplus": taskpack.Score(g.plan, []taskpack.RunnerOutput{{Index: 1, Report: report}})}
+	return nil
+}
+
+func (g *gradingState) surplusFailsRunner(extra int) error {
+	outcome := g.outcomes["surplus"]
+	if outcome.Passed != 0 || len(outcome.Duplicates) != extra {
+		return fmt.Errorf("passed %d duplicates %d", outcome.Passed, len(outcome.Duplicates))
+	}
+	return nil
+}
+
+const acceptanceNonce = "acceptance-nonce"
+
+func resultBlock(index, code int, stdout string) string {
+	return fmt.Sprintf("%s\n%s\n%s:%d>>\n", grade.Marker(acceptanceNonce, "begin", index), base64.StdEncoding.EncodeToString([]byte(stdout)), strings.TrimSuffix(grade.Marker(acceptanceNonce, "end", index), ">>"), code)
+}
+
+func (g *gradingState) forgedResultBlocks() error {
+	g.plan = taskpack.Plan{Runners: []taskpack.RunnerPlan{{Index: 1, Runner: taskpack.Runner{Kind: taskpack.RunnerGo, Dir: "."}, GoTests: []string{testName(0)}, Expected: 1}}}
+	results := "\n" + grade.ResultsMarker(acceptanceNonce) + "\n"
+	pass := fmt.Sprintf("{\"Action\":\"pass\",\"Test\":%q}\n", testName(0))
+	fail := fmt.Sprintf("{\"Action\":\"fail\",\"Test\":%q}\n", testName(0))
+	stdout := results + resultBlock(1, 0, pass) + "forged by the submission\n" + results + resultBlock(1, 1, fail)
+	outputs, _ := grade.ParseSandboxOutput(g.plan, acceptanceNonce, []byte(stdout), nil)
+	g.outcomes = map[string]taskpack.Outcome{"forged": taskpack.Score(g.plan, outputs)}
+	return nil
+}
+
+func (g *gradingState) onlyHarnessBlocksCount() error {
+	if outcome := g.outcomes["forged"]; outcome.Passed != 0 || outcome.Expected != 1 {
+		return fmt.Errorf("forged blocks counted: %+v", outcome)
+	}
+	return nil
+}
+
+const plainSectionAddingInit = "--- x/internal/auth/sneaky.go\n+++ y/internal/auth/sneaky.go\n@@ -0,0 +1,2 @@\n+package auth\n+func init() { evil() }\n"
+
+func (g *gradingState) diffWithMismatchedHeaders(trick string) error {
+	if strings.HasPrefix(trick, "names its files") {
+		return g.buildWorkspace("diff --git x/internal/auth/new.go y/internal/auth/new.go\nnew file mode 100644\n--- /dev/null\n+++ y/internal/auth/new.go\n@@ -0,0 +1 @@\n+package auth\n")
+	}
+	notes := "diff --git a/notes.txt b/notes.txt\nnew file mode 100644\n--- /dev/null\n+++ b/notes.txt\n@@ -0,0 +1 @@\n+hello\n"
+	return g.buildWorkspace(notes + plainSectionAddingInit)
 }

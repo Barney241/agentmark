@@ -43,6 +43,14 @@ Feature: Grading sandbox and rules
     Given hidden "TestLimit" is reported as passed twice, or not at all
     Then "TestLimit" counts as failed
 
+  Scenario: Extra vitest cases cannot cover failing ones
+    Given hidden/ declares 2 vitest cases and the report lists both as failed plus 18 extra passing cases
+    Then every case of that runner counts as failed and the 18 extra cases are recorded as duplicates
+
+  Scenario: Results printed by the submission do not count
+    Given the submission prints all-pass result blocks carrying the run's marker before the harness prints the real ones
+    Then only the blocks after the harness's last results marker count and the hidden case fails
+
   Scenario: Build failure
     Given Ada's diff does not compile
     Then correctness_ratio is 0, the public report says "build failed", and the last 40 lines of build output are visible to the admin only
@@ -50,6 +58,15 @@ Feature: Grading sandbox and rules
   Scenario: Diff does not apply
     Given a corrupted diff
     Then build_ok is false, correctness is 0 and a finding "diff did not apply" is recorded
+
+  Scenario Outline: Diffs whose applied changes differ from their headers do not apply
+    Given a diff that <trick>
+    Then build_ok is false, correctness is 0 and a finding "diff did not apply" is recorded
+
+    Examples:
+      | trick                                                      |
+      | names its files with foreign x/ and y/ path prefixes       |
+      | hides a plain unified-diff section between its git sections |
 
   Scenario: Timeout
     Given the hidden tests hang
@@ -98,6 +115,7 @@ Feature: Grading sandbox and rules
       | adds an init() that prints go test -json pass lines               |
       | adds a vitest setupFiles entry                                     |
       | makes a hidden case appear twice in the runner output              |
+      | reads another process's /proc/<pid>/cmdline                       |
 
   Scenario: Tests touched
     Given Ada modified "internal/auth/login_test.go" that exists in the root commit
