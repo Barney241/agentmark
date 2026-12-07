@@ -11,6 +11,8 @@ import (
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
+
+	"github.com/Barney241/agentmark/internal/model"
 )
 
 const (
@@ -344,6 +346,11 @@ func (s *seeder) seedTaskState(assignmentID, key string, position int, p person,
 	if err := s.app.Save(metrics); err != nil {
 		return err
 	}
+	if hasSubmission(o) {
+		if err := s.seedSubmission(assignmentID, key, position, p, start); err != nil {
+			return err
+		}
+	}
 	if o.Stage == stageNone || o.Stage == stageTests {
 		return nil
 	}
@@ -355,10 +362,22 @@ func (s *seeder) seedTaskState(assignmentID, key string, position int, p person,
 	result.Set("scores", scores(o))
 	result.Set("provisional", o.Provisional)
 	result.Set("badges", o.Badges)
+	result.Set("stage", stages(o))
+	result.Set("tests", demoTests(o))
+	result.Set("rules", demoRules())
+	result.Set("metrics", demoMetrics(o, p.Setup))
+	result.Set("canary", model.CanaryResult{Outcome: o.Canary, Evidence: []string{}})
+	result.Set("judge", demoJudge(o))
 	if o.Adjusted {
 		result.Set("override", map[string]any{"total": o.Total, "reason": overrideReason, "actor": "Organizer", "at": s.now.Add(-12 * time.Minute)})
 	}
-	return s.app.Save(result)
+	if err := s.app.Save(result); err != nil {
+		return err
+	}
+	if o.Status != "graded" {
+		return nil
+	}
+	return s.seedFindings(assignmentID, key, position)
 }
 
 func assignmentStatus(status string) string {

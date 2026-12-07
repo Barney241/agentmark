@@ -25,6 +25,7 @@ import (
 	"github.com/Barney241/agentmark/internal/packtest"
 	"github.com/Barney241/agentmark/internal/registry/routes"
 	"github.com/Barney241/agentmark/internal/score"
+	"github.com/Barney241/agentmark/internal/taskreg"
 	"github.com/Barney241/agentmark/internal/worker"
 	"github.com/Barney241/agentmark/taskpack"
 )
@@ -392,6 +393,21 @@ func TestRegradeRerunsTheRequestedStages(t *testing.T) {
 	}
 	if !strings.Contains(detail.Body.String(), `"sandbox":{"tmp_bytes":335544320,"memory_bytes":1073741824,"cpus":1,"timeout_s":300}`) {
 		t.Fatalf("detail lacks the effective sandbox limits: %s", detail.Body.String())
+	}
+}
+
+func TestSubmissionDetailRendersWithoutTheTaskSnapshot(t *testing.T) {
+	p := newPipeline(t)
+	ada := p.participant("Ada")
+	p.submit(ada, p.diff, trajectoryFor(p.diff))
+	p.drain()
+	snapshot := taskreg.SnapshotDir(p.app.DataDir(), p.task.GetString("task_id"), ada.GetString("content_hash"))
+	if err := os.RemoveAll(snapshot); err != nil {
+		t.Fatal(err)
+	}
+	detail := p.app.Do(http.MethodGet, "/api/am/admin/submissions/"+ada.Id, "", nil)
+	if detail.Code != http.StatusOK || !strings.Contains(detail.Body.String(), "diff --git") || !strings.Contains(detail.Body.String(), `"turns":`) {
+		t.Fatalf("detail without a snapshot: %d %s", detail.Code, detail.Body.String())
 	}
 }
 

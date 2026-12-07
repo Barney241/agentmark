@@ -53,18 +53,26 @@ func LoadMaterial(app core.App, atID string) (*Material, error) {
 		return m, fmt.Errorf("%w: %v", ErrNoSubmission, err)
 	}
 	m.Submission = submission
-	if m.Diff, err = readRecordFile(app, submission, "diff", maxTrajectoryBytes); err != nil {
-		return nil, err
-	}
-	raw, err := readRecordFile(app, submission, "trajectory", maxTrajectoryBytes)
-	if err != nil {
-		return nil, err
-	}
-	m.Trajectory, err = decodeTrajectory(raw)
-	if err != nil {
+	if m.Diff, m.Trajectory, err = LoadSubmissionContent(app, submission); err != nil {
 		return nil, err
 	}
 	return m, nil
+}
+
+func LoadSubmissionContent(app core.App, submission *core.Record) ([]byte, *model.Trajectory, error) {
+	diff, err := readRecordFile(app, submission, "diff", maxTrajectoryBytes)
+	if err != nil {
+		return nil, nil, err
+	}
+	raw, err := readRecordFile(app, submission, "trajectory", maxTrajectoryBytes)
+	if err != nil {
+		return nil, nil, err
+	}
+	trajectory, err := decodeTrajectory(raw)
+	if err != nil {
+		return nil, nil, err
+	}
+	return diff, trajectory, nil
 }
 
 func snapshotTask(app core.App, at, taskRecord *core.Record) (*taskpack.Task, error) {

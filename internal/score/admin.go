@@ -98,6 +98,10 @@ func submissionRow(app core.App, submission *core.Record) (SubmissionRow, error)
 	if err != nil {
 		return SubmissionRow{}, err
 	}
+	return assignmentRow(app, submission, a)
+}
+
+func assignmentRow(app core.App, submission *core.Record, a *assignment) (SubmissionRow, error) {
 	participant, err := app.FindRecordById("participants", a.run.GetString("participant"))
 	if err != nil {
 		return SubmissionRow{}, err
@@ -183,34 +187,34 @@ func showSubmission(e *core.RequestEvent) error {
 	if err != nil {
 		return e.InternalServerError("", err)
 	}
-	row, err := submissionRow(e.App, submission)
+	a, err := loadAssignment(e.App, atID)
 	if err != nil {
 		return e.InternalServerError("", err)
 	}
-	material, err := grade.LoadMaterial(e.App, atID)
+	row, err := assignmentRow(e.App, submission, a)
+	if err != nil {
+		return e.InternalServerError("", err)
+	}
+	diff, trajectory, err := grade.LoadSubmissionContent(e.App, submission)
 	if err != nil {
 		return e.InternalServerError("", err)
 	}
 	detail := SubmissionDetail{SubmissionRow: row, Answers: []model.Answer{}, Findings: []FindingView{}, Audit: []AuditView{}}
-	diff := material.Diff
 	if len(diff) > maxDiffResponse {
 		diff = diff[:maxDiffResponse]
 	}
 	detail.Diff = string(diff)
-	detail.Sandbox = material.Task.Limits
+	detail.Sandbox = grade.TaskRecordLimits(a.task)
 	_ = submission.UnmarshalJSONField("diff_stats", &detail.DiffStats)
 	_ = submission.UnmarshalJSONField("answers", &detail.Answers)
-	if t := material.Trajectory; t != nil {
+	if t := trajectory; t != nil {
 		summary := &TrajectorySummary{Agents: t.Agents, Events: len(t.Events)}
 		for _, event := range t.Events {
 			summary.Turns = max(summary.Turns, event.Turn)
 		}
 		detail.Trajectory = summary
 	}
-	result, err := optional(e.App.FindFirstRecordByFilter("results", "assignment_task = {:at}", dbx.Params{"at": atID}))
-	if err != nil {
-		return e.InternalServerError("", err)
-	}
+	result := a.result
 	view := viewResult(result)
 	detail.Tests, detail.Rules, detail.Metrics, detail.Canary, detail.Judge, detail.Override = view.Tests, view.Rules, view.Metrics, view.Canary, view.Judge, view.Override
 	findings, err := e.App.FindRecordsByFilter("findings", "assignment_task = {:at}", "created", 0, 0, dbx.Params{"at": atID})
