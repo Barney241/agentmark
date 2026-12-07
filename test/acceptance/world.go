@@ -38,6 +38,9 @@ type world struct {
 	pricing     *costWorld
 	loopState   *loopWorld
 	site        *webWorld
+	scoring     scoringState
+	calibration calibrationState
+	grading     gradingState
 }
 
 func newWorld() *world { return &world{} }
@@ -52,6 +55,8 @@ func (w *world) register(sc *godog.ScenarioContext) {
 	})
 	w.registerDeployment(sc)
 	w.registerGradingUpload(sc)
+	w.registerGrading(sc)
+	w.registerSandbox(sc)
 	w.registerTaskRegistry(sc)
 	w.registerTranscripts(sc)
 	w.registerCost(sc)
@@ -63,6 +68,8 @@ func (w *world) register(sc *godog.ScenarioContext) {
 	w.registerMaterials(sc)
 	w.registerPrivacyLoop(sc)
 	w.registerWeb(sc)
+	w.registerScoring(sc)
+	w.registerCalibration(sc)
 }
 
 func (w *world) setUp() error {

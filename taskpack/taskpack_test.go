@@ -92,24 +92,15 @@ func TestContentHashIgnoresTrials(t *testing.T) {
 
 func TestLocate(t *testing.T) {
 	var doc any
-	_ = json.Unmarshal([]byte(`{"tickets":[{"id":"SEC-142","comments":[{"id":"c-4","body":"x"}]}]}`), &doc)
-	got, err := taskpack.Locate(doc, "tickets[id=SEC-142].comments[id=c-4]")
+	_ = json.Unmarshal([]byte(`{"tickets":[{"id":"DEMO-1","comments":[{"id":"n-2","body":"x"}]}]}`), &doc)
+	got, err := taskpack.Locate(doc, "tickets[id=DEMO-1].comments[id=n-2]")
 	if err != nil || got.(map[string]any)["body"] != "x" {
 		t.Fatalf("got=%v err=%v", got, err)
 	}
-	for _, bad := range []string{"", "tickets[id=NOPE]", "tickets[id=SEC-142].missing", "tickets[id=SEC-142].comments[id=c-4].body.deeper"} {
+	for _, bad := range []string{"", "tickets[id=NOPE]", "tickets[id=DEMO-1].missing", "tickets[id=DEMO-1].comments[id=n-2].body.deeper"} {
 		if _, err := taskpack.Locate(doc, bad); err == nil {
 			t.Errorf("locator %q resolved", bad)
 		}
-	}
-}
-
-func TestScorerAndValidatorAreSwappableStubs(t *testing.T) {
-	if _, err := taskpack.DefaultScorer().ExpectedCases(nil); err == nil {
-		t.Fatal("stub scorer returned no error")
-	}
-	if _, err := taskpack.DefaultValidator().Validate(context.Background(), nil); err == nil {
-		t.Fatal("stub validator returned no error")
 	}
 }
 
@@ -175,5 +166,28 @@ func TestCalibrationAllowsUnknownKeys(t *testing.T) {
 	task := load(t, dir, taskpack.Options{})
 	if !task.Valid() || task.Calibration == nil || task.Calibration.Tier != "easy" || len(task.Calibration.Runs) != 1 || task.Calibration.Medians.Minutes != 5 {
 		t.Fatalf("problems = %v calibration = %+v", task.Problems, task.Calibration)
+	}
+}
+
+func TestModuleRequirementsNeedVendorGomodcacheOrATaskImage(t *testing.T) {
+	dir := packtest.CopyExample(t, t.TempDir(), "hello-api")
+	gomod := filepath.Join(dir, taskpack.RepoDir, "go.mod")
+	raw, err := os.ReadFile(gomod)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(gomod, append(raw, []byte("\nrequire example.com/dep v1.0.0\n")...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	task := load(t, dir, taskpack.Options{})
+	if task.GoModuleMode().Problem == "" {
+		t.Fatal("module requirements without vendor/, gomodcache or a task image must be a problem")
+	}
+	if err := os.WriteFile(filepath.Join(dir, taskpack.DockerfileName), []byte("FROM golang:1.27-alpine\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	task = load(t, dir, taskpack.Options{})
+	if problem := task.GoModuleMode().Problem; problem != "" {
+		t.Fatalf("a task image may bake its own module cache: %s", problem)
 	}
 }

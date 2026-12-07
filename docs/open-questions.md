@@ -53,3 +53,5 @@ Each item states the question, what the spec assumes today, and the recommendati
 25. **`n_tasks` range.** The brief says 3–5 tasks per session. Spec today: `n_tasks` 1–5, because e2e and demos use 1–2; the admin form defaults to 3. **Recommend:** keep 1–5; workshops use 3–5.
 
 26. **`taskpack` is public, not `internal/`.** The private `agentmark-tasks` CI must reuse the format, scorer and validator, and Go forbids importing another module's `internal/` packages. Spec today: public package `taskpack/` plus `agentmarkd pack validate|calibrate`, so the private repo holds content and CI only. **Recommend:** keep.
+
+27. **Warm Go build cache for big tasks. (later)** Spec today: every grading run starts with an empty `GOCACHE` on the `/tmp` tmpfs, so a large Go task (traefik-sized) spends about 230 s compiling on 1 CPU and needs `[sandbox]` raised to fit the cache. **Recommend:** bake a warm `GOCACHE` into the task image (built from repo/ plus hidden/ at image build) and copy it into a per-run volume at container start, cutting the compile to seconds and letting those tasks drop back toward the default limits.

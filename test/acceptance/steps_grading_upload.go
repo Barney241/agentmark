@@ -76,7 +76,7 @@ func (w *world) taskWithInformationalTestCmd(testCmd, dir string) error {
 	if definition.TestCmd != testCmd || len(definition.Runners) != 1 || definition.Runners[0].Kind != "go" || definition.Runners[0].Dir != dir {
 		return fmt.Errorf("task has test_cmd %q and runners %+v", definition.TestCmd, definition.Runners)
 	}
-	return nil
+	return w.taskWithTestCmd(testCmd)
 }
 
 var quotedList = regexp.MustCompile(`"([^"]*)"`)
@@ -129,7 +129,7 @@ func (w *world) gradingTask(taskID, kind, dir, image, allowed, protected string)
 	if definition.Image != image || len(definition.Runners) != 1 || definition.Runners[0].Kind != kind || definition.Runners[0].Dir != dir {
 		return fmt.Errorf("task %s has image %q and runners %+v", taskID, definition.Image, definition.Runners)
 	}
-	return nil
+	return w.goTaskFixture(taskID, image)
 }
 
 func (w *world) hiddenTestFunctions(count int, file string) error {
@@ -145,7 +145,10 @@ func (w *world) hiddenTestFunctions(count int, file string) error {
 	if err := os.WriteFile(path, []byte(body.String()), 0o644); err != nil {
 		return err
 	}
-	return w.sync()
+	if err := w.sync(); err != nil {
+		return err
+	}
+	return w.fixtureHiddenTests(count, file)
 }
 
 func (w *world) adaDiffContains(entry string) error {

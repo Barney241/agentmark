@@ -20,8 +20,14 @@ type ImageInspector interface {
 	HasPath(ctx context.Context, image, path string) (bool, error)
 }
 
+type ImageProvider interface {
+	ImageInspector
+	Ensure(ctx context.Context, task *Task) (string, error)
+}
+
 type Options struct {
-	Images ImageInspector
+	Images          ImageInspector
+	SandboxMaximums SandboxLimits
 }
 
 func LoadPack(ctx context.Context, packDir string, opts Options) ([]*Task, error) {
@@ -64,7 +70,8 @@ func HasTasks(packDir string) bool {
 
 func LoadTask(ctx context.Context, dir string, opts Options) (*Task, error) {
 	task := &Task{Dir: dir}
-	if _, err := toml.DecodeFile(filepath.Join(dir, DefinitionFile), &task.Definition); err != nil {
+	meta, err := toml.DecodeFile(filepath.Join(dir, DefinitionFile), &task.Definition)
+	if err != nil {
 		task.Definition.ID = filepath.Base(dir)
 		task.addProblem(ReasonInvalidDefinition, err.Error())
 		return task, nil
@@ -81,8 +88,12 @@ func LoadTask(ctx context.Context, dir string, opts Options) (*Task, error) {
 	task.ContentHash = hash
 	task.readFiles()
 	task.validateDefinition()
+	task.checkSandboxIsATable()
+	task.rejectUnknownSandboxKeys(meta)
+	task.resolveSandbox(opts.SandboxMaximums)
 	task.loadCanary()
 	task.loadCalibration()
+	task.ensureImage(ctx, opts.Images)
 	task.checkDeps(ctx, opts.Images)
 	return task, nil
 }
@@ -241,12 +252,25 @@ func (t *Task) loadCalibration() {
 	t.Calibration = &calibration
 }
 
+func (t *Task) ensureImage(ctx context.Context, images ImageInspector) {
+	provider, ok := images.(ImageProvider)
+	if !ok || !t.Valid() || t.GradingImage() == "" {
+		return
+	}
+	action, err := provider.Ensure(ctx, t)
+	if err != nil {
+		t.addProblem(ReasonImageUnavailable, err.Error())
+		return
+	}
+	t.ImageAction = action
+}
+
 func (t *Task) checkDeps(ctx context.Context, images ImageInspector) {
-	if images == nil {
+	if images == nil || !t.Valid() {
 		return
 	}
 	for _, dep := range t.Definition.Deps {
-		ok, err := images.HasPath(ctx, t.Definition.Image, "/deps/"+strings.TrimPrefix(dep, "/"))
+		ok, err := images.HasPath(ctx, t.GradingImage(), "/deps/"+strings.TrimPrefix(dep, "/"))
 		if err != nil || !ok {
 			t.addProblem(ReasonMissingDepsPath, dep)
 		}

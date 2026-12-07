@@ -93,9 +93,8 @@ func markReportsDeleted(app core.App, participantID string) error {
 	return nil
 }
 
-func removeBoardRow(app core.App, run, participant *core.Record) error {
-	_, err := app.DB().NewQuery("DELETE FROM board_rows WHERE session = {:s} AND display_name = {:n}").
-		Bind(dbx.Params{"s": run.GetString("session"), "n": participant.GetString("display_name")}).Execute()
+func removeBoardRow(app core.App, run *core.Record) error {
+	_, err := app.DB().NewQuery("DELETE FROM board_rows WHERE run = {:r}").Bind(dbx.Params{"r": run.Id}).Execute()
 	return err
 }
 
@@ -105,7 +104,7 @@ func removeBoardRows(app core.App, participant *core.Record) error {
 		return err
 	}
 	for _, run := range runs {
-		if err := removeBoardRow(app, run, participant); err != nil {
+		if err := removeBoardRow(app, run); err != nil {
 			return err
 		}
 	}
@@ -132,7 +131,7 @@ func ResetParticipant(app core.App, participantID string) (*core.Record, error) 
 			if err := tx.Save(run); err != nil {
 				return err
 			}
-			if err := removeBoardRow(tx, run, participant); err != nil {
+			if err := removeBoardRow(tx, run); err != nil {
 				return err
 			}
 		}

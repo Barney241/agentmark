@@ -489,7 +489,7 @@ func (w *world) eveClaimsBob(email string) error {
 	if err != nil {
 		return err
 	}
-	return saveRecord(w.app, "board_rows", map[string]any{"session": w.loop().session.Id, "display_name": participant.GetString("display_name"), "total": 10})
+	return saveRecord(w.app, "board_rows", map[string]any{"session": w.loop().session.Id, "run": run.Id, "display_name": participant.GetString("display_name"), "total": 10})
 }
 
 func (w *world) adminResets(display string) error {

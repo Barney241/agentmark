@@ -36,7 +36,7 @@ var expected = map[string]expectation{
 	"canary_hits":      {},
 	"model_prices":     {unique: []string{"model"}},
 	"jobs":             {},
-	"board_rows":       {listRule: ptr("session.public_board = true"), viewRule: ptr("session.public_board = true")},
+	"board_rows":       {unique: []string{"run WHERE run != ''"}, listRule: ptr("session.public_board = true"), viewRule: ptr("session.public_board = true")},
 	"feed_events":      {listRule: ptr("session.public_board = true"), viewRule: ptr("session.public_board = true")},
 	"reports":          {viewRule: ptr("deleted = false")},
 	"admin_sessions":   {unique: []string{"token_hash"}},
@@ -113,6 +113,26 @@ func TestOneRunIndexIgnoresResetRuns(t *testing.T) {
 	save(t, app, "runs", map[string]any{"session": session.Id, "participant": participant.Id, "status": "running"})
 }
 
+func TestBoardRowsWithoutARunAreDroppedForTheProjectionToRebuild(t *testing.T) {
+	app := apptest.New(t, apptest.Config(t, nil))
+	session := save(t, app, "sessions", map[string]any{"code": "TEST-0001", "n_tasks": 1})
+	participant := save(t, app, "participants", map[string]any{"session": session.Id, "email": "ada@example.com"})
+	run := save(t, app, "runs", map[string]any{"session": session.Id, "participant": participant.Id, "status": "running"})
+	keyed := save(t, app, "board_rows", map[string]any{"session": session.Id, "run": run.Id, "display_name": "Ada"})
+	save(t, app, "board_rows", map[string]any{"session": session.Id, "display_name": "Ada"})
+	save(t, app, "board_rows", map[string]any{"session": session.Id, "display_name": "Ada"})
+	if _, err := app.DB().NewQuery("DELETE FROM _migrations WHERE file LIKE '%_board_rows_run.go'").Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.RunAllMigrations(); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := app.FindAllRecords("board_rows")
+	if err != nil || len(rows) != 1 || rows[0].Id != keyed.Id {
+		t.Fatalf("board rows after migration = %d err=%v", len(rows), err)
+	}
+}
+
 func TestSettingsRowIsSeeded(t *testing.T) {
 	app := apptest.New(t, apptest.Config(t, nil))
 	rows, err := app.FindAllRecords("settings")
@@ -121,6 +141,9 @@ func TestSettingsRowIsSeeded(t *testing.T) {
 	}
 	if rows[0].GetInt("workers_tests") != 2 || rows[0].GetInt("workers_judge") != 4 || rows[0].GetInt("default_retention_days") != 30 {
 		t.Fatalf("settings = %v", rows[0].FieldsData())
+	}
+	if rows[0].GetString("sandbox_max_tmp") != "3g" || rows[0].GetString("sandbox_max_memory") != "4g" || rows[0].GetFloat("sandbox_max_cpus") != 4 || rows[0].GetInt("sandbox_max_timeout_s") != 600 || rows[0].GetString("tests_memory_budget") != "8g" {
+		t.Fatalf("sandbox settings = %v", rows[0].FieldsData())
 	}
 }
 

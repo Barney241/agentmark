@@ -2,7 +2,7 @@ VERSION ?= dev
 LDFLAGS := -s -w -X main.version=$(VERSION)
 DOCKER_GID ?= $(shell stat -c %g /var/run/docker.sock 2>/dev/null || echo 999)
 
-.PHONY: build test vet fmt acceptance acceptance-docker browser seed check up down prices
+.PHONY: build test vet fmt acceptance acceptance-docker browser seed pack-validate check up down prices
 
 build:
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/agentmarkd ./cmd/agentmarkd
@@ -28,6 +28,9 @@ browser:
 
 seed:
 	go run -tags dev ./cmd/agentmarkd dev seed
+
+pack-validate:
+	go run ./cmd/agentmarkd pack validate examples/tasks
 
 check: vet test build
 

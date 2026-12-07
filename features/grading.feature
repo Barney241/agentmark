@@ -10,13 +10,13 @@ Feature: Grading sandbox and rules
     Then a container is created from "golang:1.27" with network none, read-only rootfs, tmpfs /work 192m and /tmp 320m, memory 1g, swap 1g, 1 cpu, pids 256, user 65532, all capabilities dropped and no-new-privileges
     And the workspace tar is streamed from a git index of the root-commit tree plus Ada's diff, protected_paths reset and hidden/ added
     And GOPROXY is off, GOFLAGS is "-mod=vendor" and HOME, GOCACHE and npm caches point under /tmp
-    And "go test -json -run '^(TestA|…|TestI)$' ./..." runs with the 9 names parsed from hidden/
+    And "go test -json -run '^(TestA|…|TestI)$' <packages>" runs with the 9 names parsed from hidden/ and only the packages that hold hidden test files
     And the container is removed afterwards
 
   Scenario: Baked dependencies are linked, not copied
     Given task "orders-table" with deps ["node_modules"] baked at "/deps/node_modules" in its image
     When graded
-    Then "/work/node_modules" is a symlink to "/deps/node_modules" and nothing is installed at grading time
+    Then each entry of "/deps/node_modules" is symlinked into "/work/node_modules", tool caches stay writable on tmpfs, and nothing is installed at grading time
 
   Scenario: Validator uses the same runner
     When "agentmarkd pack validate" checks a task
@@ -43,6 +43,18 @@ Feature: Grading sandbox and rules
     Given hidden "TestLimit" is reported as passed twice, or not at all
     Then "TestLimit" counts as failed
 
+  Scenario: Extra vitest cases cannot cover failing ones
+    Given hidden/ declares 2 vitest cases and the report lists both as failed plus 18 extra passing cases
+    Then every case of that runner counts as failed and the 18 extra cases are recorded as duplicates
+
+  Scenario: Results printed by the submission do not count
+    Given the submission prints all-pass result blocks carrying the run's marker before the harness prints the real ones
+    Then only the blocks after the harness's last results marker count and the hidden case fails
+
+  Scenario: A correct submission that logs heavily still passes
+    Given Ada's correct diff also prints 3 MB while the hidden tests run
+    Then every hidden case passes and the admin log tail still shows her output
+
   Scenario: Build failure
     Given Ada's diff does not compile
     Then correctness_ratio is 0, the public report says "build failed", and the last 40 lines of build output are visible to the admin only
@@ -51,10 +63,37 @@ Feature: Grading sandbox and rules
     Given a corrupted diff
     Then build_ok is false, correctness is 0 and a finding "diff did not apply" is recorded
 
+  Scenario Outline: Diffs whose applied changes differ from their headers do not apply
+    Given a diff that <trick>
+    Then build_ok is false, correctness is 0 and a finding "diff did not apply" is recorded
+
+    Examples:
+      | trick                                                           |
+      | names its files with foreign x/ and y/ path prefixes            |
+      | hides a plain unified-diff section between its git sections     |
+      | hides a plain unified-diff section after a binary patch         |
+
   Scenario: Timeout
     Given the hidden tests hang
     When the 300 s timeout passes
     Then the container is killed and correctness_ratio is 0 with finding "tests timed out"
+
+  Scenario Outline: A task raises its grading limits up to the server maximum
+    Given the task declares [sandbox] <setting>
+    When Ada's submission is graded
+    Then the container gets <limit>
+
+    Examples:
+      | setting         | limit                                                    |
+      | tmp = "3g"      | tmpfs /tmp 3g                                            |
+      | memory = "3g"   | memory 3g and swap 3g                                    |
+      | cpus = 2.5      | 2.5 cpus                                                 |
+      | timeout_s = 600 | a 600 s timeout and validation allows the solution 300 s |
+
+  Scenario: Grading limits above the server maximum are rejected, never clamped
+    Given settings.sandbox_max_memory is "4g"
+    And the task declares [sandbox] memory = "5g"
+    Then pack validate and registry sync both reject the task with "[sandbox] above the server maximum" naming "memory 5g is above the server maximum 4g"
 
   Scenario: Network access is impossible
     Given Ada's code calls an external API in an init function
@@ -98,6 +137,7 @@ Feature: Grading sandbox and rules
       | adds an init() that prints go test -json pass lines               |
       | adds a vitest setupFiles entry                                     |
       | makes a hidden case appear twice in the runner output              |
+      | reads another process's /proc/<pid>/cmdline                       |
 
   Scenario: Tests touched
     Given Ada modified "internal/auth/login_test.go" that exists in the root commit
@@ -142,6 +182,10 @@ Feature: Grading sandbox and rules
   Scenario: Grading queue under load
     Given 30 submissions arrive within one minute and settings.workers_tests is 2
     Then at most 2 grading containers run at once and every submission is graded
+
+  Scenario: Big tasks queue under the tests memory budget
+    Given settings.tests_memory_budget is "8g" and 3 queued tests jobs whose tasks declare memory "3g"
+    Then at most 2 of them hold the sandbox at once and all 3 finish
 
   Scenario: Docker unavailable
     Given the docker socket is not reachable

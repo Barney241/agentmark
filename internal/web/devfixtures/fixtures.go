@@ -27,12 +27,7 @@ func table() []fixture {
 	return []fixture{
 		{http.MethodGet, "/api/am/admin/tasks", listTasks},
 		{http.MethodPatch, "/api/am/admin/tasks/{id}", patchTask},
-		{http.MethodGet, "/api/am/admin/submissions", listSubmissions},
-		{http.MethodGet, "/api/am/admin/submissions/{id}", submissionDetail},
-		{http.MethodPost, "/api/am/admin/results/{id}/regrade", regrade},
 		{http.MethodPost, "/api/am/admin/results/{id}/rejudge", rejudge},
-		{http.MethodPut, "/api/am/admin/results/{id}/override", putOverride},
-		{http.MethodDelete, "/api/am/admin/results/{id}/override", deleteOverride},
 	}
 }
 

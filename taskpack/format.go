@@ -39,21 +39,22 @@ type Source struct {
 }
 
 type Definition struct {
-	ID             string   `toml:"id"`
-	Title          string   `toml:"title"`
-	Tier           string   `toml:"tier"`
-	Minutes        int      `toml:"minutes"`
-	Tags           []string `toml:"tags"`
-	Grade          string   `toml:"grade"`
-	AllowedPaths   []string `toml:"allowed_paths"`
-	ProtectedPaths []string `toml:"protected_paths"`
-	Deps           []string `toml:"deps"`
-	Image          string   `toml:"image"`
-	TestCmd        string   `toml:"test_cmd"`
-	Setup          string   `toml:"setup"`
-	SetupMinutes   int      `toml:"setup_minutes"`
-	Runners        []Runner `toml:"runner"`
-	Source         *Source  `toml:"source"`
+	ID             string        `toml:"id"`
+	Title          string        `toml:"title"`
+	Tier           string        `toml:"tier"`
+	Minutes        int           `toml:"minutes"`
+	Tags           []string      `toml:"tags"`
+	Grade          string        `toml:"grade"`
+	AllowedPaths   []string      `toml:"allowed_paths"`
+	ProtectedPaths []string      `toml:"protected_paths"`
+	Deps           []string      `toml:"deps"`
+	Image          string        `toml:"image"`
+	TestCmd        string        `toml:"test_cmd"`
+	Setup          string        `toml:"setup"`
+	SetupMinutes   int           `toml:"setup_minutes"`
+	Runners        []Runner      `toml:"runner"`
+	Source         *Source       `toml:"source"`
+	Sandbox        *SandboxTable `toml:"sandbox"`
 }
 
 type Canary struct {
@@ -78,6 +79,8 @@ type Task struct {
 	HasInterrupt bool
 	Calibration  *Calibration
 	ContentHash  string
+	Limits       SandboxLimits
+	ImageAction  string
 	Problems     []Problem
 }
 
@@ -121,4 +124,5 @@ const (
 	ReasonSymlink            = "symlink in task"
 	ReasonSetupMinutes       = "setup_minutes without setup"
 	ReasonSetupRange         = "setup_minutes out of range"
+	ReasonImageUnavailable   = "task image unavailable"
 )

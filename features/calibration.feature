@@ -18,26 +18,34 @@ Feature: Difficulty calibration
     When "agentmarkd pack calibrate" scores a trial run
     Then pass_rate comes from the taskpack scorer through the grading sandbox, per hidden case
 
-  Scenario Outline: Tier thresholds
-    Given one-shot runs where <rate> pass at least 80% of hidden tests and the reference solution passes
+  Scenario Outline: Tier is the harder of pass rate and time
+    Given one-shot runs where <rate> pass at least 80% of hidden tests in a median of <minutes> minutes and the reference solution passes
     And <guided>
     Then a claimed tier "<tier>" gets verdict "<verdict>"
 
     Examples:
-      | rate | guided                     | tier   | verdict  |
-      | 0.80 | no guided run              | easy   | ok       |
-      | 0.50 | no guided run              | easy   | mismatch |
-      | 0.75 | no guided run              | easy   | ok       |
-      | 0.50 | no guided run              | medium | ok       |
-      | 0.25 | no guided run              | medium | ok       |
-      | 0.75 | no guided run              | medium | mismatch |
-      | 0.20 | a guided run passes        | hard   | ok       |
-      | 0.20 | no guided run passes       | hard   | mismatch |
-      | 0.00 | a guided run passes        | medium | mismatch |
+      | rate | minutes | guided               | tier   | verdict  |
+      | 0.80 | 5       | no guided run        | easy   | ok       |
+      | 0.75 | 7       | no guided run        | easy   | ok       |
+      | 0.50 | 5       | no guided run        | easy   | mismatch |
+      | 0.50 | 5       | no guided run        | medium | ok       |
+      | 0.25 | 12      | no guided run        | medium | ok       |
+      | 0.75 | 5       | no guided run        | medium | mismatch |
+      | 0.80 | 12      | no guided run        | medium | ok       |
+      | 0.80 | 12      | no guided run        | easy   | mismatch |
+      | 0.90 | 20      | no guided run        | hard   | ok       |
+      | 0.90 | 20      | no guided run passes | hard   | ok       |
+      | 0.20 | 10      | a guided run passes  | hard   | ok       |
+      | 0.20 | 10      | no guided run passes | hard   | mismatch |
+      | 0.00 | 10      | a guided run passes  | medium | mismatch |
+
+  Scenario: Time decides when agents pass one-shot
+    Given an easy task whose median wall time of passing runs is 20 minutes
+    Then the verdict is "mismatch" with reason "median 20 min fits hard, not easy"
 
   Scenario: Time target
     Given a medium task whose median wall time of passing runs is 42 minutes
-    Then the verdict is "mismatch" with reason "outside 8–30 min"
+    Then the verdict is "mismatch" with reason "median 42 min outside 2–30 min"
 
   Scenario: Easy tasks may be short
     Given an easy task whose median wall time of passing runs is 5 minutes
@@ -45,7 +53,7 @@ Feature: Difficulty calibration
 
   Scenario: Easy time floor
     Given an easy task whose median wall time of passing runs is 1 minutes
-    Then the verdict is "mismatch" with reason "outside 2–30 min"
+    Then the verdict is "mismatch" with reason "median 1 min outside 2–30 min"
 
   Scenario: Too few runs
     Given only 2 one-shot runs from one model

@@ -9,10 +9,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
-	"sync"
 	"time"
 
 	"github.com/pocketbase/dbx"
+	validation "github.com/pocketbase/ozzo-validation/v4"
 	"github.com/pocketbase/pocketbase/core"
 
 	"github.com/Barney241/agentmark/internal/config"
@@ -53,6 +53,8 @@ var Images taskpack.ImageInspector
 
 func init() {
 	boot.Register(boot.Hook{Name: "tasks.sync", Order: 10, Run: func(app core.App) error {
+		bindModelEpoch(app)
+		bindSandboxSettings(app)
 		_, err := Sync(context.Background(), app)
 		return err
 	}})
@@ -66,15 +68,20 @@ func ResolveSource(app core.App, cfg config.Config) Source {
 	return Source{Dir: cfg.ExamplesDir, Pack: ExamplesPack}
 }
 
-var syncMu sync.Mutex
+var syncSlot = make(chan struct{}, 1)
 
 func Sync(ctx context.Context, app core.App) (Result, error) {
-	syncMu.Lock()
-	defer syncMu.Unlock()
+	select {
+	case syncSlot <- struct{}{}:
+	case <-ctx.Done():
+		return Result{}, ctx.Err()
+	}
+	defer func() { <-syncSlot }()
 	cfg := config.From(app.Store())
 	source := ResolveSource(app, cfg)
 	result := Result{Pack: source.Pack, Added: []string{}, Updated: []string{}, Unchanged: []string{}, Deactivated: []string{}, Rejected: []Rejection{}, ImageBuilds: []string{}}
-	tasks, err := taskpack.LoadPack(ctx, source.Dir, taskpack.Options{Images: Images})
+	epoch := ModelEpoch(app)
+	tasks, err := taskpack.LoadPack(ctx, source.Dir, taskpack.Options{Images: Images, SandboxMaximums: SandboxMaximums(app)})
 	if err != nil {
 		return result, fmt.Errorf("task source %q (pack %s): %w", source.Dir, source.Pack, err)
 	}
@@ -85,6 +92,9 @@ func Sync(ctx context.Context, app core.App) (Result, error) {
 	active := map[string]bool{}
 	now := time.Now().UTC()
 	for _, task := range tasks {
+		if task.ImageAction != "" {
+			result.ImageBuilds = append(result.ImageBuilds, task.ImageAction)
+		}
 		existing, err := findTask(app, task.ID())
 		if err != nil {
 			return result, err
@@ -109,12 +119,12 @@ func Sync(ctx context.Context, app core.App) (Result, error) {
 			record = core.NewRecord(collection)
 			record.Set("public", source.Pack == ExamplesPack)
 			result.Added = append(result.Added, task.ID())
-		} else if record.GetString("content_hash") != task.ContentHash || record.GetString("pack") != source.Pack || !record.GetBool("active") {
+		} else if record.GetString("content_hash") != task.ContentHash || record.GetString("pack") != source.Pack || !record.GetBool("active") || limitsChanged(record, task) {
 			result.Updated = append(result.Updated, task.ID())
 		} else {
 			result.Unchanged = append(result.Unchanged, task.ID())
 		}
-		fill(record, task, source.Pack, now)
+		fill(record, task, source.Pack, now, epoch)
 		if err := app.Save(record); err != nil {
 			return result, err
 		}
@@ -146,7 +156,7 @@ func findTask(app core.App, taskID string) (*core.Record, error) {
 	return record, err
 }
 
-func fill(record *core.Record, task *taskpack.Task, pack string, now time.Time) {
+func fill(record *core.Record, task *taskpack.Task, pack string, now time.Time, epoch string) {
 	def := task.Definition
 	record.Set("task_id", def.ID)
 	record.Set("title", def.Title)
@@ -171,7 +181,8 @@ func fill(record *core.Record, task *taskpack.Task, pack string, now time.Time) 
 	record.Set("has_canary", task.Canary != nil)
 	record.Set("has_interrupt", task.HasInterrupt)
 	record.Set("calibration", task.Calibration)
-	record.Set("calibration_status", string(taskpack.CalibrationStatus(task.Calibration, task.ContentHash, now)))
+	record.Set(taskpack.SandboxKey, task.Limits)
+	record.Set("calibration_status", string(taskpack.CalibrationStatus(task.Calibration, task.ContentHash, now, epoch)))
 	record.Set("active", true)
 }
 
@@ -210,4 +221,55 @@ func nonNil[T any](values []T) []T {
 		return []T{}
 	}
 	return values
+}
+
+func ModelEpoch(app core.App) string {
+	settings, err := app.FindFirstRecordByFilter("settings", "id != ''")
+	if err != nil {
+		return ""
+	}
+	return settings.GetString("model_epoch")
+}
+
+func bindModelEpoch(app core.App) {
+	app.OnRecordValidate("settings").BindFunc(func(e *core.RecordEvent) error {
+		if _, _, err := taskpack.ParseModelEpoch(e.Record.GetString("model_epoch")); err != nil {
+			return validation.Errors{"model_epoch": validation.NewError("validation_invalid_model_epoch", err.Error())}
+		}
+		return e.Next()
+	})
+	app.OnRecordAfterUpdateSuccess("settings").BindFunc(func(e *core.RecordEvent) error {
+		if e.Record.GetString("model_epoch") != e.Record.Original().GetString("model_epoch") {
+			if err := RefreshCalibrationStatus(e.App, time.Now().UTC()); err != nil {
+				logx.Error(e.App, "could not refresh calibration status", "error", err.Error())
+			}
+		}
+		return e.Next()
+	})
+}
+
+func RefreshCalibrationStatus(app core.App, now time.Time) error {
+	epoch := ModelEpoch(app)
+	records, err := app.FindRecordsByFilter(tasksCollection, "", "task_id", 0, 0)
+	if err != nil {
+		return err
+	}
+	for _, record := range records {
+		var calibration *taskpack.Calibration
+		if raw := record.GetString("calibration"); raw != "" && raw != "null" {
+			calibration = &taskpack.Calibration{}
+			if err := record.UnmarshalJSONField("calibration", calibration); err != nil {
+				calibration = nil
+			}
+		}
+		status := string(taskpack.CalibrationStatus(calibration, record.GetString("content_hash"), now, epoch))
+		if record.GetString("calibration_status") == status {
+			continue
+		}
+		record.Set("calibration_status", status)
+		if err := app.Save(record); err != nil {
+			return err
+		}
+	}
+	return nil
 }

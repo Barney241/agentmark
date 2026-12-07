@@ -219,7 +219,7 @@ func (w *world) boardFields(collection string) ([]string, error) {
 	}
 	var names []string
 	for _, field := range c.Fields {
-		if field.GetSystem() || field.GetName() == "created" || field.GetName() == "updated" {
+		if field.GetSystem() || field.GetHidden() || field.GetName() == "created" || field.GetName() == "updated" {
 			continue
 		}
 		names = append(names, field.GetName())
