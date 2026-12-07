@@ -252,21 +252,27 @@ func (a *attachment) send(data []byte) error {
 	return nil
 }
 
-type cappedBuffer struct {
-	bytes.Buffer
+type tailBuffer struct {
+	data      []byte
 	limit     int
 	truncated bool
 }
 
-func (c *cappedBuffer) Write(p []byte) (int, error) {
-	if room := c.limit - c.Len(); room < len(p) {
-		c.truncated = true
-		if room > 0 {
-			c.Buffer.Write(p[:room])
-		}
-		return len(p), nil
+func (t *tailBuffer) Write(p []byte) (int, error) {
+	t.data = append(t.data, p...)
+	if len(t.data) > 2*t.limit {
+		t.truncated = true
+		t.data = append(t.data[:0], t.data[len(t.data)-t.limit:]...)
 	}
-	return c.Buffer.Write(p)
+	return len(p), nil
+}
+
+func (t *tailBuffer) Bytes() []byte {
+	if len(t.data) > t.limit {
+		t.truncated = true
+		return t.data[len(t.data)-t.limit:]
+	}
+	return t.data
 }
 
 func demultiplex(r io.Reader, stdout, stderr io.Writer) error {

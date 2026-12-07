@@ -56,8 +56,8 @@ func (s Sandbox) Run(ctx context.Context, spec Spec) (Run, error) {
 	started = true
 	go func() { _ = attached.send(spec.Workspace) }()
 
-	stdout := &cappedBuffer{limit: SandboxLogCap}
-	stderr := &cappedBuffer{limit: sandboxStderrCap}
+	stdout := &tailBuffer{limit: SandboxLogCap}
+	stderr := &tailBuffer{limit: sandboxStderrCap}
 	streamDone := make(chan error, 1)
 	go func() { streamDone <- demultiplex(attached.reader, stdout, stderr) }()
 
@@ -80,7 +80,7 @@ func (s Sandbox) Run(ctx context.Context, spec Spec) (Run, error) {
 		_ = s.Docker.remove(cleanupCtx, id)
 	}
 	run.Elapsed = time.Since(begin)
-	run.Outputs, run.LogTail = parseSandboxOutput(spec.Plan, nonce, stdout.Bytes(), stderr.Bytes())
+	run.Outputs, run.LogTail = ParseSandboxOutput(spec.Plan, nonce, stdout.Bytes(), stderr.Bytes())
 	if run.TimedOut {
 		for i := range run.Outputs {
 			run.Outputs[i].TimedOut = true
@@ -124,7 +124,7 @@ func BuildContainerConfig(spec Spec, nonce string) ContainerConfig {
 	}
 }
 
-func marker(nonce, kind string, index int) string {
+func Marker(nonce, kind string, index int) string {
 	return fmt.Sprintf("<<agentmark:%s:%s:%d>>", nonce, kind, index)
 }
 
@@ -159,39 +159,62 @@ func SandboxScript(spec Spec, nonce string) string {
 		fmt.Fprintf(&script, "link_deps %s %s || exit 98\n", shellQuote("/deps/"+rel), shellQuote("/work/"+rel))
 	}
 	fmt.Fprintf(&script, "mkdir -p %s || exit 96\n", shellQuote(SandboxOutputDir))
+	limit := RunnerCaptureLimit(len(spec.Plan.Runners))
 	for _, runner := range spec.Plan.Runners {
 		quoted := make([]string, 0, len(runner.Command()))
 		for _, arg := range runner.Command() {
 			quoted = append(quoted, shellQuote(arg))
 		}
-		fmt.Fprintf(&script, "(cd %s && %s) > %s 2>&1\n", shellQuote(runner.WorkDir()), strings.Join(quoted, " "), shellQuote(runnerOutputFile(runner.Index)))
+		output := runnerOutputFile(runner.Index)
+		fmt.Fprintf(&script, "rm -rf %s\n", shellQuote(output))
+		if report := runner.ReportPath(); report != "" {
+			fmt.Fprintf(&script, "rm -rf %s\n", shellQuote(report))
+		}
+		fmt.Fprintf(&script, "(cd %s && %s) > %s 2>&1\n", shellQuote(runner.WorkDir()), strings.Join(quoted, " "), shellQuote(output))
 		fmt.Fprintf(&script, "code_%d=$?\n", runner.Index)
 		script.WriteString(killStrayProcesses)
-	}
-	for _, runner := range spec.Plan.Runners {
-		emitEncoded(&script, marker(nonce, "begin", runner.Index), runnerOutputFile(runner.Index))
-		fmt.Fprintf(&script, "echo \"%s$code_%d>>\"\n", strings.TrimSuffix(marker(nonce, "end", runner.Index), ">>")+":", runner.Index)
+		captureEncoded(&script, fmt.Sprintf("out_%d", runner.Index), output, limit)
 		if report := runner.ReportPath(); report != "" {
-			emitEncoded(&script, marker(nonce, "report", runner.Index), report)
-			fmt.Fprintf(&script, "echo %s\n", shellQuote(marker(nonce, "report-end", runner.Index)))
+			captureEncoded(&script, fmt.Sprintf("report_%d", runner.Index), report, limit)
+		}
+	}
+	fmt.Fprintf(&script, "echo\necho %s\n", shellQuote(ResultsMarker(nonce)))
+	for _, runner := range spec.Plan.Runners {
+		emitCaptured(&script, Marker(nonce, "begin", runner.Index), fmt.Sprintf("out_%d", runner.Index))
+		fmt.Fprintf(&script, "echo \"%s$code_%d>>\"\n", strings.TrimSuffix(Marker(nonce, "end", runner.Index), ">>")+":", runner.Index)
+		if runner.ReportPath() != "" {
+			emitCaptured(&script, Marker(nonce, "report", runner.Index), fmt.Sprintf("report_%d", runner.Index))
+			fmt.Fprintf(&script, "echo %s\n", shellQuote(Marker(nonce, "report-end", runner.Index)))
 		}
 	}
 	return script.String()
+}
+
+func RunnerCaptureLimit(runners int) int {
+	return SandboxLogCap*3/4/(2*max(runners, 1)) - captureSlack
+}
+
+func ResultsMarker(nonce string) string {
+	return "<<agentmark:" + nonce + ":results>>"
 }
 
 func runnerOutputFile(index int) string {
 	return fmt.Sprintf("%s/out-%d", SandboxOutputDir, index)
 }
 
-func emitEncoded(script *strings.Builder, opening, file string) {
-	fmt.Fprintf(script, "echo\necho %s\nbase64 < %s 2>/dev/null\necho\n", shellQuote(opening), shellQuote(file))
+func captureEncoded(script *strings.Builder, variable, file string, limit int) {
+	fmt.Fprintf(script, "%s=$(head -c %d %s 2>/dev/null | base64)\nrm -rf %s\n", variable, limit, shellQuote(file), shellQuote(file))
+}
+
+func emitCaptured(script *strings.Builder, opening, variable string) {
+	fmt.Fprintf(script, "echo %s\nprintf '%%s\\n' \"$%s\"\n", shellQuote(opening), variable)
 }
 
 func shellQuote(value string) string {
 	return "'" + strings.ReplaceAll(value, "'", `'"'"'`) + "'"
 }
 
-func parseSandboxOutput(plan taskpack.Plan, nonce string, stdout, stderr []byte) ([]taskpack.RunnerOutput, string) {
+func ParseSandboxOutput(plan taskpack.Plan, nonce string, stdout, stderr []byte) ([]taskpack.RunnerOutput, string) {
 	outputs := map[int]*taskpack.RunnerOutput{}
 	for _, runner := range plan.Runners {
 		outputs[runner.Index] = &taskpack.RunnerOutput{Index: runner.Index, ExitCode: -1}
@@ -201,7 +224,10 @@ func parseSandboxOutput(plan taskpack.Plan, nonce string, stdout, stderr []byte)
 	inReport := false
 	var encoded strings.Builder
 	var logText bytes.Buffer
-	scanner := bufio.NewScanner(bytes.NewReader(stdout))
+	emitted, reported := map[int]bool{}, map[int]bool{}
+	submissionOutput, harnessOutput := splitAtLastResultsMarker(stdout, nonce)
+	logText.Write(submissionOutput)
+	scanner := bufio.NewScanner(bytes.NewReader(harnessOutput))
 	scanner.Buffer(make([]byte, 64*1024), SandboxLogCap+1024)
 	for scanner.Scan() {
 		line := scanner.Text()
@@ -221,14 +247,16 @@ func parseSandboxOutput(plan taskpack.Plan, nonce string, stdout, stderr []byte)
 			current, inReport = output, kind == "report"
 			encoded.Reset()
 		case "end":
-			if output != nil && current == output && !inReport {
+			if output != nil && current == output && !inReport && !emitted[index] {
 				output.Stdout = decodeBlock(encoded.String())
 				output.ExitCode = code
+				emitted[index] = true
 			}
 			current = nil
 		case "report-end":
-			if output != nil && current == output && inReport {
+			if output != nil && current == output && inReport && !reported[index] {
 				output.Report = decodeBlock(encoded.String())
+				reported[index] = true
 			}
 			current, inReport = nil, false
 		}
@@ -245,6 +273,15 @@ func parseSandboxOutput(plan taskpack.Plan, nonce string, stdout, stderr []byte)
 	}
 	logText.Write(stderr)
 	return result, tailLines(logText.String(), LogTailLines)
+}
+
+func splitAtLastResultsMarker(stdout []byte, nonce string) ([]byte, []byte) {
+	line := []byte("\n" + ResultsMarker(nonce) + "\n")
+	at := bytes.LastIndex(stdout, line)
+	if at < 0 {
+		return stdout, nil
+	}
+	return stdout[:at+1], stdout[at+len(line):]
 }
 
 func decodeBlock(encoded string) []byte {

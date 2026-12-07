@@ -182,6 +182,9 @@ func (o *Origin) Build(ctx context.Context, request WorkspaceRequest) (Workspace
 var unsafeEntryModes = map[string]string{"120000": "a symlink", "160000": "a submodule"}
 
 func (o *Origin) appliedChangeProblem(ctx context.Context, repo gitRepo, diff []byte) (string, error) {
+	if problem := DiffIntegrityProblem(diff); problem != "" {
+		return problem, nil
+	}
 	raw, err := repo.run(ctx, nil, nil, "diff", "--cached", "--raw", "--no-renames", "-z", o.RootCommit)
 	if err != nil {
 		return "", err

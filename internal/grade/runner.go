@@ -18,6 +18,7 @@ const (
 	SandboxNanoCPUs     = 1_000_000_000
 	SandboxPids         = 256
 	SandboxLogCap       = 1 << 20
+	captureSlack        = 4 << 10
 	LogTailLines        = 40
 	sandboxStderrCap    = 256 << 10
 	removalGraceTimeout = 30 * time.Second
