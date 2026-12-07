@@ -50,6 +50,7 @@ func (w *world) register(sc *godog.ScenarioContext) {
 		return ctx, nil
 	})
 	w.registerDeployment(sc)
+	w.registerGradingUpload(sc)
 	w.registerTaskRegistry(sc)
 	w.registerTranscripts(sc)
 	w.registerCost(sc)
@@ -60,7 +61,6 @@ func (w *world) register(sc *godog.ScenarioContext) {
 	w.registerSessions(sc)
 	w.registerMaterials(sc)
 	w.registerPrivacyLoop(sc)
-	w.registerGradingUpload(sc)
 }
 
 func (w *world) setUp() error {

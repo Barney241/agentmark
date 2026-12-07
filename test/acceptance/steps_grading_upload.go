@@ -30,11 +30,53 @@ var unsafeDiffs = map[string]string{
 func (w *world) registerGradingUpload(sc *godog.ScenarioContext) {
 	sc.Step(`^task "([^"]*)" with runner kind "([^"]*)" in dir "([^"]*)", image "([^"]*)", vendored modules, allowed_paths (\[.*\]) and protected_paths (\[.*\])$`, w.gradingTask)
 	sc.Step(`^hidden/ defines (\d+) test functions in "([^"]*)"$`, w.hiddenTestFunctions)
-	sc.Step(`^Ada's diff contains (.+)$`, w.adaDiffContains)
+	sc.Step(`^Ada's diff contains (`+unsafeEntryPattern()+`)$`, w.adaDiffContains)
+	sc.Step(`^a task whose test_cmd is "([^"]*)" and whose runners are go in "([^"]*)"$`, w.taskWithInformationalTestCmd)
 	sc.Step(`^the upload gets 422 "unsafe_diff" and nothing is stored$`, w.unsafeDiffRejected)
 	sc.Step(`^Ada's repo has new ".mcp.json", "CLAUDE.md", ".claude/settings.json", ".vscode/settings.json" and ".DS_Store", plus "tmp/out.log" matched by .gitignore$`, w.agentAndEditorConfig)
 	sc.Step(`^none of them is in the uploaded diff or counted by scope_creep$`, w.configNotUploaded)
 	sc.Step(`^diff_stats.setup_files lists ".mcp.json", "CLAUDE.md" and ".claude/settings.json" without their contents$`, w.setupFilesListed)
+}
+
+func unsafeEntryPattern() string {
+	entries := make([]string, 0, len(unsafeDiffs))
+	for entry := range unsafeDiffs {
+		entries = append(entries, regexp.QuoteMeta(entry))
+	}
+	slices.Sort(entries)
+	return strings.Join(entries, "|")
+}
+
+func (w *world) taskWithInformationalTestCmd(testCmd, dir string) error {
+	if err := w.serve(); err != nil {
+		return err
+	}
+	path := filepath.Join(w.taskDir(interruptTask), "task.toml")
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	lines := strings.Split(string(raw), "\n")
+	for i, line := range lines {
+		if strings.HasPrefix(line, "test_cmd = ") {
+			lines[i] = fmt.Sprintf("test_cmd = %q", testCmd)
+		}
+	}
+	if err := os.WriteFile(path, []byte(strings.Join(lines, "\n")), 0o644); err != nil {
+		return err
+	}
+	if err := w.sync(); err != nil {
+		return err
+	}
+	task, err := taskpack.LoadTask(context.Background(), w.taskDir(interruptTask), taskpack.Options{})
+	if err != nil {
+		return err
+	}
+	definition := task.Definition
+	if definition.TestCmd != testCmd || len(definition.Runners) != 1 || definition.Runners[0].Kind != "go" || definition.Runners[0].Dir != dir {
+		return fmt.Errorf("task has test_cmd %q and runners %+v", definition.TestCmd, definition.Runners)
+	}
+	return nil
 }
 
 var quotedList = regexp.MustCompile(`"([^"]*)"`)
