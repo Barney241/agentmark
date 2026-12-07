@@ -1,0 +1,14 @@
+{{define "body"}}{{template "topbar" .}}
+<main id="main" class="container page" tabindex="-1">
+<div class="page-head">
+<div><p class="eyebrow">Registry</p><h1>Tasks</h1><p class="lede">Small, realistic tasks with hidden tests. Tier, time and one-shot pass rate come from blind calibration runs.</p></div>
+</div>
+<div class="filters" data-filters role="group" aria-label="Filter tasks"></div>
+<div class="banner" data-banner hidden></div>
+<div class="task-grid" data-root aria-live="polite">
+<div class="card task-card skeleton-card"><div class="skeleton skeleton-line w-60"></div><div class="skeleton skeleton-line w-40"></div><div class="skeleton skeleton-block-sm"></div></div>
+<div class="card task-card skeleton-card"><div class="skeleton skeleton-line w-60"></div><div class="skeleton skeleton-line w-40"></div><div class="skeleton skeleton-block-sm"></div></div>
+<div class="card task-card skeleton-card"><div class="skeleton skeleton-line w-60"></div><div class="skeleton skeleton-line w-40"></div><div class="skeleton skeleton-block-sm"></div></div>
+</div>
+</main>
+{{template "footer" .}}{{end}}

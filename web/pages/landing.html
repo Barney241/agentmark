@@ -1,0 +1,31 @@
+{{define "body"}}{{template "topbar" .}}
+<main id="main" class="landing" tabindex="-1">
+<section class="hero container">
+<p class="eyebrow">Workshop benchmark for AI-assisted engineering</p>
+<h1 class="hero-title">agentmark measures how well you and your AI coding setup ship a real task: correct, clean, well-steered, cheap and fast.</h1>
+<p class="hero-sub">Bring Claude Code, Codex, Cursor or any harness. Solve a few small tasks from a shared registry. Get a scored report with evidence-linked findings and cost and context charts.</p>
+<div class="install card">
+<div class="install-head"><span class="install-label">Join a session</span><span class="muted">Replace the code with the one on the projector</span></div>
+<div class="codeline"><code data-install>curl -fsSL /install.sh | sh -s ABCD-1234</code><button type="button" class="btn btn-secondary btn-sm" data-copy-install>Copy</button></div>
+</div>
+<div class="hero-actions">
+<a class="btn btn-primary" href="/tasks">Browse the task registry</a>
+<form class="code-jump" data-code-jump>
+<label class="sr-only" for="board-code">Leaderboard code</label>
+<input id="board-code" class="input input-mono" name="code" placeholder="BRNO-7K2Q" autocomplete="off" spellcheck="false" maxlength="9">
+<button type="submit" class="btn btn-secondary">Open leaderboard</button>
+</form>
+</div>
+</section>
+<section class="container dims" aria-labelledby="dims-title">
+<h2 id="dims-title" class="section-title">What a task score is made of</h2>
+<ol class="dim-grid">
+<li class="dim-card"><span class="dim-swatch d-correctness" aria-hidden="true"></span><span class="dim-name">Correctness</span><span class="dim-max">45</span><span class="dim-text">Hidden tests run in a sealed sandbox.</span></li>
+<li class="dim-card"><span class="dim-swatch d-process" aria-hidden="true"></span><span class="dim-name">Process</span><span class="dim-max">20</span><span class="dim-text">How you steered the agent, plus two understanding answers.</span></li>
+<li class="dim-card"><span class="dim-swatch d-quality" aria-hidden="true"></span><span class="dim-name">Quality</span><span class="dim-max">15</span><span class="dim-text">Rubric review of the diff.</span></li>
+<li class="dim-card"><span class="dim-swatch d-efficiency" aria-hidden="true"></span><span class="dim-name">Efficiency</span><span class="dim-max">15</span><span class="dim-text">Cost and active time against the session median.</span></li>
+<li class="dim-card"><span class="dim-swatch d-context" aria-hidden="true"></span><span class="dim-name">Context use</span><span class="dim-max">5</span><span class="dim-text">Did the agent read the tracker, logs and docs it was given?</span></li>
+</ol>
+</section>
+</main>
+{{template "footer" .}}{{end}}

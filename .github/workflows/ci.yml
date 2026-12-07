@@ -30,6 +30,13 @@ jobs:
         run: go test -count=1 -run 'TestHiddenTestsFailOnRepoAndPassWithSolution' -v ./test/examples
       - name: go test
         run: go test -count=1 ./...
+      - name: dev build tag (seeder, fixtures, browser tests in Chrome)
+        env:
+          AGENTMARK_CHROME: /usr/bin/google-chrome
+          AGENTMARK_BROWSER_REQUIRED: "1"
+        run: |
+          go vet -tags dev ./...
+          go test -tags dev -count=1 ./internal/web/... ./test/browser
       - name: acceptance (godog, docker scenarios on)
         env:
           AGENTMARK_ACCEPTANCE_DOCKER: "1"

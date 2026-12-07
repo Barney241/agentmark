@@ -1,0 +1,413 @@
+package acceptance
+
+import (
+	"encoding/json"
+	"fmt"
+	"io/fs"
+	"net/http"
+	"net/http/httptest"
+	"path"
+	"regexp"
+	"strings"
+
+	"github.com/cucumber/godog"
+	pbcore "github.com/pocketbase/pocketbase/core"
+
+	"github.com/Barney241/agentmark/internal/web"
+	webfiles "github.com/Barney241/agentmark/web"
+)
+
+const browserPending = "browser check: run go test -tags dev ./test/browser with Chrome (AGENTMARK_CHROME)"
+
+type webWorld struct {
+	session *pbcore.Record
+	report  *pbcore.Record
+	page    *httptest.ResponseRecorder
+	meta    *httptest.ResponseRecorder
+}
+
+func (w *world) web() *webWorld {
+	if w.site == nil {
+		w.site = &webWorld{}
+	}
+	return w.site
+}
+
+func (w *world) registerWeb(sc *godog.ScenarioContext) {
+	sc.Step(`^session "([^"]*)" with public_board true and (\d+) joined participants$`, w.publicSessionWithParticipants)
+	sc.Step(`^public_board is false$`, w.boardIsPrivate)
+	sc.Step(`^an anonymous visitor opens "([^"]*)"$`, w.openPage)
+	sc.Step(`^they see "This leaderboard is private"$`, w.seesPrivateBoard)
+	sc.Step(`^a PB realtime subscription to board_rows for that session receives nothing$`, w.boardRowsHiddenFromAnonymous)
+	sc.Step(`^I open "([^"]*)"$`, w.openPage)
+	sc.Step(`^I see a friendly not-found page$`, w.seesFriendlyNotFound)
+	sc.Step(`^board_rows and feed_events contain display names, task ids, scores, costs and badges only$`, w.boardCollectionsArePublicShaped)
+	sc.Step(`^no email, token, path or transcript text$`, w.boardCollectionsHoldNoPrivateFields)
+
+	sc.Step(`^Ada's run has report slug "([^"]*)"$`, w.reportWithSlug)
+	sc.Step(`^anyone opens "([^"]*)"$`, w.openPage)
+	sc.Step(`^they see Ada's report$`, w.seesAdasReport)
+	sc.Step(`^listing the reports collection through the PB API returns 403 or an empty list$`, w.reportsNotListable)
+	sc.Step(`^Ada deleted her data$`, w.reportDeleted)
+	sc.Step(`^the URL shows "([^"]*)"$`, w.reportURLShows)
+	sc.Step(`^I see a not-found page with no hint whether the slug ever existed$`, w.notFoundWithoutHint)
+	sc.Step(`^Ada's display name is "([^"]*)"$`, w.displayNameIs)
+	sc.Step(`^the report and board show it as literal text and the page's CSP is "([^"]*)"$`, w.literalTextUnderCSP)
+
+	sc.Step(`^all assets are served from the agentmarkd binary via embed\.FS with no CDN, and total JS per page is under 150 KB$`, w.assetsEmbeddedWithinBudget)
+
+	for _, step := range []string{
+		`^I have "([^"]*)" open$`,
+		`^Ada's task score is published$`,
+		`^her row updates within 2 s via SSE, re-ranks with an animation, and no full page reload happens$`,
+		`^Ada's tests are done but the judge is still running$`,
+		`^her task cell shows the partial score with a "judging" marker$`,
+		`^Bob submits, Cara trips the canary, Dan flags the injection and Eve gets a confirmed judge-injection flag$`,
+		`^the feed shows four events newest first with relative times$`,
+		`^my connection drops for 30 s$`,
+		`^it reconnects$`,
+		`^the page refetches the board and feed and resumes the subscription$`,
+		`^I open "([^"]*)" on a 1920×1080 screen$`,
+		`^I see the top 10, a countdown to session close, the feed ticker, and big type readable from the back of a room$`,
+		`^no interactive controls$`,
+		`^I open "([^"]*)" with the OS in dark mode$`,
+		`^the page renders in the dark theme$`,
+		`^the theme toggle switches to light and is remembered in localStorage$`,
+		`^I open "([^"]*)" at 375 px width$`,
+		`^nothing scrolls horizontally, tables become stacked cards and charts resize$`,
+		`^I see what agentmark measures in one sentence, the install command template, and a link to the task registry$`,
+		`^each row shows rank, display name, per-task status chips with scores, total, cost, active agents \(live\), and badges$`,
+		`^the header shows session title, time remaining, participants joined/started/finished, and median cost$`,
+		`^a session with no participants yet$`,
+		`^the leaderboard says "Waiting for participants" and shows the join command$`,
+		`^a report with no graded task yet$`,
+		`^it says "Grading starts when the first task is submitted"$`,
+		`^pages show skeleton rows while the first fetch is in flight, never a blank screen$`,
+		`^the server is unreachable$`,
+		`^the page shows "Reconnecting…" and keeps the last data visible$`,
+		`^all pages pass axe-core with no serious violations, charts have text alternatives, and every control is keyboard reachable$`,
+		`^the report shows display name, session title, total score, rank of N, status \(live, partial, final\) and share button$`,
+		`^each task card shows title, area, tier, status, total, a breakdown bar of correctness/quality/process/efficiency/context-use, penalties and badges$`,
+		`^hidden tests "([^"]*)"$`,
+		`^finding "([^"]*)" with ref "([^"]*)"$`,
+		`^it renders as "([^"]*)"$`,
+		`^subagent refs render as "([^"]*)"$`,
+		`^a "What worked / What failed" section lists the judge's setup feedback, e\.g\. "([^"]*)" and "([^"]*)"$`,
+		`^the report shows cost over time per agent, quality vs cost against session peers \(Ada highlighted\), cost per passing hidden test, peak context per agent vs its window, compactions, cache hit rate and total tokens$`,
+		`^parallel attempts, retry loops, tokens per line, max effort on tiny diffs, canary outcome and any injection badge are shown with plain-language explanations$`,
+		`^the report shows an agent activity timeline across tasks with overlap, idle gaps and interrupt latency$`,
+		`^an unsubmitted task shows "Not submitted · 0" with no charts$`,
+		`^the report shows "7/9 passed" and "build failed" or "tests timed out" but never hidden test names or build output$`,
+		`^I click share$`,
+		`^the URL is copied and the page has Open Graph tags with name, total and session title$`,
+	} {
+		sc.Step(step, pendingUntil(browserPending))
+	}
+	sc.Step(`^I see cards only for tasks marked public, with title, area, stack, tier, minutes and calibration summary$`, pendingUntil(browserPending))
+	sc.Step(`^Ada just submitted$`, pendingUntil("T4 grading stages and a browser check"))
+	sc.Step(`^the task card shows "rules ✓, tests running, judge queued" and fills in as each stage lands, without reload$`, pendingUntil(browserPending))
+	sc.Step(`^session "([^"]*)" is still running$`, pendingUntil("T4 writes report_id when a session closes"))
+	sc.Step(`^board_rows carry no report_id and the board has no report links$`, pendingUntil("T4 writes report_id when a session closes"))
+	sc.Step(`^the session closes$`, pendingUntil("T4 writes report_id when a session closes"))
+	sc.Step(`^each board row links to its report$`, pendingUntil("T4 writes report_id when a session closes"))
+}
+
+func (w *world) publicSessionWithParticipants(code string, joined int) error {
+	if err := w.boot(); err != nil {
+		return err
+	}
+	session, err := newRecord(w.app, "sessions", map[string]any{"code": code, "title": "Brno AI Engineering Workshop", "status": "open", "n_tasks": 3, "time_box_min": 75, "public_board": true})
+	if err != nil {
+		return err
+	}
+	for i := range joined {
+		if _, err := newRecord(w.app, "participants", map[string]any{"session": session.Id, "email": fmt.Sprintf("p%02d@example.com", i), "display_name": fmt.Sprintf("Person %d", i)}); err != nil {
+			return err
+		}
+	}
+	if _, err := newRecord(w.app, "board_rows", map[string]any{"session": session.Id, "display_name": "Ada L.", "total": 82.7, "rank": 1}); err != nil {
+		return err
+	}
+	w.web().session = session
+	return nil
+}
+
+func (w *world) boardIsPrivate() error {
+	session := w.web().session
+	session.Set("public_board", false)
+	return w.app.Save(session)
+}
+
+func (w *world) openPage(target string) error {
+	if err := w.boot(); err != nil {
+		return err
+	}
+	site := w.web()
+	site.page = w.app.Do(http.MethodGet, target, "", map[string]string{"Accept": "text/html"})
+	site.meta = nil
+	if code, ok := strings.CutPrefix(target, "/s/"); ok {
+		code, _, _ = strings.Cut(code, "/")
+		site.meta = w.app.Do(http.MethodGet, strings.Replace(web.BoardMetaPath, "{code}", code, 1), "", nil)
+	}
+	return nil
+}
+
+func (w *world) seesPrivateBoard() error {
+	site := w.web()
+	if site.page.Code != http.StatusOK {
+		return fmt.Errorf("board page status %d", site.page.Code)
+	}
+	var meta map[string]any
+	if err := json.Unmarshal(site.meta.Body.Bytes(), &meta); err != nil {
+		return err
+	}
+	if len(meta) != 2 || meta["private"] != true || meta["title"] != site.session.GetString("title") {
+		return fmt.Errorf("private board meta exposes %v", meta)
+	}
+	script, err := fs.ReadFile(webfiles.Static(), "js/pages/board.js")
+	if err != nil {
+		return err
+	}
+	if !strings.Contains(string(script), "This leaderboard is private") {
+		return fmt.Errorf("board page has no private-board message")
+	}
+	return nil
+}
+
+func (w *world) boardRowsHiddenFromAnonymous() error {
+	filter := fmt.Sprintf("?filter=%s", strings.ReplaceAll(fmt.Sprintf("session='%s'", w.web().session.Id), "'", "%27"))
+	for _, collection := range []string{"board_rows", "feed_events"} {
+		res := w.app.Do(http.MethodGet, "/api/collections/"+collection+"/records"+filter, "", nil)
+		if res.Code == http.StatusForbidden {
+			continue
+		}
+		var list struct {
+			Items []map[string]any `json:"items"`
+		}
+		if err := json.Unmarshal(res.Body.Bytes(), &list); err != nil {
+			return fmt.Errorf("%s: %w", collection, err)
+		}
+		if len(list.Items) != 0 {
+			return fmt.Errorf("anonymous %s list returned %d rows for a private board", collection, len(list.Items))
+		}
+	}
+	return nil
+}
+
+func (w *world) seesFriendlyNotFound() error {
+	page := w.web().page
+	if page.Code != http.StatusNotFound {
+		return fmt.Errorf("status %d", page.Code)
+	}
+	if !strings.Contains(page.Body.String(), "No session with that code") {
+		return fmt.Errorf("not-found page lacks a friendly message")
+	}
+	return nil
+}
+
+var publicBoardFields = map[string]map[string]bool{
+	"board_rows":  {"session": true, "display_name": true, "report_id": true, "tasks": true, "total": true, "cost_usd": true, "badges": true, "rank": true, "multitask": true, "live_cost_usd": true, "active_agents": true},
+	"feed_events": {"session": true, "kind": true, "display_name": true, "task_id": true, "message": true},
+}
+
+var privateFieldName = regexp.MustCompile(`(?i)email|token|path|transcript|secret|device`)
+
+func (w *world) boardFields(collection string) ([]string, error) {
+	if err := w.boot(); err != nil {
+		return nil, err
+	}
+	c, err := w.app.FindCollectionByNameOrId(collection)
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, field := range c.Fields {
+		if field.GetSystem() || field.GetName() == "created" || field.GetName() == "updated" {
+			continue
+		}
+		names = append(names, field.GetName())
+	}
+	return names, nil
+}
+
+func (w *world) boardCollectionsArePublicShaped() error {
+	for collection, allowed := range publicBoardFields {
+		names, err := w.boardFields(collection)
+		if err != nil {
+			return err
+		}
+		for _, name := range names {
+			if !allowed[name] {
+				return fmt.Errorf("%s has field %q outside the public board shape", collection, name)
+			}
+		}
+	}
+	return nil
+}
+
+func (w *world) boardCollectionsHoldNoPrivateFields() error {
+	for collection := range publicBoardFields {
+		names, err := w.boardFields(collection)
+		if err != nil {
+			return err
+		}
+		for _, name := range names {
+			if privateFieldName.MatchString(name) {
+				return fmt.Errorf("%s has private field %q", collection, name)
+			}
+		}
+	}
+	return nil
+}
+
+func (w *world) reportWithSlug(slug string) error {
+	if err := w.boot(); err != nil {
+		return err
+	}
+	c, err := w.app.FindCollectionByNameOrId("reports")
+	if err != nil {
+		return err
+	}
+	report := pbcore.NewRecord(c)
+	report.Id = slug
+	report.Set("status", "final")
+	report.Set("doc", map[string]any{"participant": "Ada L.", "total": 82.7, "rank": 1, "of": 12, "session": map[string]any{"title": "Brno AI Engineering Workshop"}})
+	if err := w.app.Save(report); err != nil {
+		return err
+	}
+	w.web().report = report
+	return nil
+}
+
+func (w *world) seesAdasReport() error {
+	page := w.web().page
+	if page.Code != http.StatusOK {
+		return fmt.Errorf("status %d", page.Code)
+	}
+	if !strings.Contains(page.Body.String(), "Ada L. · Brno AI Engineering Workshop") {
+		return fmt.Errorf("report page does not name Ada's report")
+	}
+	return nil
+}
+
+func (w *world) reportsNotListable() error {
+	res := w.app.Do(http.MethodGet, "/api/collections/reports/records", "", nil)
+	if res.Code == http.StatusForbidden {
+		return nil
+	}
+	var list struct {
+		Items []map[string]any `json:"items"`
+	}
+	if err := json.Unmarshal(res.Body.Bytes(), &list); err != nil {
+		return err
+	}
+	if len(list.Items) != 0 {
+		return fmt.Errorf("anonymous reports list returned %d rows", len(list.Items))
+	}
+	return nil
+}
+
+func (w *world) reportDeleted() error {
+	report := w.web().report
+	report.Set("deleted", true)
+	return w.app.Save(report)
+}
+
+func (w *world) reportURLShows(text string) error {
+	if err := w.openPage("/r/" + w.web().report.Id); err != nil {
+		return err
+	}
+	page := w.web().page
+	if page.Code != http.StatusGone || !strings.Contains(page.Body.String(), text) {
+		return fmt.Errorf("status %d, wanted 410 with %q", page.Code, text)
+	}
+	return nil
+}
+
+func (w *world) notFoundWithoutHint() error {
+	first := w.web().page
+	if first.Code != http.StatusNotFound {
+		return fmt.Errorf("status %d", first.Code)
+	}
+	other := w.app.Do(http.MethodGet, "/r/zzzzzzzzzzzzzzz", "", map[string]string{"Accept": "text/html"})
+	if other.Code != first.Code || other.Body.String() != first.Body.String() {
+		return fmt.Errorf("not-found pages differ between slugs")
+	}
+	return nil
+}
+
+func (w *world) displayNameIs(name string) error {
+	site := w.web()
+	doc := map[string]any{}
+	if err := site.report.UnmarshalJSONField("doc", &doc); err != nil {
+		return err
+	}
+	doc["participant"] = name
+	site.report.Set("doc", doc)
+	return w.app.Save(site.report)
+}
+
+var unsafeDOMSink = regexp.MustCompile(`\.innerHTML\s*=|\.outerHTML\s*=|insertAdjacentHTML|document\.write\(`)
+
+func (w *world) literalTextUnderCSP(policy string) error {
+	if err := w.openPage("/r/" + w.web().report.Id); err != nil {
+		return err
+	}
+	page := w.web().page
+	if strings.Contains(page.Body.String(), "<img src=x") {
+		return fmt.Errorf("report HTML contains the display name unescaped")
+	}
+	if got := page.Header().Get("Content-Security-Policy"); !strings.HasPrefix(got, policy) {
+		return fmt.Errorf("CSP = %q", got)
+	}
+	return fs.WalkDir(webfiles.Static(), "js", func(name string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || path.Ext(name) != ".js" {
+			return err
+		}
+		source, err := fs.ReadFile(webfiles.Static(), name)
+		if err != nil {
+			return err
+		}
+		if loc := unsafeDOMSink.FindIndex(source); loc != nil {
+			return fmt.Errorf("%s writes HTML: %q", name, source[loc[0]:loc[1]])
+		}
+		return nil
+	})
+}
+
+func (w *world) assetsEmbeddedWithinBudget() error {
+	found, err := webfiles.ExternalReferences()
+	if err != nil {
+		return err
+	}
+	if len(found) > 0 {
+		return fmt.Errorf("pages load from another origin: %v", found)
+	}
+	sizes, err := webfiles.PageScriptBytes()
+	if err != nil {
+		return err
+	}
+	for page, size := range sizes {
+		if size > webfiles.ScriptBudgetBytes {
+			return fmt.Errorf("%s ships %d bytes of JavaScript", page, size)
+		}
+	}
+	if err := w.boot(); err != nil {
+		return err
+	}
+	res := w.app.Do(http.MethodGet, "/static/js/pages/board.js", "", nil)
+	if res.Code != http.StatusOK || !strings.Contains(res.Header().Get("Content-Type"), "javascript") {
+		return fmt.Errorf("embedded script: status %d type %q", res.Code, res.Header().Get("Content-Type"))
+	}
+	return nil
+}
+
+func newRecord(app pbcore.App, collection string, data map[string]any) (*pbcore.Record, error) {
+	c, err := app.FindCollectionByNameOrId(collection)
+	if err != nil {
+		return nil, err
+	}
+	record := pbcore.NewRecord(c)
+	record.Load(data)
+	return record, app.Save(record)
+}

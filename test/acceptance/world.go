@@ -37,6 +37,7 @@ type world struct {
 	traj        *transcriptWorld
 	pricing     *costWorld
 	loopState   *loopWorld
+	site        *webWorld
 }
 
 func newWorld() *world { return &world{} }
@@ -61,6 +62,7 @@ func (w *world) register(sc *godog.ScenarioContext) {
 	w.registerSessions(sc)
 	w.registerMaterials(sc)
 	w.registerPrivacyLoop(sc)
+	w.registerWeb(sc)
 }
 
 func (w *world) setUp() error {

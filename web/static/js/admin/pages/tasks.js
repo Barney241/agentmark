@@ -1,0 +1,73 @@
+import { h, icon } from "../../lib/dom.js";
+import { emptyState } from "../../lib/ui.js";
+import { money, pct, minutes } from "../../lib/format.js";
+import { initAdmin, get, post, patch, listOf, table, toggle, button, busy, notify, errorMessage } from "../admin.js";
+
+const page = initAdmin();
+
+const CALIBRATION = {
+  ok: ["pill-good", "calibrated"],
+  stale: ["pill-warn", "stale"],
+  mismatch: ["pill-bad", "tier mismatch"],
+  missing: ["", "not calibrated"],
+};
+
+function calibration(t) {
+  const [tone, label] = CALIBRATION[t.calibration_status] || CALIBRATION.missing;
+  const m = (t.calibration && t.calibration.medians) || {};
+  return h("div", { class: "cell-main" }, h("span", { class: `pill pill-dot ${tone}` }, label),
+    m.minutes !== undefined ? h("span", { class: "muted small" }, `${minutes(m.minutes)} · ${money(m.cost_usd)} · ${pct(m.one_shot_pass_rate)} one-shot`) : null);
+}
+
+function flagToggle(t, key, label) {
+  return toggle(`${label}: ${t.task_id}`, t[key], async (checked, box) => {
+    box.disabled = true;
+    try {
+      await patch(`/tasks/${t.id}`, { [key]: checked });
+      notify(`${t.task_id} ${checked ? "is now" : "is no longer"} ${key}`);
+    } catch (err) {
+      box.checked = !checked;
+      notify(errorMessage(err), "bad");
+    } finally {
+      box.disabled = false;
+    }
+  });
+}
+
+async function sync(ev) {
+  await busy(ev.currentTarget, async () => {
+    try {
+      const res = await post("/tasks/sync");
+      notify(`Synced: ${res.added ?? 0} added, ${res.updated ?? 0} updated, ${res.deactivated ?? 0} deactivated`);
+      load();
+    } catch (err) {
+      notify(errorMessage(err), "bad");
+    }
+  });
+}
+
+page.setActions(button("Sync from pack", { kind: "primary", icon: "refresh", onClick: sync }));
+
+async function load() {
+  try {
+    const tasks = listOf(await get("/tasks"), "tasks");
+    page.render(table({
+      caption: "Task registry",
+      rows: tasks,
+      empty: emptyState({ title: "No tasks loaded", text: "Clone the task pack next to the server and sync. The example task loads on its own.", action: button("Sync from pack", { kind: "primary", icon: "refresh", onClick: sync }) }),
+      columns: [
+        { label: "Task", render: (t) => h("div", { class: "cell-main" }, t.title || t.task_id, h("span", { class: "mono muted small" }, t.task_id)) },
+        { label: "Tier", render: (t) => h("span", { class: `pill tier-${t.tier}` }, t.tier) },
+        { label: "Area", render: (t) => h("div", { class: "cell-main" }, t.area, h("span", { class: "muted small" }, (t.stack || []).join(", "))) },
+        { label: "Time box", num: true, render: (t) => minutes(t.minutes) },
+        { label: "Calibration", render: calibration },
+        { label: "Active", render: (t) => flagToggle(t, "active", "Active") },
+        { label: "Public card", render: (t) => flagToggle(t, "public", "Public") },
+      ],
+    }), h("p", { class: "table-foot muted small" }, icon("info"), "Inactive tasks are never assigned. Public tasks get a card on /tasks."));
+  } catch (err) {
+    page.fail(err, load);
+  }
+}
+
+load();

@@ -106,16 +106,16 @@ Needs: M1 (`judge.Judge`, job registry), M4 (rules evidence, scoring hook).
 
 Needs: M1 (projections), M3/M4/M5 admin routes (pages call them; mock JSON until then).
 
-- [ ] [MVP] Static pages in `web/` via embed.FS; vendored PB JS SDK; one shared admin ES module; no CDN, no build; JS < 150 KB per page
-- [ ] [MVP] textContent-only rendering of participant text; CSP `default-src 'self'` and nosniff on every response (report.feature XSS scenario)
-- [ ] [MVP] Design system: tokens, light/dark + toggle, mobile at 375 px, skeleton/empty/error states, axe-core clean (web_pages.feature)
-- [ ] [MVP] `/s/{code}` leaderboard with realtime rows, live cost, provisional markers, report links only after close, private-board message (realtime.feature)
-- [ ] [MVP] `/s/{code}/projector` top 10, countdown, feed ticker
-- [ ] [MVP] Feed with all event kinds
-- [ ] [MVP] `/r/{slug}` report: header, task cards, findings with turn refs, setup feedback, charts, signals, `cost_incomplete` note, multitasking timeline, live fill-in, deleted/not-found states, OG tags (report.feature)
-- [ ] [MVP] `/tasks` public cards from `GET /api/am/tasks` with filters and calibrated stats
-- [ ] [MVP] Admin pages: login, sessions, roster, task registry (active/public), live monitor (5 s poll), submissions (view/regrade/rejudge/override), flags, pricing + judge settings, data retention/delete, audit log; same design (admin.feature pages)
-- [ ] [MVP] Screenshots of every page in light and dark for the final report
+- [x] [MVP] Static pages in `web/` via embed.FS; vendored PB JS SDK; one shared admin ES module; no CDN, no build; JS < 150 KB per page
+- [x] [MVP] textContent-only rendering of participant text; CSP `default-src 'self'` and nosniff on every response (report.feature XSS scenario)
+- [x] [MVP] Design system: tokens, light/dark + toggle, mobile at 375 px, skeleton/empty/error states, axe-core clean (web_pages.feature)
+- [x] [MVP] `/s/{code}` leaderboard with realtime rows, live cost, provisional markers, report links only after close, private-board message (realtime.feature)
+- [x] [MVP] `/s/{code}/projector` top 10, countdown, feed ticker
+- [x] [MVP] Feed with all event kinds
+- [x] [MVP] `/r/{slug}` report: header, task cards, findings with turn refs, setup feedback, charts, signals, `cost_incomplete` note, multitasking timeline, live fill-in, deleted/not-found states, OG tags (report.feature)
+- [x] [MVP] `/tasks` public cards from `GET /api/am/tasks` with filters and calibrated stats
+- [x] [MVP] Admin pages: login, sessions, roster, task registry (active/public), live monitor (5 s poll), submissions (view/regrade/rejudge/override), flags, pricing + judge settings, data retention/delete, audit log; same design (admin.feature pages)
+- [x] [MVP] Screenshots of every page in light and dark for the final report
 
 ## M7 Mock MCP, canary, watch (T7)
 

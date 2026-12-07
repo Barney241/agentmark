@@ -25,11 +25,14 @@
 | `internal/<feature>` | feature packages (grade, judge, canary, cost, discover, …); stubs until their task lands |
 | `internal/apptest`, `internal/packtest` | test helpers: in-process app, fixtures, example task copies |
 | `migrations` | PocketBase Go migrations for every collection |
+| `internal/web` | page routes, security headers, board meta; `devseed` and `devfixtures` build only with `-tags dev` |
+| `web` | embedded static pages, CSS, ES modules, vendored PocketBase SDK |
 | `taskpack` | public package: task.toml format, loading, validation, hashing, scorer/validator interfaces |
 | `examples/tasks/hello-api` | the one public example task |
 | `features` | Gherkin spec, run by `test/acceptance` (godog) |
 | `test/acceptance` | godog harness and step definitions |
 | `test/examples`, `test/wiring` | example-task and registry wiring tests |
+| `test/browser` | chromedp page tests (`-tags dev`, needs Chrome) |
 
 Add a feature by implementing its package, registering routes/jobs/commands/providers from `init()`, and adding its file to `internal/wire` if missing. Do not edit another feature's package to plug in.
 
@@ -44,6 +47,8 @@ make down
 ```
 
 `docker compose up -d` works on a fresh clone with no secrets: the admin view and judge stay disabled and say so in the logs. See `secrets/README.md` to enable them and `README.md` for the task pack.
+
+Web pages: `go run -tags dev ./cmd/agentmarkd dev seed` writes demo data; serve with `AGENTMARK_WEB_FIXTURES=1` to answer admin routes that have not landed yet. `go test -tags dev ./test/browser` runs axe-core, realtime and keyboard checks in Chrome (set `AGENTMARK_CHROME` if it is not on `PATH`); add `AGENTMARK_WEB_SHOTS=<dir>` for screenshots, never committed.
 
 Acceptance specs: `make acceptance` runs every feature file and prints passed/skipped/pending/undefined/failed counts per feature. Undefined and pending scenarios do not fail the run; failed ones do. Docker scenarios run only with `AGENTMARK_ACCEPTANCE_DOCKER=1` (`make acceptance-docker`); set `AGENTMARK_ACCEPTANCE_VERBOSE=1` to see godog's step output and snippets for undefined steps. Return `godog.ErrPending` with the owning task when a step depends on work that has not landed.
 

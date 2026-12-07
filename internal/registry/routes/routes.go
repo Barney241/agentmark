@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/pocketbase/pocketbase/core"
+	"github.com/pocketbase/pocketbase/tools/hook"
 	"github.com/pocketbase/pocketbase/tools/router"
 
 	"github.com/Barney241/agentmark/internal/registry"
@@ -29,10 +30,17 @@ type Route struct {
 
 func (r Route) key() string { return r.Method + " " + r.Path }
 
+type Middleware struct {
+	Name     string
+	Priority int
+	Handle   func(*core.RequestEvent) error
+}
+
 var (
-	table    = registry.New[Route]("route")
-	guards   = registry.New[Handler]("route guard")
-	limiters = registry.New[Handler]("route limiter")
+	middlewares = registry.New[Middleware]("route middleware")
+	table       = registry.New[Route]("route")
+	guards      = registry.New[Handler]("route guard")
+	limiters    = registry.New[Handler]("route limiter")
 )
 
 const (
@@ -41,6 +49,10 @@ const (
 )
 
 func Register(route Route) { table.Register(route.key(), route) }
+
+func Use(middleware Middleware) { middlewares.Register(middleware.Name, middleware) }
+
+func Unuse(name string) { middlewares.Unregister(name) }
 
 func Guard(audience Audience, guard Handler) { guards.Replace(string(audience), guard) }
 
@@ -71,6 +83,10 @@ func Limit(audience Audience, limiter Handler) { limiters.Replace(string(audienc
 func ClearLimit(audience Audience) { limiters.Unregister(string(audience)) }
 
 func Mount(r *router.Router[*core.RequestEvent]) {
+	for _, name := range middlewares.Keys() {
+		middleware, _ := middlewares.Get(name)
+		r.Bind(&hook.Handler[*core.RequestEvent]{Id: middleware.Name, Priority: middleware.Priority, Func: middleware.Handle})
+	}
 	for _, route := range All() {
 		r.Route(route.Method, route.Path, guarded(route))
 	}
