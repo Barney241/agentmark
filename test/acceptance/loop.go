@@ -129,6 +129,7 @@ type loopWorld struct {
 	clock        *time.Time
 	tasksCreated bool
 	notes        map[string]string
+	admin        *adminWorld
 }
 
 func (w *world) loop() *loopWorld {

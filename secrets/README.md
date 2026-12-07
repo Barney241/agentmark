@@ -5,7 +5,7 @@ compose mounts this directory read-only at `/run/agentmark`. Everything here exc
 | File | Enables | Without it |
 |---|---|---|
 | `anthropic_api_key` | the LLM judge | logs `judge disabled: no ANTHROPIC_API_KEY configured` |
-| `admin_secret` | the organizer admin view (at least 16 characters) | logs `admin disabled: no AGENTMARK_ADMIN_SECRET configured` |
+| `admin_secret` | the organizer admin view (at least 16 characters) | logs `admin view disabled: no AGENTMARK_ADMIN_SECRET configured` |
 
 ```sh
 printf '%s\n' 'sk-ant-...' > secrets/anthropic_api_key

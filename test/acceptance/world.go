@@ -54,6 +54,7 @@ func (w *world) register(sc *godog.ScenarioContext) {
 	w.registerTranscripts(sc)
 	w.registerCost(sc)
 	w.registerPrivacy(sc)
+	w.registerAdmin(sc)
 	w.registerIdentity(sc)
 	w.registerSessions(sc)
 }
