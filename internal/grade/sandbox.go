@@ -158,7 +158,7 @@ func SandboxScript(spec Spec, nonce string) string {
 		fmt.Fprintf(&script, "link_deps %s %s || exit 98\n", shellQuote("/deps/"+rel), shellQuote("/work/"+rel))
 	}
 	fmt.Fprintf(&script, "mkdir -p %s || exit 96\n", shellQuote(SandboxOutputDir))
-	limit := RunnerCaptureLimit(len(spec.Plan.Runners))
+	limits := RunnerCaptureLimits(len(spec.Plan.Runners))
 	for _, runner := range spec.Plan.Runners {
 		quoted := make([]string, 0, len(runner.Command()))
 		for _, arg := range runner.Command() {
@@ -172,15 +172,16 @@ func SandboxScript(spec Spec, nonce string) string {
 		fmt.Fprintf(&script, "(cd %s && %s) > %s 2>&1\n", shellQuote(runner.WorkDir()), strings.Join(quoted, " "), shellQuote(output))
 		fmt.Fprintf(&script, "code_%d=$?\n", runner.Index)
 		script.WriteString(killStrayProcesses)
-		captureEncoded(&script, fmt.Sprintf("out_%d", runner.Index), output, limit)
-		if report := runner.ReportPath(); report != "" {
-			captureEncoded(&script, fmt.Sprintf("report_%d", runner.Index), report, limit)
-		}
+		captureRunner(&script, runner, output, limits)
 	}
 	fmt.Fprintf(&script, "echo\necho %s\n", shellQuote(ResultsMarker(nonce)))
 	for _, runner := range spec.Plan.Runners {
 		emitCaptured(&script, Marker(nonce, "begin", runner.Index), fmt.Sprintf("out_%d", runner.Index))
 		fmt.Fprintf(&script, "echo \"%s$code_%d>>\"\n", strings.TrimSuffix(Marker(nonce, "end", runner.Index), ">>")+":", runner.Index)
+		if runner.Runner.Kind == taskpack.RunnerGo {
+			emitCaptured(&script, Marker(nonce, "results", runner.Index), fmt.Sprintf("results_%d", runner.Index))
+			fmt.Fprintf(&script, "echo %s\n", shellQuote(Marker(nonce, "results-end", runner.Index)))
+		}
 		if runner.ReportPath() != "" {
 			emitCaptured(&script, Marker(nonce, "report", runner.Index), fmt.Sprintf("report_%d", runner.Index))
 			fmt.Fprintf(&script, "echo %s\n", shellQuote(Marker(nonce, "report-end", runner.Index)))
@@ -189,8 +190,32 @@ func SandboxScript(spec Spec, nonce string) string {
 	return script.String()
 }
 
-func RunnerCaptureLimit(runners int) int {
-	return SandboxLogCap*3/4/(2*max(runners, 1)) - captureSlack
+type CaptureLimits struct {
+	Log     int
+	Results int
+}
+
+func RunnerCaptureLimits(runners int) CaptureLimits {
+	perRunner := SandboxLogCap*3/4/max(runners, 1) - 2*captureSlack
+	return CaptureLimits{Log: perRunner / 4, Results: perRunner - perRunner/4}
+}
+
+const goResultEventPattern = `^\{("Time":"[^"]*",)?"Action":"(start|run|pause|cont|pass|bench|fail|skip)"`
+
+func captureRunner(script *strings.Builder, runner taskpack.RunnerPlan, output string, limits CaptureLimits) {
+	quoted := shellQuote(output)
+	pattern := shellQuote(goResultEventPattern)
+	switch {
+	case runner.Runner.Kind == taskpack.RunnerGo:
+		fmt.Fprintf(script, "results_%d=$(grep -E %s %s 2>/dev/null | head -c %d | base64)\n", runner.Index, pattern, quoted, limits.Results)
+		fmt.Fprintf(script, "out_%d=$(grep -v -E %s %s 2>/dev/null | head -c %d | base64)\n", runner.Index, pattern, quoted, limits.Log)
+	default:
+		fmt.Fprintf(script, "out_%d=$(head -c %d %s 2>/dev/null | base64)\n", runner.Index, limits.Log, quoted)
+	}
+	fmt.Fprintf(script, "rm -rf %s\n", quoted)
+	if report := runner.ReportPath(); report != "" {
+		captureEncoded(script, fmt.Sprintf("report_%d", runner.Index), report, limits.Results)
+	}
 }
 
 func ResultsMarker(nonce string) string {
@@ -220,10 +245,11 @@ func ParseSandboxOutput(plan taskpack.Plan, nonce string, stdout, stderr []byte)
 	}
 	prefix := "<<agentmark:" + nonce + ":"
 	var current *taskpack.RunnerOutput
-	inReport := false
+	currentBlock := ""
 	var encoded strings.Builder
 	var logText bytes.Buffer
-	emitted, reported := map[int]bool{}, map[int]bool{}
+	received := map[string]map[int]bool{"begin": {}, "results": {}, "report": {}}
+	events := map[int][]byte{}
 	submissionOutput, harnessOutput := splitAtLastResultsMarker(stdout, nonce)
 	logText.Write(submissionOutput)
 	scanner := bufio.NewScanner(bytes.NewReader(harnessOutput))
@@ -241,23 +267,25 @@ func ParseSandboxOutput(plan taskpack.Plan, nonce string, stdout, stderr []byte)
 		}
 		kind, index, code := parseMarker(rest)
 		output := outputs[index]
-		switch kind {
-		case "begin", "report":
-			current, inReport = output, kind == "report"
+		opening, closing := blockOf(kind)
+		switch {
+		case opening != "":
+			current, currentBlock = output, opening
 			encoded.Reset()
-		case "end":
-			if output != nil && current == output && !inReport && !emitted[index] {
-				output.Stdout = decodeBlock(encoded.String())
-				output.ExitCode = code
-				emitted[index] = true
+		case closing != "":
+			if output != nil && current == output && currentBlock == closing && !received[closing][index] {
+				received[closing][index] = true
+				decoded := decodeBlock(encoded.String())
+				switch closing {
+				case "begin":
+					output.Stdout, output.ExitCode = decoded, code
+				case "results":
+					events[index] = decoded
+				case "report":
+					output.Report = decoded
+				}
 			}
-			current = nil
-		case "report-end":
-			if output != nil && current == output && inReport && !reported[index] {
-				output.Report = decodeBlock(encoded.String())
-				reported[index] = true
-			}
-			current, inReport = nil, false
+			current, currentBlock = nil, ""
 		}
 	}
 	result := make([]taskpack.RunnerOutput, 0, len(outputs))
@@ -268,10 +296,36 @@ func ParseSandboxOutput(plan taskpack.Plan, nonce string, stdout, stderr []byte)
 				logText.WriteString(humanLine(line))
 			}
 		}
+		output.Stdout = joinLines(output.Stdout, events[runner.Index])
 		result = append(result, output)
 	}
 	logText.Write(stderr)
 	return result, tailLines(logText.String(), LogTailLines)
+}
+
+func blockOf(kind string) (string, string) {
+	switch kind {
+	case "begin", "results", "report":
+		return kind, ""
+	case "end":
+		return "", "begin"
+	case "results-end":
+		return "", "results"
+	case "report-end":
+		return "", "report"
+	}
+	return "", ""
+}
+
+func joinLines(log, events []byte) []byte {
+	if len(events) == 0 {
+		return log
+	}
+	joined := append([]byte{}, log...)
+	if len(joined) > 0 && !bytes.HasSuffix(joined, []byte("\n")) {
+		joined = append(joined, '\n')
+	}
+	return append(joined, events...)
 }
 
 func splitAtLastResultsMarker(stdout []byte, nonce string) ([]byte, []byte) {

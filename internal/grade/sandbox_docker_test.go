@@ -2,8 +2,10 @@ package grade_test
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -79,6 +81,29 @@ func TestSandboxSolutionPassesHiddenTests(t *testing.T) {
 	}
 	if graded.Run.Elapsed > grade.SolutionTimeLimit(taskpack.DefaultSandboxLimits) {
 		t.Fatalf("solution took %s", graded.Run.Elapsed)
+	}
+}
+
+func chattyFileDiff() []byte {
+	lines := []string{"package helloapi", "", "import (", "\t\"fmt\"", "\t\"strings\"", ")", "", "func init() {", "\tfor range 3000 {", "\t\tfmt.Println(strings.Repeat(\"chatty \", 150))", "\t}", "}"}
+	hunk := fmt.Sprintf("diff --git a/chatty.go b/chatty.go\nnew file mode 100644\n--- /dev/null\n+++ b/chatty.go\n@@ -0,0 +1,%d @@\n", len(lines))
+	for _, line := range lines {
+		hunk += "+" + line + "\n"
+	}
+	return []byte(hunk)
+}
+
+func TestSandboxSolutionPrintingBeyondTheCaptureLimitStillPasses(t *testing.T) {
+	diff, err := os.ReadFile(filepath.Join(packtest.ExamplesDir(), packtest.ExampleTaskID, taskpack.SolutionFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	graded := gradeExample(t, append(diff, chattyFileDiff()...))
+	if !graded.Outcome.AllPassed() {
+		t.Fatalf("chatty solution outcome %+v, log:\n%s", graded.Outcome, graded.Run.LogTail)
+	}
+	if !strings.Contains(graded.Run.LogTail, "chatty") {
+		t.Fatalf("log tail lost the submission output:\n%s", graded.Run.LogTail)
 	}
 }
 

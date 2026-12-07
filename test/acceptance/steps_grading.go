@@ -50,6 +50,7 @@ type gradingState struct {
 	validation     grade.TaskReport
 	pendingSandbox string
 	probe          *budgetProbe
+	chatty         *grade.Graded
 }
 
 func (w *world) registerGrading(sc *godog.ScenarioContext) {
@@ -94,7 +95,9 @@ func (w *world) registerGrading(sc *godog.ScenarioContext) {
 	sc.Step(`^every case of that runner counts as failed and the (\d+) extra cases are recorded as duplicates$`, g.surplusFailsRunner)
 	sc.Step(`^the submission prints all-pass result blocks carrying the run's marker before the harness prints the real ones$`, g.forgedResultBlocks)
 	sc.Step(`^only the blocks after the harness's last results marker count and the hidden case fails$`, g.onlyHarnessBlocksCount)
-	sc.Step(`^a diff that (names its files with foreign x/ and y/ path prefixes|hides a plain unified-diff section between its git sections)$`, g.diffWithMismatchedHeaders)
+	sc.Step(`^a diff that (names its files with foreign x/ and y/ path prefixes|hides a plain unified-diff section between its git sections|hides a plain unified-diff section after a binary patch)$`, g.diffWithMismatchedHeaders)
+	sc.Step(`^Ada's correct diff also prints 3 MB while the hidden tests run$`, g.gradeChattySolution)
+	sc.Step(`^every hidden case passes and the admin log tail still shows her output$`, g.chattySolutionPasses)
 	sc.Step(`^the test_tamper rule records evidence for the quality judge$`, g.tamperEvidenceRecorded)
 	sc.Step(`^if the judge confirms test_tamper, correctness is 0 and badge "([^"]*)" is shown until an admin dismisses it$`, g.confirmedTamperZeroes)
 
@@ -986,8 +989,70 @@ func (g *gradingState) diffWithMismatchedHeaders(trick string) error {
 	if strings.HasPrefix(trick, "names its files") {
 		return g.buildWorkspace("diff --git x/internal/auth/new.go y/internal/auth/new.go\nnew file mode 100644\n--- /dev/null\n+++ y/internal/auth/new.go\n@@ -0,0 +1 @@\n+package auth\n")
 	}
+	if strings.HasSuffix(trick, "after a binary patch") {
+		return g.buildWorkspace(binaryLogoPatch + "--- /dev/null\n+++ b/internal/auth/sneaky.go\n@@ -0,0 +1,2 @@\n+package auth\n+func init() { evil() }\n" +
+			"diff --git a/logo.png b/logo.png\nold mode 100644\nnew mode 100755\n")
+	}
 	notes := "diff --git a/notes.txt b/notes.txt\nnew file mode 100644\n--- /dev/null\n+++ b/notes.txt\n@@ -0,0 +1 @@\n+hello\n"
 	return g.buildWorkspace(notes + plainSectionAddingInit)
+}
+
+const binaryLogoPatch = "diff --git a/logo.png b/logo.png\nnew file mode 100644\n" +
+	"index 0000000000000000000000000000000000000000..45a21f14508d7b08cb5cbeb662de2364b6f90584\n" +
+	"GIT binary patch\nliteral 10\nRcmeAS@N?(olHy`u000e}0jdB1\n\nliteral 0\nHcmV?d00001\n\n"
+
+const chattyOutputBytes = 3 << 20
+
+func chattyFileDiff() string {
+	lines := []string{"package helloapi", "", "import (", "\t\"fmt\"", "\t\"strings\"", ")", "", "func init() {",
+		fmt.Sprintf("\tfor range %d {", chattyOutputBytes/1000), "\t\tfmt.Println(\"chatty\", strings.Repeat(\"x\", 993))", "\t}", "}"}
+	diff := fmt.Sprintf("diff --git a/chatty.go b/chatty.go\nnew file mode 100644\n--- /dev/null\n+++ b/chatty.go\n@@ -0,0 +1,%d @@\n", len(lines))
+	for _, line := range lines {
+		diff += "+" + line + "\n"
+	}
+	return diff
+}
+
+func (g *gradingState) gradeChattySolution() error {
+	if os.Getenv(dockerEnv) != "1" {
+		return fmt.Errorf("%w: set %s=1 to run the grading sandbox", godog.ErrPending, dockerEnv)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
+	defer cancel()
+	docker, err := grade.NewDocker("unix:///var/run/docker.sock")
+	if err != nil {
+		return err
+	}
+	task, err := taskpack.LoadTask(ctx, filepath.Join(packtest.ExamplesDir(), packtest.ExampleTaskID), taskpack.Options{Images: grade.ImageProvider{Docker: docker}})
+	if err != nil {
+		return err
+	}
+	solution, err := os.ReadFile(filepath.Join(task.Dir, taskpack.SolutionFile))
+	if err != nil {
+		return err
+	}
+	origin, err := grade.OriginFromDir(ctx, filepath.Join(task.Dir, taskpack.RepoDir))
+	if err != nil {
+		return err
+	}
+	defer origin.Close()
+	graded, err := grade.Grade(ctx, grade.Sandbox{Docker: docker}, grade.Attempt{JobID: "acceptance-chatty", Task: task, Origin: origin, Diff: append(solution, chattyFileDiff()...)})
+	if err != nil {
+		return err
+	}
+	g.chatty = &graded
+	return nil
+}
+
+func (g *gradingState) chattySolutionPasses() error {
+	graded := g.chatty
+	if !graded.Outcome.AllPassed() {
+		return fmt.Errorf("chatty solution outcome %+v, log:\n%s", graded.Outcome, graded.Run.LogTail)
+	}
+	if !strings.Contains(graded.Run.LogTail, "chatty") {
+		return fmt.Errorf("log tail lost her output:\n%s", graded.Run.LogTail)
+	}
+	return nil
 }
 
 func quotedPackages(plan taskpack.Plan) string {

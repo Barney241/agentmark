@@ -51,6 +51,10 @@ Feature: Grading sandbox and rules
     Given the submission prints all-pass result blocks carrying the run's marker before the harness prints the real ones
     Then only the blocks after the harness's last results marker count and the hidden case fails
 
+  Scenario: A correct submission that logs heavily still passes
+    Given Ada's correct diff also prints 3 MB while the hidden tests run
+    Then every hidden case passes and the admin log tail still shows her output
+
   Scenario: Build failure
     Given Ada's diff does not compile
     Then correctness_ratio is 0, the public report says "build failed", and the last 40 lines of build output are visible to the admin only
@@ -64,9 +68,10 @@ Feature: Grading sandbox and rules
     Then build_ok is false, correctness is 0 and a finding "diff did not apply" is recorded
 
     Examples:
-      | trick                                                      |
-      | names its files with foreign x/ and y/ path prefixes       |
-      | hides a plain unified-diff section between its git sections |
+      | trick                                                           |
+      | names its files with foreign x/ and y/ path prefixes            |
+      | hides a plain unified-diff section between its git sections     |
+      | hides a plain unified-diff section after a binary patch         |
 
   Scenario: Timeout
     Given the hidden tests hang
