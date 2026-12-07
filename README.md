@@ -13,4 +13,11 @@ Results show up on a live leaderboard and a shareable report page per participan
 
 ## Status
 
-Early design. Planned stack: Go, PocketBase as the server framework, a single `agentmark` CLI for participants.
+Early design. Planned stack: Go, PocketBase as the server framework, a single `agentmark` CLI for participants and one `agentmarkd` server binary.
+
+## Docs
+
+- [Architecture](docs/architecture.md): components, data model, API, task format, transcript discovery, scoring, security, deployment
+- [Behaviour spec](features/): Gherkin scenarios, one file per area
+- [TODO](docs/TODO.md): milestones mapped to build tasks, MVP vs later
+- [Open questions](docs/open-questions.md): unsettled points with recommendations

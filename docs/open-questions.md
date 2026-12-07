@@ -1,0 +1,55 @@
+# Open questions
+
+Each item states the question, what the spec assumes today, and the recommendation. Items marked **(product)** need the owner's call; the rest are engineering defaults that can change without touching the spec's shape.
+
+1. ~~**Hidden tests and solutions are in a public repo.**~~ **Resolved (user):** real tasks live in the private repo `Barney241/agentmark-tasks` (content only: tasks at its root plus CI that runs `agentmarkd pack validate`, see #26), mounted read-only via `AGENTMARK_TASKS_DIR`; the public repo ships only `examples/tasks/hello-api`. The `solution_lookup` rule stays as a tripwire. The image never `COPY`s the private pack (CI check). See architecture §2, §7, §20.
+
+2. **How a participant proves a roster identity. (product)** Spec today: session join code + roster email, first claim wins, admin can reset. Weak against someone typing a colleague's email first. **Recommend:** keep for MVP now that admin reset gives the real owner a fresh run (`status = reset`, architecture §4); add an optional per-row PIN column in the roster CSV later.
+
+3. **Where understanding answers score.** Spec today: 5 of the 20 process points (two answers × 0–2 × 1.25), graded inside the quality judge call against the diff, two generic questions. **Recommend:** keep; add optional `questions.toml` per task later for sharper questions.
+
+4. **Same tasks for everyone vs per participant.** Spec today: everyone in a session gets the same tasks, which makes session medians meaningful; `per_participant` is cut from MVP. **Recommend:** defer per-participant assignment until public mode needs it.
+
+5. **Withheld or deleted transcripts.** A participant could hide transcripts to look cheap. Spec today: the CLI hashes added lines per edit before truncation; provenance < 50% raises an admin-review finding with no automatic penalty; only a task with no matched transcript at all gets process and efficiency 0. **Recommend:** keep; tune the threshold on T8 trial data; do not require `watch`.
+
+6. **Multi-task transcripts.** One agent session in the parent dir working on several tasks. Spec today: attribute by cwd then file paths, split shared tokens evenly. Shared events are copied into each task's trajectory with `shared: true` (no `shared_events_ref`). **Recommend:** keep; tell participants in the onboarding text to start one agent per task dir.
+
+7. **Upload normalized trajectories only.** Spec today: the CLI uploads normalized, redacted events, not raw files, so the server cannot re-parse after a parser fix. **Recommend:** keep (privacy, size); no re-upload path: a parser fix applies to future submissions.
+
+8. **Cursor transcripts.** Format unverified, usage likely absent. Spec today: best-effort parse; unpriced agents are excluded from cost, and any task with an unpriced agent gets the neutral `cost_pts = 5` plus flag `cost_incomplete`, with no rescale of other components. **Recommend:** keep; verify the format on a real machine before the first workshop.
+
+9. **Time for efficiency = active time, not start-to-submit.** All tasks start together, so wall time punishes whichever task is submitted last. Spec today: `time_pts` uses task active time (union of agent activity); wall time is shown. This deviates from the brief's wall-time wording; the lead accepted it. **Recommend:** keep.
+
+10. **Brute-force signals have no direct point penalty.** Cost points already price brute force; signals are findings and judge input. **Recommend:** keep for MVP; revisit with workshop data.
+
+11. **Interrupt grading.** T8 hidden tests do not cover `interrupt.md`. Spec today: the quality judge returns `interrupt_handled`, which is shown in the report and **not scored**; latency is in multitasking. **Recommend:** later add optional `hidden_interrupt/` tests run only when an interrupt was delivered.
+
+12. **Multitasking is report-only.** Spec today: overlap, idle gaps, interrupt latency are shown, not scored. **Recommend:** keep until there is data to weight it.
+
+13. **Price source.** Spec today: vendored snapshot `internal/cost/prices.json` regenerated per release, seeded by migration, edited by admin; no runtime fetch. **Recommend:** generate it from LiteLLM's `model_prices_and_context_window.json` (MIT), mapping fields to our buckets, with a Go test that fails when a model used in fixtures has no price.
+
+14. **Fast-mode pricing.** Spec today: `fast_multiplier` per price row. Codex has no fast flag in transcripts we saw. **Recommend:** keep; verify Claude `speed: "fast"` pricing against the published list when seeding.
+
+15. **Claude effort level is not in transcripts.** Only Codex `turn_context.effort` and Claude subagent `meta.json` hint at it. **Recommend:** `max_effort_tiny_diff` uses what exists; add Claude when a field appears.
+
+16. **Codex compaction marker.** Not confirmed on a real rollout. **Recommend:** T2 verifies on a long Codex session and records the exact type in the parser and §10.
+
+17. **No-build static frontend.** Spec today: HTML + ES modules + vendored PocketBase SDK + hand-written SVG charts, no SPA build. **Recommend:** keep; admin pages may share one small ES module, still no build step.
+
+18. **Deadline grace.** Spec today: 120 s after the deadline for uploads to arrive; the `expire` job runs at deadline + 120 s, never earlier. **Recommend:** keep; the CLI warns at T−5 min.
+
+19. **Efficiency changes after a participant's submit.** Medians move as peers finish, so scores shift until close. **Recommend:** keep (honest), mark provisional, freeze at close.
+
+20. **Judge failure.** Spec today: stage `failed`, provisional scores, admin rejudge. **Recommend:** keep; alert on the admin monitor.
+
+21. **Retention of aggregates.** Spec today: scores and board rows stay after the 30-day purge; `results.judge` raw JSON is purged with transcripts because it can quote them. **Recommend:** keep for calibration stats; delete-my-data removes them too.
+
+22. **Docker socket in public mode. (product, later)** Root-equivalent. **Recommend:** workshop-only as documented; public mode needs a separate grading host or a gVisor/rootless runtime before launch.
+
+23. **Admin is one shared secret.** Audit "who" is a self-declared name per login. **Recommend:** enough for a workshop; move to PocketBase superusers or GitHub OAuth admins when there is more than one organizer.
+
+24. **Score override vs public trust.** Spec today: overrides show "adjusted" publicly without the reason. Reports are public by slug, so the reason stays admin-only. **Recommend:** keep; the organizer tells the participant directly.
+
+25. **`n_tasks` range.** The brief says 3–5 tasks per session. Spec today: `n_tasks` 1–5, because e2e and demos use 1–2; the admin form defaults to 3. **Recommend:** keep 1–5; workshops use 3–5.
+
+26. **`taskpack` is public, not `internal/`.** The private `agentmark-tasks` CI must reuse the format, scorer and validator, and Go forbids importing another module's `internal/` packages. Spec today: public package `taskpack/` plus `agentmarkd pack validate|calibrate`, so the private repo holds content and CI only. **Recommend:** keep.
