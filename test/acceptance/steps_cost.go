@@ -80,7 +80,6 @@ func (w *world) registerCost(sc *godog.ScenarioContext) {
 
 	sc.Step(`^a Codex response with input_tokens (\d+) and cached_input_tokens (\d+)$`, w.codexResponse)
 	sc.Step(`^it is priced as (\d+) input \+ (\d+) cache_read$`, w.pricedAsInputAndCacheRead)
-	sc.Step(`^the cost of agentmark's own judge calls never appears in participant cost$`, pendingUntil("T5 tracks judge cost separately"))
 
 	sc.Step(`^an agent whose largest request had input (\d+) \+ cache_write (\d+) \+ cache_read (\d+)$`, w.largestRequest)
 	sc.Step(`^peak_context is (\d+) and peak_ratio is ([0-9.]+)$`, w.peakContextIs)
@@ -99,8 +98,6 @@ func (w *world) registerCost(sc *godog.ScenarioContext) {
 
 	sc.Step(`^I change the output price of "([^"]*)"$`, w.adminEditedOutputPrice)
 	sc.Step(`^the row origin becomes "admin" and affected metrics can be recomputed with one click$`, w.originAdminAndRecompute)
-	sc.Step(`^I set the default judge model$`, pendingUntil("T5 owns judge settings"))
-	sc.Step(`^new judge jobs use it$`, pendingUntil("T5 owns judge settings"))
 }
 
 func (c *costWorld) table() *cost.Table {

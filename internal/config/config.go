@@ -68,6 +68,7 @@ func LoadConfig(getenv Getenv) (Config, error) {
 	if cfg.AnthropicAPIKey, err = secret(getenv, "ANTHROPIC_API_KEY"); err != nil {
 		return cfg, err
 	}
+	cfg.AnthropicAPIKey = strings.TrimSpace(cfg.AnthropicAPIKey)
 	adminSecret, err := secret(getenv, "AGENTMARK_ADMIN_SECRET")
 	if err != nil {
 		return cfg, err

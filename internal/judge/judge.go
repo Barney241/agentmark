@@ -2,7 +2,9 @@ package judge
 
 import (
 	"context"
-	"encoding/json"
+	"errors"
+
+	"github.com/anthropics/anthropic-sdk-go"
 
 	"github.com/Barney241/agentmark/internal/registry"
 )
@@ -16,29 +18,25 @@ const (
 	KindInjectionConfirm Kind = "injection_confirm"
 )
 
-type Request struct {
-	Kind             Kind
-	Model            string
-	AssignmentTaskID string
-	TaskID           string
-	CachedPrefix     string
-	Body             string
+const ToolName = "record_verdict"
+
+var ErrDisabled = errors.New("judge disabled: no API key")
+
+type Transport interface {
+	Send(ctx context.Context, params anthropic.MessageNewParams) (*anthropic.Message, error)
 }
 
-type Verdict struct {
-	Kind  Kind
-	Model string
-	Raw   json.RawMessage
+type disabledTransport struct{}
+
+func (disabledTransport) Send(context.Context, anthropic.MessageNewParams) (*anthropic.Message, error) {
+	return nil, ErrDisabled
 }
 
-type Judge interface {
-	Judge(ctx context.Context, request Request) (Verdict, error)
+func Disabled() Transport { return disabledTransport{} }
+
+var Default = registry.NewSlot[Transport](disabledTransport{})
+
+func Enabled() bool {
+	_, disabled := Default.Get().(disabledTransport)
+	return !disabled
 }
-
-type noopJudge struct{}
-
-func (noopJudge) Judge(context.Context, Request) (Verdict, error) {
-	return Verdict{}, registry.ErrNotImplemented
-}
-
-var Default = registry.NewSlot[Judge](noopJudge{})

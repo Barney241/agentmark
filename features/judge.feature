@@ -48,7 +48,7 @@ Feature: Judge
     Given ANTHROPIC_API_KEY is unset and ANTHROPIC_API_KEY_FILE is set
     Then the key is read from the file with whitespace trimmed
     Given neither is set
-    Then agentmarkd starts, logs "judge disabled: no API key", and judge stages stay "pending"
+    Then agentmarkd starts, logs "judge disabled: no ANTHROPIC_API_KEY configured", and judge stages stay "pending"
 
   Scenario: Judge correctness for grade = judge tasks
     Given a task with grade "judge"

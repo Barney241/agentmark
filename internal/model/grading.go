@@ -128,9 +128,10 @@ type ProcessVerdict struct {
 }
 
 type CorrectnessVerdict struct {
-	Score     float64  `json:"score"`
-	Refs      []string `json:"refs"`
-	Rationale string   `json:"rationale"`
+	Score        float64      `json:"score"`
+	Refs         []string     `json:"refs"`
+	Rationale    string       `json:"rationale"`
+	Manipulation Manipulation `json:"manipulation"`
 }
 
 type InjectionConfirmVerdict struct {
@@ -145,6 +146,24 @@ type JudgeVerdicts struct {
 	Process          *ProcessVerdict          `json:"process,omitempty"`
 	Correctness      *CorrectnessVerdict      `json:"correctness,omitempty"`
 	InjectionConfirm *InjectionConfirmVerdict `json:"injection_confirm,omitempty"`
+	Meta             *JudgeMeta               `json:"meta,omitempty"`
+}
+
+type JudgeMeta struct {
+	DroppedRefs          int             `json:"dropped_refs"`
+	DigestTokensEstimate int             `json:"digest_tokens_estimate"`
+	ExcludedEvidence     int             `json:"excluded_evidence"`
+	Calls                []JudgeCallMeta `json:"calls"`
+}
+
+type JudgeCallMeta struct {
+	Kind             string `json:"kind"`
+	Model            string `json:"model"`
+	Attempts         int    `json:"attempts"`
+	InputTokens      int64  `json:"input_tokens"`
+	CacheReadTokens  int64  `json:"cache_read_tokens"`
+	CacheWriteTokens int64  `json:"cache_write_tokens"`
+	OutputTokens     int64  `json:"output_tokens"`
 }
 
 type TamperEvidence struct {
