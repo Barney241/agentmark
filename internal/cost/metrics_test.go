@@ -246,6 +246,30 @@ func TestRetryLoopSignalCitesTurns(t *testing.T) {
 	}
 }
 
+func TestEditTestLoopSurvivesLaterEdits(t *testing.T) {
+	b := newBuilder().agent("a1", "claude", model.AgentMain, "<task>", "", false)
+	failed := true
+	edit, _ := json.Marshal(map[string]any{"file_path": "main.go", "old_string": "a", "new_string": "b"})
+	for turn := 1; turn <= 5; turn++ {
+		at := time.Duration(turn) * time.Minute
+		call := fmt.Sprintf("c%d", turn)
+		b.event(at, model.Event{Agent: "a1", Turn: turn, Kind: model.EventToolCall, Tool: "Edit", CallID: call + "e", Input: edit})
+		b.event(at, model.Event{Agent: "a1", Turn: turn, Kind: model.EventToolCall, Tool: "Bash", CallID: call, Input: shell("go test ./...")})
+		b.event(at, model.Event{Agent: "a1", Turn: turn, Kind: model.EventToolResult, CallID: call, IsError: &failed})
+	}
+	for turn := 6; turn <= 7; turn++ {
+		b.event(time.Duration(turn)*time.Minute, model.Event{Agent: "a1", Turn: turn, Kind: model.EventToolCall, Tool: "Edit", CallID: fmt.Sprintf("c%de", turn), Input: edit})
+	}
+	metrics := cost.Compute(&b.trajectory, cost.NewTable([]model.ModelPrice{sonnet(1), defaultRow()}), cost.Inputs{LinesChanged: 100})
+	signal, ok := hasSignal(metrics, cost.SignalRetryLoop)
+	if !ok || !strings.Contains(signal.Detail, "main.go") {
+		t.Fatalf("signals: %+v", metrics.Signals)
+	}
+	if strings.Join(signal.Refs, ",") != "a1#1,a1#2,a1#3,a1#4,a1#5,a1#6" {
+		t.Fatalf("refs = %v", signal.Refs)
+	}
+}
+
 func TestRetryLoopIgnoresEditsBetweenRuns(t *testing.T) {
 	b := newBuilder().agent("a1", "claude", model.AgentMain, "<task>", "", false)
 	failed := true

@@ -1,9 +1,13 @@
 package transcript
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"unicode/utf8"
+
+	"github.com/Barney241/agentmark/internal/model"
+	"github.com/Barney241/agentmark/internal/redact"
 )
 
 const (
@@ -77,19 +81,59 @@ func collectLeaves(value any, leaves *[]stringLeaf) {
 	}
 }
 
+func marshalInput(value any) (json.RawMessage, error) {
+	var buffer bytes.Buffer
+	encoder := json.NewEncoder(&buffer)
+	encoder.SetEscapeHTML(false)
+	if err := encoder.Encode(value); err != nil {
+		return nil, err
+	}
+	return bytes.TrimRight(buffer.Bytes(), "\n"), nil
+}
+
+func longestFittingHead(text string, minKeep int, fits func(string) bool) (string, bool) {
+	low, high := minKeep, len(text)
+	if !fits(truncateHead(text, low)) {
+		return truncateHead(text, low), false
+	}
+	for low < high {
+		middle := (low + high + 1) / 2
+		if fits(truncateHead(text, middle)) {
+			low = middle
+		} else {
+			high = middle - 1
+		}
+	}
+	return truncateHead(text, low), true
+}
+
 func TruncateInput(value any, limit int) (json.RawMessage, error) {
 	if value == nil {
 		return nil, nil
 	}
-	encoded, err := json.Marshal(value)
+	encoded, err := marshalInput(value)
 	if err != nil || len(encoded) <= limit {
 		return encoded, err
 	}
+	fitsAlone := func(candidate string) bool {
+		out, err := marshalInput(candidate)
+		return err == nil && len(out) <= limit
+	}
 	if text, ok := value.(string); ok {
-		return json.Marshal(truncateHead(text, limit-64))
+		fitted, _ := longestFittingHead(text, 0, fitsAlone)
+		return marshalInput(fitted)
 	}
 	var leaves []stringLeaf
 	collectLeaves(value, &leaves)
+	fitsWhole := func(leaf stringLeaf) func(string) bool {
+		return func(candidate string) bool {
+			previous := leaf.get()
+			leaf.set(candidate)
+			out, err := marshalInput(value)
+			leaf.set(previous)
+			return err == nil && len(out) <= limit
+		}
+	}
 	for round := 0; round < maxShrinkRounds && len(encoded) > limit; round++ {
 		longest := -1
 		for i, leaf := range leaves {
@@ -101,15 +145,40 @@ func TruncateInput(value any, limit int) (json.RawMessage, error) {
 			break
 		}
 		leaf := leaves[longest]
-		excess := len(encoded) - limit + 64
-		keep := max(minKeptLeafBytes, len(leaf.get())-excess)
-		leaf.set(truncateHead(leaf.get(), keep))
-		if encoded, err = json.Marshal(value); err != nil {
+		fitted, _ := longestFittingHead(leaf.get(), minKeptLeafBytes, fitsWhole(leaf))
+		leaf.set(fitted)
+		if encoded, err = marshalInput(value); err != nil {
 			return nil, err
 		}
 	}
-	if len(encoded) > limit {
-		return json.Marshal(map[string]string{"truncated": truncateHead(string(encoded), limit-64)})
+	if len(encoded) <= limit {
+		return encoded, nil
 	}
-	return encoded, nil
+	fitsWrapped := func(candidate string) bool {
+		out, err := marshalInput(map[string]string{"truncated": candidate})
+		return err == nil && len(out) <= limit
+	}
+	fitted, _ := longestFittingHead(string(encoded), 0, fitsWrapped)
+	return marshalInput(map[string]string{"truncated": fitted})
+}
+
+func RedactTrajectory(redactor *redact.Redactor, trajectory *model.Trajectory) error {
+	redactor.Trajectory(trajectory)
+	for i := range trajectory.Events {
+		event := &trajectory.Events[i]
+		event.Text = limitText(event.Kind, event.Text)
+		if len(event.Input) <= MaxToolInputBytes {
+			continue
+		}
+		var input any
+		if err := json.Unmarshal(event.Input, &input); err != nil {
+			return fmt.Errorf("event %d input: %w", event.Seq, err)
+		}
+		truncated, err := TruncateInput(input, MaxToolInputBytes)
+		if err != nil {
+			return fmt.Errorf("event %d input: %w", event.Seq, err)
+		}
+		event.Input = truncated
+	}
+	return nil
 }

@@ -99,7 +99,11 @@ func run(source, overridesPath, out string) error {
 		if override.SourceRef == "" {
 			return fmt.Errorf("override %q has no source_ref", override.Model)
 		}
-		rows[override.Model] = apply(rows[override.Model], override)
+		row := apply(rows[override.Model], override)
+		if row.Input <= 0 && row.Output <= 0 {
+			return fmt.Errorf("override %q leaves the model without input or output prices", override.Model)
+		}
+		rows[override.Model] = row
 	}
 	var missing []string
 	for _, required := range append(extra.Required, cost.DefaultModel) {

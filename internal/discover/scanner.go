@@ -312,28 +312,33 @@ func linkParents(items []*scanned, tasks []TaskRef) {
 
 func (s *Scanner) Attributor(ctx context.Context, tasks []TaskRef) func(cwd string, paths []string) string {
 	return func(cwd string, paths []string) string {
-		owner, conflict := ownerOfPaths(tasks, cwd, paths)
-		switch {
-		case conflict:
-			return ""
-		case owner != "":
+		if owner := s.ownerOfCwd(ctx, tasks, cwd); owner != "" {
 			return owner
-		case cwd == "":
+		}
+		owner, conflict := ownerOfPaths(tasks, cwd, paths)
+		if conflict {
 			return ""
 		}
-		for _, task := range tasks {
-			if task.Dir != "" && within(cwd, task.Dir) {
-				return task.ID
-			}
-		}
-		roots := s.rootsOf(ctx, cwd)
-		for _, task := range tasks {
-			if task.RootCommit != "" && slices.Contains(roots, task.RootCommit) {
-				return task.ID
-			}
-		}
+		return owner
+	}
+}
+
+func (s *Scanner) ownerOfCwd(ctx context.Context, tasks []TaskRef, cwd string) string {
+	if cwd == "" {
 		return ""
 	}
+	for _, task := range tasks {
+		if task.Dir != "" && within(cwd, task.Dir) {
+			return task.ID
+		}
+	}
+	roots := s.rootsOf(ctx, cwd)
+	for _, task := range tasks {
+		if task.RootCommit != "" && slices.Contains(roots, task.RootCommit) {
+			return task.ID
+		}
+	}
+	return ""
 }
 
 func ownerOfPaths(tasks []TaskRef, cwd string, paths []string) (string, bool) {

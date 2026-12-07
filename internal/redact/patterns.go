@@ -26,7 +26,7 @@ var credentialRules = []tokenRule{
 }
 
 var knownTokenRules = []tokenRule{
-	{kind: "private_key", pattern: regexp.MustCompile(`(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----(?:.*?-----END [A-Z0-9 ]*PRIVATE KEY-----)?`)},
+	{kind: "private_key", pattern: regexp.MustCompile(`(?s)-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----(?:.*?-----END [A-Z0-9 ]*PRIVATE KEY-----|(?:(?:\s|\\[nr])*[A-Za-z0-9+/=]{16,})*)`)},
 	{kind: "anthropic", pattern: regexp.MustCompile(`sk-ant-[A-Za-z0-9_-]{10,}`)},
 	{kind: "openai", pattern: regexp.MustCompile(`sk-(?:proj-|svcacct-)?[A-Za-z0-9_-]{20,}`)},
 	{kind: "github", pattern: regexp.MustCompile(`\b(?:gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,})`)},

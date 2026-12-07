@@ -173,7 +173,7 @@ func editTestCycles(calls []toolCall) []model.Signal {
 		edits         int
 		failingTested bool
 		refs          []string
-		reported      bool
+		peakRefs      []string
 	}
 	cycles := map[string]*fileCycle{}
 	var order []string
@@ -199,19 +199,21 @@ func editTestCycles(calls []toolCall) []model.Signal {
 			} else {
 				cycle.edits, cycle.refs = 1, []string{ref(call.event)}
 			}
+			if len(cycle.refs) > len(cycle.peakRefs) {
+				cycle.peakRefs = slices.Clone(cycle.refs)
+			}
 			cycle.failingTested = false
 		}
 	}
 	var signals []model.Signal
 	for _, file := range order {
 		cycle := cycles[file]
-		if cycle.edits >= retryEditTestCycles && !cycle.reported {
-			cycle.reported = true
+		if len(cycle.peakRefs) >= retryEditTestCycles {
 			signals = append(signals, model.Signal{
 				Kind:   SignalRetryLoop,
-				Detail: fmt.Sprintf("retry_loop: %d edits of %s with a failing test run between each", cycle.edits, file),
-				Ref:    cycle.refs[0],
-				Refs:   cycle.refs,
+				Detail: fmt.Sprintf("retry_loop: %d edits of %s with a failing test run between each", len(cycle.peakRefs), file),
+				Ref:    cycle.peakRefs[0],
+				Refs:   cycle.peakRefs,
 			})
 		}
 	}

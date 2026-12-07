@@ -53,6 +53,18 @@ func TestPrivateKeyBlockIsRedactedWhole(t *testing.T) {
 	}
 }
 
+func TestPrivateKeyWithoutEndLineHidesBody(t *testing.T) {
+	block := "key:\n-----BEGIN RSA PRIVATE KEY-----\nMIIEowIBAAKCAQEAxyzxyzxyzxyz\nQWERTYUIOPasdfghjklZXCVBNM12\n"
+	out := mustNew(t, redact.Options{}).String(block)
+	if strings.Contains(out, "MIIEow") || strings.Contains(out, "QWERTY") || !strings.HasPrefix(out, "key:\n[REDACTED:private_key]") {
+		t.Fatalf("got %q", out)
+	}
+	escaped := mustNew(t, redact.Options{}).String(`-----BEGIN PRIVATE KEY-----\nMIIEowIBAAKCAQEAxyzxyzxyzxyz\nQWERTYUIOPasdfghjklZXCVBNM12`)
+	if strings.Contains(escaped, "MIIEow") || strings.Contains(escaped, "QWERTY") {
+		t.Fatalf("escaped got %q", escaped)
+	}
+}
+
 func TestEnvSecretValues(t *testing.T) {
 	r := mustNew(t, redact.Options{Env: []string{"STRIPE_SECRET_KEY=rk_live_abcdefgh12345678", "PATH=/usr/bin:/bin", "SHORT_TOKEN=abc"}})
 	out := r.String("echo rk_live_abcdefgh12345678 and /usr/bin abc")
