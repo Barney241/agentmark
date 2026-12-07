@@ -34,6 +34,7 @@ Feature: Difficulty calibration
       | 0.80 | 12      | no guided run        | medium | ok       |
       | 0.80 | 12      | no guided run        | easy   | mismatch |
       | 0.90 | 20      | no guided run        | hard   | ok       |
+      | 0.90 | 20      | no guided run passes | hard   | ok       |
       | 0.20 | 10      | a guided run passes  | hard   | ok       |
       | 0.20 | 10      | no guided run passes | hard   | mismatch |
       | 0.00 | 10      | a guided run passes  | medium | mismatch |

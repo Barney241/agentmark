@@ -3,6 +3,7 @@ package acceptance
 import (
 	"fmt"
 	"math"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -505,6 +506,12 @@ func (s *scoringState) multitaskingShown(overlap float64, gaps, gapMinutes, late
 }
 
 func (s *scoringState) multitaskingLeavesScores() error {
-	before := score.Compute(workedExampleInputs()).Scores.Total
-	return near("total with multitasking metrics", before, 89.875)
+	inputs := reflect.TypeOf(score.Inputs{})
+	metrics := reflect.TypeOf(s.multitask)
+	for i := range metrics.NumField() {
+		if _, scored := inputs.FieldByName(metrics.Field(i).Name); scored {
+			return fmt.Errorf("multitasking metric %s feeds task scoring", metrics.Field(i).Name)
+		}
+	}
+	return near("total with multitasking metrics", score.Compute(workedExampleInputs()).Scores.Total, 89.875)
 }
