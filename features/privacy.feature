@@ -59,6 +59,7 @@ Feature: Privacy and redaction
     When the purge job runs
     Then submission diffs, trajectories, raw judge JSON, mcp_calls, canary_hits and live data of that session are deleted
     And scores and leaderboard rows remain, and re-scoring an assignment of that session keeps its stored scores
+    And a later override or flag dismissal on that assignment still updates its total and badges, while its component scores stay frozen
 
   Scenario: Delete my data
     When Ada runs "agentmark delete" and types "DELETE"

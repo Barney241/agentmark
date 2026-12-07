@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/pocketbase/dbx"
@@ -175,8 +176,8 @@ func ScoreAssignment(app core.App, atID string) (Scored, error) {
 		return Scored{}, err
 	}
 	view := viewResult(a.result)
-	if view.Scores != nil && RetentionPassed(app, a.session, time.Now().UTC()) {
-		return Scored{Breakdown: Breakdown{Scores: *view.Scores}, Badges: view.Badges, Submitted: a.submission != nil, at: a.at, session: a.session}, nil
+	if RetentionPassed(app, a.session, time.Now().UTC()) {
+		return refreshFrozen(app, a, view)
 	}
 	in, err := gatherInputs(app, a, view)
 	if err != nil {
@@ -195,6 +196,10 @@ func ScoreAssignment(app core.App, atID string) (Scored, error) {
 	scored.Badges = badges(in, view)
 	scored.Provisional = in.Submitted && !a.sessionClosed() && (in.Medians.Source != MediansPeers || view.Metrics == nil || view.Judge == nil)
 	err = app.RunInTransaction(func(tx core.App) error {
+		unscored, err := stillUnscored(tx, atID)
+		if err != nil {
+			return err
+		}
 		if err := store.UpdateResult(tx, atID, map[string]any{
 			"scores":      breakdown.Scores,
 			"badges":      scored.Badges,
@@ -202,7 +207,7 @@ func ScoreAssignment(app core.App, atID string) (Scored, error) {
 		}); err != nil {
 			return err
 		}
-		if view.Scores == nil {
+		if unscored {
 			if err := emitFirstScoreEvent(tx, a, breakdown.Scores.Total); err != nil {
 				return err
 			}
@@ -214,6 +219,33 @@ func ScoreAssignment(app core.App, atID string) (Scored, error) {
 		return nil
 	})
 	return scored, err
+}
+
+func stillUnscored(tx core.App, atID string) (bool, error) {
+	result, err := tx.FindFirstRecordByFilter("results", "assignment_task = {:at}", dbx.Params{"at": atID})
+	if err != nil {
+		return false, err
+	}
+	return viewResult(result).Scores == nil, nil
+}
+
+func refreshFrozen(app core.App, a *assignment, view resultView) (Scored, error) {
+	in := Inputs{CostIncomplete: slices.Contains(view.Badges, BadgeCostIncomplete)}
+	var err error
+	if in.TamperConfirmed, err = flagConfirmed(app, a.at.Id, model.FlagTamper); err != nil {
+		return Scored{}, err
+	}
+	if in.InjectionConfirmed, err = flagConfirmed(app, a.at.Id, model.FlagInjection); err != nil {
+		return Scored{}, err
+	}
+	scored := Scored{Badges: badges(in, view), Submitted: a.submission != nil, at: a.at, session: a.session}
+	if view.Scores != nil {
+		scored.Breakdown = Breakdown{Scores: *view.Scores}
+	}
+	if slices.Equal(scored.Badges, view.Badges) {
+		return scored, nil
+	}
+	return scored, store.UpdateResult(app, a.at.Id, map[string]any{"badges": scored.Badges})
 }
 
 func badges(in Inputs, view resultView) []string {
