@@ -812,7 +812,7 @@ func (g *gradingState) validationPassed() error {
 		return fmt.Errorf("validation failed: %s", report)
 	case report.Starter == nil || report.Starter.AllPassed():
 		return fmt.Errorf("starter repo passes every hidden case")
-	case report.Solution == nil || !report.Solution.AllPassed() || report.Elapsed > grade.SolutionTimeLimit:
+	case report.Solution == nil || !report.Solution.AllPassed() || report.Elapsed > grade.SolutionTimeLimit(taskpack.DefaultSandboxLimits):
 		return fmt.Errorf("solution %+v in %s", report.Solution, report.Elapsed)
 	}
 	return nil

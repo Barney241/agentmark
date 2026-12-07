@@ -179,8 +179,8 @@ func (v Validator) ValidateTask(ctx context.Context, task *taskpack.Task) TaskRe
 		report.Problems = append(report.Problems, "solution.patch does not apply to repo/")
 	case !solved.Outcome.AllPassed():
 		report.Problems = append(report.Problems, "solution fails hidden cases:\n"+solved.Run.LogTail)
-	case solved.Run.Elapsed > SolutionTimeLimit:
-		report.Problems = append(report.Problems, fmt.Sprintf("solution took %s, over half the %s timeout", solved.Run.Elapsed.Round(time.Second), SandboxTimeout))
+	case solved.Run.Elapsed > SolutionTimeLimit(task.Limits):
+		report.Problems = append(report.Problems, fmt.Sprintf("solution took %s, over half the %s timeout", solved.Run.Elapsed.Round(time.Second), task.Limits.Timeout()))
 	}
 	return report
 }

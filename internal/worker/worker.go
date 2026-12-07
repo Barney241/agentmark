@@ -34,10 +34,17 @@ var WaitingRecheck = 5 * time.Minute
 var ErrWaiting = errors.New("waiting for a dependency that is not configured")
 
 type pool struct {
-	name  string
-	kinds []model.JobKind
-	size  func(app core.App) int
-	busy  int
+	name     string
+	kinds    []model.JobKind
+	size     func(app core.App) int
+	busy     int
+	budget   func(app core.App) int64
+	reserved int64
+}
+
+type claimedJob struct {
+	record *core.Record
+	memory int64
 }
 
 type Worker struct {
@@ -52,7 +59,7 @@ type Worker struct {
 
 func newPools() []*pool {
 	return []*pool{
-		{name: "tests", kinds: []model.JobKind{model.JobTests}, size: func(app core.App) int { return settingInt(app, "workers_tests", DefaultTestsWorkers) }},
+		{name: "tests", kinds: []model.JobKind{model.JobTests}, size: func(app core.App) int { return settingInt(app, "workers_tests", DefaultTestsWorkers) }, budget: TestsMemoryBudget},
 		{name: "judge", kinds: []model.JobKind{model.JobJudge, model.JobInjectionConfirm}, size: func(app core.App) int { return settingInt(app, "workers_judge", DefaultJudgeWorkers) }},
 		{name: "general", kinds: []model.JobKind{model.JobRules, model.JobMetrics, model.JobScore, model.JobInterrupt, model.JobExpire, model.JobPurge}, size: func(core.App) int { return GeneralWorkers }},
 	}
@@ -151,10 +158,11 @@ func (w *Worker) dispatchDue(wait bool) (int, error) {
 		for _, job := range claimed {
 			started++
 			w.running.Add(1)
-			run := func(job *core.Record) {
+			run := func(job claimedJob) {
 				defer w.running.Done()
 				defer w.release(p, 1)
-				w.execute(job)
+				defer w.releaseMemory(p, job.memory)
+				w.execute(job.record)
 			}
 			if wait {
 				run(job)
@@ -196,7 +204,7 @@ func registeredKinds(kinds []model.JobKind) []any {
 	return out
 }
 
-func (w *Worker) claim(p *pool, limit int) ([]*core.Record, error) {
+func (w *Worker) claim(p *pool, limit int) ([]claimedJob, error) {
 	kinds := registeredKinds(p.kinds)
 	if len(kinds) == 0 {
 		return nil, nil
@@ -212,17 +220,24 @@ func (w *Worker) claim(p *pool, limit int) ([]*core.Record, error) {
 	if err != nil {
 		return nil, err
 	}
-	var claimed []*core.Record
+	var claimed []claimedJob
 	for _, job := range due {
 		if len(claimed) == limit {
 			break
 		}
+		memory := w.memoryOf(p, job)
+		if !w.reserveMemory(p, memory) {
+			break
+		}
 		ok, err := w.claimOne(job)
+		if err != nil || !ok {
+			w.releaseMemory(p, memory)
+		}
 		if err != nil {
 			return claimed, err
 		}
 		if ok {
-			claimed = append(claimed, job)
+			claimed = append(claimed, claimedJob{record: job, memory: memory})
 		}
 	}
 	return claimed, nil

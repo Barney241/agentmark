@@ -77,7 +77,7 @@ func TestSandboxSolutionPassesHiddenTests(t *testing.T) {
 	if !graded.Outcome.AllPassed() {
 		t.Fatalf("solution outcome %+v, log:\n%s", graded.Outcome, graded.Run.LogTail)
 	}
-	if graded.Run.Elapsed > grade.SolutionTimeLimit {
+	if graded.Run.Elapsed > grade.SolutionTimeLimit(taskpack.DefaultSandboxLimits) {
 		t.Fatalf("solution took %s", graded.Run.Elapsed)
 	}
 }

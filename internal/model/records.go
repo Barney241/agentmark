@@ -155,6 +155,7 @@ type Task struct {
 	HasInterrupt      bool              `json:"has_interrupt"`
 	Calibration       *Calibration      `json:"calibration,omitempty"`
 	CalibrationStatus CalibrationStatus `json:"calibration_status"`
+	Sandbox           *SandboxLimits    `json:"sandbox,omitempty"`
 	Public            bool              `json:"public"`
 	Active            bool              `json:"active"`
 }
@@ -412,6 +413,11 @@ type Settings struct {
 	WorkersJudge         int      `json:"workers_judge"`
 	DefaultRetentionDays int      `json:"default_retention_days"`
 	ModelEpoch           string   `json:"model_epoch"`
+	SandboxMaxTmp        string   `json:"sandbox_max_tmp"`
+	SandboxMaxMemory     string   `json:"sandbox_max_memory"`
+	SandboxMaxCPUs       float64  `json:"sandbox_max_cpus"`
+	SandboxMaxTimeoutS   int      `json:"sandbox_max_timeout_s"`
+	TestsMemoryBudget    string   `json:"tests_memory_budget"`
 }
 
 type Flag struct {

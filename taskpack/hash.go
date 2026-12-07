@@ -3,12 +3,15 @@ package taskpack
 import (
 	"crypto/sha256"
 	"encoding/hex"
-	"io"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 )
+
+var hashSkippedDirNames = []string{"node_modules", ".git"}
 
 func ContentHash(dir string) (string, error) {
 	var files []string
@@ -22,55 +25,48 @@ func ContentHash(dir string) (string, error) {
 		}
 		rel = filepath.ToSlash(rel)
 		if d.IsDir() {
-			if rel == TrialsDir || rel == ".git" {
+			if rel == TrialsDir || isHashSkippedDir(d.Name()) {
 				return filepath.SkipDir
 			}
 			return nil
 		}
-		files = append(files, rel)
+		if d.Type().IsRegular() {
+			files = append(files, rel)
+		}
 		return nil
 	})
 	if err != nil {
 		return "", err
 	}
 	sort.Strings(files)
-	tree := sha256.New()
+	var listing strings.Builder
 	for _, rel := range files {
-		sum, err := fileDigest(filepath.Join(dir, filepath.FromSlash(rel)))
+		content, err := hashedContent(dir, rel)
 		if err != nil {
 			return "", err
 		}
-		io.WriteString(tree, rel)
-		tree.Write([]byte{0})
-		tree.Write(sum)
-		tree.Write([]byte{'\n'})
+		sum := sha256.Sum256(content)
+		fmt.Fprintf(&listing, "%s  %s\n", hex.EncodeToString(sum[:]), rel)
 	}
-	return hex.EncodeToString(tree.Sum(nil)), nil
+	total := sha256.Sum256([]byte(listing.String()))
+	return hex.EncodeToString(total[:]), nil
 }
 
-func fileDigest(path string) ([]byte, error) {
-	info, err := os.Lstat(path)
-	if err != nil {
-		return nil, err
+func hashedContent(dir, rel string) ([]byte, error) {
+	content, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
+	if err != nil || rel != DefinitionFile {
+		return content, err
 	}
-	digest := sha256.New()
-	if info.Mode()&fs.ModeSymlink != 0 {
-		target, err := os.Readlink(path)
-		if err != nil {
-			return nil, err
+	return WithoutSandboxTable(content), nil
+}
+
+func isHashSkippedDir(name string) bool {
+	for _, skipped := range hashSkippedDirNames {
+		if name == skipped {
+			return true
 		}
-		io.WriteString(digest, "symlink:"+target)
-		return digest.Sum(nil), nil
 	}
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, err
-	}
-	defer f.Close()
-	if _, err := io.Copy(digest, f); err != nil {
-		return nil, err
-	}
-	return digest.Sum(nil), nil
+	return false
 }
 
 func ShortHash(contentHash string) string {

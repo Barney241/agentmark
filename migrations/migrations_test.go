@@ -122,6 +122,9 @@ func TestSettingsRowIsSeeded(t *testing.T) {
 	if rows[0].GetInt("workers_tests") != 2 || rows[0].GetInt("workers_judge") != 4 || rows[0].GetInt("default_retention_days") != 30 {
 		t.Fatalf("settings = %v", rows[0].FieldsData())
 	}
+	if rows[0].GetString("sandbox_max_tmp") != "3g" || rows[0].GetString("sandbox_max_memory") != "4g" || rows[0].GetFloat("sandbox_max_cpus") != 4 || rows[0].GetInt("sandbox_max_timeout_s") != 600 || rows[0].GetString("tests_memory_budget") != "8g" {
+		t.Fatalf("sandbox settings = %v", rows[0].FieldsData())
+	}
 }
 
 func uniqueIndexes(collection *core.Collection) map[string]bool {

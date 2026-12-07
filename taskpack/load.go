@@ -26,7 +26,8 @@ type ImageProvider interface {
 }
 
 type Options struct {
-	Images ImageInspector
+	Images          ImageInspector
+	SandboxMaximums SandboxLimits
 }
 
 func LoadPack(ctx context.Context, packDir string, opts Options) ([]*Task, error) {
@@ -86,6 +87,8 @@ func LoadTask(ctx context.Context, dir string, opts Options) (*Task, error) {
 	task.ContentHash = hash
 	task.readFiles()
 	task.validateDefinition()
+	task.checkSandboxIsATable()
+	task.resolveSandbox(opts.SandboxMaximums)
 	task.loadCanary()
 	task.loadCalibration()
 	task.ensureImage(ctx, opts.Images)

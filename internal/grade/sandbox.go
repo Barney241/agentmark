@@ -23,9 +23,7 @@ type Sandbox struct {
 }
 
 func (s Sandbox) Run(ctx context.Context, spec Spec) (Run, error) {
-	if spec.Timeout <= 0 {
-		spec.Timeout = SandboxTimeout
-	}
+	spec.Limits = spec.Limits.OrDefaults(taskpack.DefaultSandboxLimits)
 	nonce := randomHex(8)
 	config := BuildContainerConfig(spec, nonce)
 	id, err := s.Docker.create(ctx, config)
@@ -61,7 +59,7 @@ func (s Sandbox) Run(ctx context.Context, spec Spec) (Run, error) {
 	streamDone := make(chan error, 1)
 	go func() { streamDone <- demultiplex(attached.reader, stdout, stderr) }()
 
-	timer := time.NewTimer(spec.Timeout)
+	timer := time.NewTimer(spec.Limits.Timeout())
 	defer timer.Stop()
 	run := Run{}
 	select {
@@ -95,6 +93,7 @@ type waitOutcome struct {
 }
 
 func BuildContainerConfig(spec Spec, nonce string) ContainerConfig {
+	limits := spec.Limits.OrDefaults(taskpack.DefaultSandboxLimits)
 	env := append(append([]string{}, SandboxEnv...), spec.Env...)
 	return ContainerConfig{
 		Image:        spec.Image,
@@ -111,10 +110,10 @@ func BuildContainerConfig(spec Spec, nonce string) ContainerConfig {
 		HostConfig: HostConfig{
 			NetworkMode:    "none",
 			ReadonlyRootfs: true,
-			Tmpfs:          map[string]string{"/work": WorkTmpfs, "/tmp": TmpTmpfs},
-			Memory:         SandboxMemory,
-			MemorySwap:     SandboxMemory,
-			NanoCPUs:       SandboxNanoCPUs,
+			Tmpfs:          map[string]string{"/work": WorkTmpfs, "/tmp": TmpTmpfs(limits)},
+			Memory:         limits.MemoryBytes,
+			MemorySwap:     limits.MemoryBytes,
+			NanoCPUs:       limits.NanoCPUs(),
 			PidsLimit:      SandboxPids,
 			CapDrop:        []string{"ALL"},
 			SecurityOpt:    []string{"no-new-privileges"},

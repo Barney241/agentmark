@@ -3,17 +3,15 @@ package grade
 import (
 	"context"
 	"path/filepath"
-	"time"
 
 	"github.com/Barney241/agentmark/taskpack"
 )
 
 type Attempt struct {
-	JobID   string
-	Task    *taskpack.Task
-	Origin  *Origin
-	Diff    []byte
-	Timeout time.Duration
+	JobID  string
+	Task   *taskpack.Task
+	Origin *Origin
+	Diff   []byte
 }
 
 type Graded struct {
@@ -52,7 +50,7 @@ func Grade(ctx context.Context, runner Runner, attempt Attempt) (Graded, error) 
 		Plan:      plan,
 		Deps:      task.Definition.Deps,
 		Env:       task.GoModuleMode().Env,
-		Timeout:   attempt.Timeout,
+		Limits:    task.Limits,
 	})
 	if err != nil {
 		return Graded{}, err

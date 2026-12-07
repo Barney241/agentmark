@@ -2,6 +2,7 @@ package grade
 
 import (
 	"context"
+	"strconv"
 	"time"
 
 	"github.com/Barney241/agentmark/internal/registry"
@@ -9,13 +10,8 @@ import (
 )
 
 const (
-	SandboxTimeout      = 300 * time.Second
-	SolutionTimeLimit   = SandboxTimeout / 2
 	SandboxUser         = "65532:65532"
 	WorkTmpfs           = "rw,exec,nosuid,size=192m,mode=1777"
-	TmpTmpfs            = "rw,exec,nosuid,size=320m,mode=1777"
-	SandboxMemory       = 1 << 30
-	SandboxNanoCPUs     = 1_000_000_000
 	SandboxPids         = 256
 	SandboxLogCap       = 1 << 20
 	captureSlack        = 4 << 10
@@ -41,7 +37,7 @@ type Spec struct {
 	Plan      taskpack.Plan
 	Deps      []string
 	Env       []string
-	Timeout   time.Duration
+	Limits    taskpack.SandboxLimits
 }
 
 type Run struct {
@@ -61,3 +57,11 @@ type noopRunner struct{}
 func (noopRunner) Run(context.Context, Spec) (Run, error) { return Run{}, registry.ErrNotImplemented }
 
 var Default = registry.NewSlot[Runner](noopRunner{})
+
+func SolutionTimeLimit(limits taskpack.SandboxLimits) time.Duration {
+	return limits.OrDefaults(taskpack.DefaultSandboxLimits).Timeout() / 2
+}
+
+func TmpTmpfs(limits taskpack.SandboxLimits) string {
+	return "rw,exec,nosuid,size=" + strconv.FormatInt(limits.TmpBytes, 10) + ",mode=1777"
+}

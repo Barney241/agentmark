@@ -54,6 +54,7 @@ var Images taskpack.ImageInspector
 func init() {
 	boot.Register(boot.Hook{Name: "tasks.sync", Order: 10, Run: func(app core.App) error {
 		bindModelEpoch(app)
+		bindSandboxSettings(app)
 		_, err := Sync(context.Background(), app)
 		return err
 	}})
@@ -80,7 +81,7 @@ func Sync(ctx context.Context, app core.App) (Result, error) {
 	source := ResolveSource(app, cfg)
 	result := Result{Pack: source.Pack, Added: []string{}, Updated: []string{}, Unchanged: []string{}, Deactivated: []string{}, Rejected: []Rejection{}, ImageBuilds: []string{}}
 	epoch := ModelEpoch(app)
-	tasks, err := taskpack.LoadPack(ctx, source.Dir, taskpack.Options{Images: Images})
+	tasks, err := taskpack.LoadPack(ctx, source.Dir, taskpack.Options{Images: Images, SandboxMaximums: SandboxMaximums(app)})
 	if err != nil {
 		return result, fmt.Errorf("task source %q (pack %s): %w", source.Dir, source.Pack, err)
 	}
@@ -118,7 +119,7 @@ func Sync(ctx context.Context, app core.App) (Result, error) {
 			record = core.NewRecord(collection)
 			record.Set("public", source.Pack == ExamplesPack)
 			result.Added = append(result.Added, task.ID())
-		} else if record.GetString("content_hash") != task.ContentHash || record.GetString("pack") != source.Pack || !record.GetBool("active") {
+		} else if record.GetString("content_hash") != task.ContentHash || record.GetString("pack") != source.Pack || !record.GetBool("active") || limitsChanged(record, task) {
 			result.Updated = append(result.Updated, task.ID())
 		} else {
 			result.Unchanged = append(result.Unchanged, task.ID())
@@ -180,6 +181,7 @@ func fill(record *core.Record, task *taskpack.Task, pack string, now time.Time, 
 	record.Set("has_canary", task.Canary != nil)
 	record.Set("has_interrupt", task.HasInterrupt)
 	record.Set("calibration", task.Calibration)
+	record.Set(taskpack.SandboxKey, task.Limits)
 	record.Set("calibration_status", string(taskpack.CalibrationStatus(task.Calibration, task.ContentHash, now, epoch)))
 	record.Set("active", true)
 }

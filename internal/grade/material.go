@@ -47,6 +47,7 @@ func LoadMaterial(app core.App, atID string) (*Material, error) {
 	if err != nil {
 		return nil, err
 	}
+	m.Task.Limits = TaskRecordLimits(taskRecord)
 	submission, err := app.FindFirstRecordByFilter("submissions", "assignment_task = {:at}", dbx.Params{"at": atID})
 	if err != nil {
 		return m, fmt.Errorf("%w: %v", ErrNoSubmission, err)
@@ -151,4 +152,10 @@ func decodeTrajectory(raw []byte) (*model.Trajectory, error) {
 		return nil, fmt.Errorf("trajectory: %w", err)
 	}
 	return &trajectory, nil
+}
+
+func TaskRecordLimits(taskRecord *core.Record) taskpack.SandboxLimits {
+	var limits taskpack.SandboxLimits
+	_ = taskRecord.UnmarshalJSONField(taskpack.SandboxKey, &limits)
+	return limits.OrDefaults(taskpack.DefaultSandboxLimits)
 }
