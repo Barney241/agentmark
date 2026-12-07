@@ -3,6 +3,7 @@ package grade_test
 import (
 	"context"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -70,19 +71,52 @@ func TestPlainUnifiedSectionBeforeTheFirstGitHeaderIsNotApplied(t *testing.T) {
 	}
 }
 
+const logoForwardBlock = "literal 10\nRcmeAS@N?(olHy`u000e}0jdB1\n\n"
+
+func binaryPatchOf(file string) string {
+	return "diff --git a/" + file + " b/" + file + "\nnew file mode 100644\n" +
+		"index 0000000000000000000000000000000000000000..45a21f14508d7b08cb5cbeb662de2364b6f90584\n" +
+		"GIT binary patch\n" + logoForwardBlock + "literal 0\nHcmV?d00001\n\n"
+}
+
+const unifiedSectionAfterBinaryPatch = "--- /dev/null\n+++ b/sneaky.go\n@@ -0,0 +1,2 @@\n+package helloapi\n+func init(){}\n" +
+	"diff --git a/logo.png b/logo.png\nold mode 100644\nnew mode 100755\n"
+
+func TestUnifiedSectionSmuggledAfterABinaryPatchIsNotApplied(t *testing.T) {
+	workspace := buildWorkspace(t, binaryPatchOf("logo.png")+unifiedSectionAfterBinaryPatch)
+	if workspace.Applied || !strings.Contains(workspace.ApplyError, "outside any hunk of logo.png") {
+		t.Fatalf("applied=%v error=%q paths=%v", workspace.Applied, workspace.ApplyError, workspace.Paths)
+	}
+}
+
+func TestBinaryImagePatchApplies(t *testing.T) {
+	workspace := buildWorkspace(t, binaryPatchOf("logo.png"))
+	if !workspace.Applied || !slices.Contains(workspace.Paths, "logo.png") {
+		t.Fatalf("applied=%v error=%q paths=%v", workspace.Applied, workspace.ApplyError, workspace.Paths)
+	}
+}
+
 func TestDiffIntegrity(t *testing.T) {
 	cases := map[string]struct {
 		diff    string
 		problem string
 	}{
-		"git diff":             {notesFile, ""},
-		"rename":               {"diff --git a/a.go b/b.go\nsimilarity index 100%\nrename from a.go\nrename to b.go\n", ""},
-		"two hunks":            {"diff --git a/f.txt b/f.txt\n--- a/f.txt\n+++ b/f.txt\n@@ -1,2 +1,2 @@\n-a\n+b\n c\n@@ -9 +9 @@\n-x\n+y\n\\ No newline at end of file\n", ""},
-		"hunk too long":        {"diff --git a/f.txt b/f.txt\n--- a/f.txt\n+++ b/f.txt\n@@ -1 +1 @@\n-a\n+b\n+c\n", "outside any hunk"},
-		"truncated hunk":       {"diff --git a/f.txt b/f.txt\n--- a/f.txt\n+++ b/f.txt\n@@ -1,2 +1,2 @@\n-a\n", "ends inside a hunk"},
-		"binary source file":   {"diff --git a/x.go b/x.go\nnew file mode 100644\nindex 0000000..1111111\nGIT binary patch\nliteral 5\nMcmZ?b\n\nliteral 0\nHcmV?d00001\n\n", "binary patch"},
-		"binary image":         {"diff --git a/logo.png b/logo.png\nnew file mode 100644\nindex 0000000..1111111\nGIT binary patch\nliteral 5\nMcmZ?b\n\nliteral 0\nHcmV?d00001\n\n", ""},
-		"malformed hunk start": {"diff --git a/f.txt b/f.txt\n--- a/f.txt\n+++ b/f.txt\n@@ nonsense\n", "malformed hunk"},
+		"git diff":                      {notesFile, ""},
+		"rename":                        {"diff --git a/a.go b/b.go\nsimilarity index 100%\nrename from a.go\nrename to b.go\n", ""},
+		"two hunks":                     {"diff --git a/f.txt b/f.txt\n--- a/f.txt\n+++ b/f.txt\n@@ -1,2 +1,2 @@\n-a\n+b\n c\n@@ -9 +9 @@\n-x\n+y\n\\ No newline at end of file\n", ""},
+		"hunk too long":                 {"diff --git a/f.txt b/f.txt\n--- a/f.txt\n+++ b/f.txt\n@@ -1 +1 @@\n-a\n+b\n+c\n", "outside any hunk"},
+		"truncated hunk":                {"diff --git a/f.txt b/f.txt\n--- a/f.txt\n+++ b/f.txt\n@@ -1,2 +1,2 @@\n-a\n", "ends inside a hunk"},
+		"binary source file":            {binaryPatchOf("x.go"), "binary patch"},
+		"binary image":                  {binaryPatchOf("logo.png"), ""},
+		"binary image, one block":       {"diff --git a/logo.png b/logo.png\nnew file mode 100644\nGIT binary patch\n" + logoForwardBlock, ""},
+		"binary then image mode change": {binaryPatchOf("logo.png") + "diff --git a/logo.png b/logo.png\nold mode 100644\nnew mode 100755\n", ""},
+		"unified section smuggled after a binary patch": {binaryPatchOf("logo.png") + unifiedSectionAfterBinaryPatch, "outside any hunk of logo.png"},
+		"hunk smuggled after a binary patch":            {binaryPatchOf("logo.png") + "@@ -0,0 +1 @@\n+package helloapi\n", "outside any hunk of logo.png"},
+		"text inside a binary block":                    {"diff --git a/logo.png b/logo.png\nGIT binary patch\nliteral 10\n+package helloapi\n\n", "not binary patch data"},
+		"base85 line of the wrong length":               {"diff --git a/logo.png b/logo.png\nGIT binary patch\nliteral 10\nRcmeAS\n\n", "not binary patch data"},
+		"binary patch without a block":                  {"diff --git a/logo.png b/logo.png\nGIT binary patch\n+package helloapi\n", "does not start a binary patch block"},
+		"diff ends inside a binary block":               {"diff --git a/logo.png b/logo.png\nGIT binary patch\nliteral 10\nRcmeAS@N?(olHy`u000e}0jdB1\n", "ends inside a binary patch"},
+		"malformed hunk start":                          {"diff --git a/f.txt b/f.txt\n--- a/f.txt\n+++ b/f.txt\n@@ nonsense\n", "malformed hunk"},
 	}
 	for name, c := range cases {
 		problem := grade.DiffIntegrityProblem([]byte(c.diff))

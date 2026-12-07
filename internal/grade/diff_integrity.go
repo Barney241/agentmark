@@ -28,13 +28,23 @@ const (
 	fileHeader
 	insideHunk
 	afterHunk
-	binaryData
+	binaryBlockStart
+	binaryBlockData
+	binaryBlockEnded
+	afterBinary
 )
+
+const binaryPatchBlocks = 2
+
+var binaryBlockHeader = regexp.MustCompile(`^(?:literal|delta) \d+$`)
+
+const base85Alphabet = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz!#$%&()*+-;<=>?@^_`{|}~"
 
 func DiffIntegrityProblem(raw []byte) string {
 	section := beforeFirstFile
 	file := ""
 	oldLeft, newLeft := 0, 0
+	binaryBlocks := 0
 	scanner := bufio.NewScanner(bytes.NewReader(raw))
 	scanner.Buffer(make([]byte, 64*1024), 16<<20)
 	for number := 1; scanner.Scan(); number++ {
@@ -58,6 +68,29 @@ func DiffIntegrityProblem(raw []byte) string {
 			}
 			continue
 		}
+		if section == binaryBlockData {
+			switch {
+			case line == "":
+				binaryBlocks++
+				section = binaryBlockEnded
+				if binaryBlocks == binaryPatchBlocks {
+					section = afterBinary
+				}
+			case !isBase85Line(line):
+				return fmt.Sprintf("diff line %d is not binary patch data", number)
+			}
+			continue
+		}
+		if section == binaryBlockStart || section == binaryBlockEnded && binaryBlockHeader.MatchString(line) {
+			if !binaryBlockHeader.MatchString(line) {
+				return fmt.Sprintf("diff line %d does not start a binary patch block", number)
+			}
+			section = binaryBlockData
+			continue
+		}
+		if section == binaryBlockEnded {
+			section = afterBinary
+		}
 		switch {
 		case strings.HasPrefix(line, "diff --git "):
 			_, file = splitGitHeader(strings.TrimPrefix(line, "diff --git "))
@@ -66,7 +99,7 @@ func DiffIntegrityProblem(raw []byte) string {
 			if strings.TrimSpace(line) != "" {
 				return fmt.Sprintf("diff line %d comes before the first diff --git header", number)
 			}
-		case strings.HasPrefix(line, "@@") && section != binaryData:
+		case strings.HasPrefix(line, "@@") && section != afterBinary:
 			match := hunkHeader.FindStringSubmatch(line)
 			if match == nil {
 				return fmt.Sprintf("diff line %d is a malformed hunk header", number)
@@ -81,15 +114,19 @@ func DiffIntegrityProblem(raw []byte) string {
 			if slices.Contains(SourceExtensions, path.Ext(file)) {
 				return fmt.Sprintf("diff changes source file %s with a binary patch", file)
 			}
-			section = binaryData
+			section = binaryBlockStart
+			binaryBlocks = 0
 		case section == fileHeader && hasGitHeaderPrefix(line):
-		case section == binaryData:
+		case section == afterBinary && line == "":
 		default:
 			return fmt.Sprintf("diff line %d is outside any hunk of %s", number, file)
 		}
 	}
-	if section == insideHunk {
+	switch section {
+	case insideHunk:
 		return "diff ends inside a hunk"
+	case binaryBlockStart, binaryBlockData:
+		return "diff ends inside a binary patch"
 	}
 	return ""
 }
@@ -109,4 +146,30 @@ func hasGitHeaderPrefix(line string) bool {
 		}
 	}
 	return false
+}
+
+func isBase85Line(line string) bool {
+	if len(line) < 2 {
+		return false
+	}
+	length := base85LineByteLength(line[0])
+	if length == 0 || len(line)-1 != (length+3)/4*5 {
+		return false
+	}
+	for _, c := range line[1:] {
+		if !strings.ContainsRune(base85Alphabet, c) {
+			return false
+		}
+	}
+	return true
+}
+
+func base85LineByteLength(marker byte) int {
+	switch {
+	case 'A' <= marker && marker <= 'Z':
+		return int(marker-'A') + 1
+	case 'a' <= marker && marker <= 'z':
+		return int(marker-'a') + 27
+	}
+	return 0
 }
