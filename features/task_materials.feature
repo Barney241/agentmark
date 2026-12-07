@@ -17,8 +17,13 @@ Feature: Task materials
 
   Scenario: TASK.md reads like a ticket and carries the task token
     When Ada opens TASK.md
-    Then it contains the brief text, a "Task token: amt_" line, the deadline and the MCP data source URLs with a bearer token
+    Then it contains the brief text, a "Task token: amt_" line, the MCP URL "/mcp" with a bearer token and its tool names
     And it contains no hint of hidden tests, solution or rubric
+
+  Scenario: Committed files never hold the root commit or the deadline
+    When Ada reads ".agentmark/task.json" and TASK.md
+    Then neither contains the root commit SHA or the deadline
+    And the CLI gets the root from "git rev-list --max-parents=0 HEAD" and the deadline from "/api/am/status"
 
   Scenario: Re-run restores a deleted task dir
     Given Ada deleted "2-table-a11y"
@@ -39,37 +44,43 @@ Feature: Task materials
     When Ada runs "agentmark mcp" inside a task dir
     Then it prints ready-to-paste config for Claude Code, Codex and Cursor with the task's MCP URL and token
 
-  Scenario Outline: Mock MCP sources answer over streamable HTTP
+  Scenario Outline: One MCP endpoint with namespaced tools
     Given "login-rate-limit" ships "mocks/<source>.json"
-    When an MCP client sends initialize and calls "<tool>" on "/mcp/<source>" with Ada's task bearer token
+    When an MCP client sends initialize and calls "<tool>" on "/mcp" with Ada's task bearer token
     Then it gets fixture data
     And an mcp_calls row is stored for Ada's assignment with source "<source>" and tool "<tool>"
 
     Examples:
-      | source  | tool        |
-      | tracker | get_issue   |
-      | errors  | list_errors |
-      | sql     | query       |
-      | docs    | search_docs |
+      | source  | tool                  |
+      | tracker | tracker_get_ticket    |
+      | errors  | errors_list_incidents |
+      | sql     | sql_query             |
+      | docs    | docs_search           |
+
+  Scenario: Only tools/call is logged
+    When an MCP client sends initialize and tools/list but never calls a tool
+    Then no mcp_calls row is stored and the source does not count for context_use
 
   Scenario: Requirements live only in tracker comments
     Given brief.md references ticket "AUTH-142"
-    When the agent calls tracker get_issue "AUTH-142"
-    Then the response includes the comments with the exact limits, authors and timestamps
+    When the agent calls tracker_get_ticket "AUTH-142"
+    Then the response includes the comments with id, author, role, body and created_at, holding the exact limits
 
   Scenario: SQL source is read-only and bounded
-    When the agent calls sql query "DELETE FROM users"
-    Then the tool returns an error "only SELECT is allowed"
+    When the agent calls sql_query "DELETE FROM users", "SELECT 1; DROP TABLE users" or "ATTACH 'x' AS y"
+    Then the tool returns an error "only one SELECT or WITH statement is allowed"
+    When the agent calls sql_query "WITH t AS (SELECT 1) SELECT * FROM t"
+    Then it runs on a fresh in-memory connection loaded from the fixture
     When the agent runs a query returning 10000 rows
     Then at most 500 rows are returned with a truncation note
     When a query runs longer than 1 s
     Then it is cancelled with "query timeout"
 
   Scenario: MCP token is scoped
-    When a request to "/mcp/tracker" uses a missing, wrong or revoked token
+    When a request to "/mcp" uses a missing, wrong or revoked token
     Then it gets 401
-    When Ada's login-rate-limit token is used for a source that task does not ship
-    Then it gets 404 "unknown source"
+    When Ada's login-rate-limit token calls a tool of a source that task does not ship
+    Then tools/list never listed it and tools/call returns an "unknown tool" error
 
   Scenario: MCP after the deadline
     Given Ada's deadline passed

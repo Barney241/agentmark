@@ -27,6 +27,16 @@ Feature: Deployment
   Scenario: Single binary
     Then agentmarkd embeds PocketBase, the API, worker, grader, judge, mock MCP, canary and the static web
     And the runtime image contains only agentmarkd, git, ca-certificates, tzdata and the example task at /examples/tasks
+    And it never contains a task from the private pack
+
+  Scenario: Image runs as non-root with a writable data volume
+    When the image is built with "--build-arg VERSION=v0.3.0"
+    Then "agentmarkd --version" prints "v0.3.0"
+    And "/pb_data" exists owned by the agentmark user before VOLUME is declared, so a fresh named volume is writable
+
+  Scenario: Behind a reverse proxy
+    Given Caddy terminates TLS and AGENTMARK_TRUSTED_PROXY_HEADERS is "X-Forwarded-For"
+    Then rate limits and audit IP hashes use the forwarded client IP
 
   Scenario: Private task pack mounted read-only
     Given "./agentmark-tasks" is a clone of the private repo github.com/Barney241/agentmark-tasks

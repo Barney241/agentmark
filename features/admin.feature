@@ -44,13 +44,21 @@ Feature: Admin view for the organizer
     Then I get 401 "admin_login_required"
 
   Scenario: Brute force from one IP
-    When one IP submits 5 wrong secrets within 15 minutes
-    Then the 6th attempt gets 429 "locked" even with the right secret, until 15 minutes pass
+    When one IP submits 8 wrong secrets within 15 minutes
+    Then attempts 6, 7 and 8 are answered after a delay of 2, 4 and 8 seconds, growing to at most 60 s
+    And more than 10 attempts per minute from that IP get 429 "rate_limited" from the PocketBase limiter
     And each attempt is audit-logged
 
-  Scenario: Distributed brute force
-    When 20 wrong attempts arrive from different IPs within 15 minutes
-    Then login is locked for everyone for 15 minutes and the log says "admin login locked globally"
+  Scenario: Wrong attempts from others never lock the organizer out
+    Given participants on the venue NAT IP sent 20 wrong secrets
+    When I log in from another IP with the right secret
+    Then I get the cookie without any delay, because there is no global lock
+
+  Scenario: Client IP behind a reverse proxy
+    Given AGENTMARK_TRUSTED_PROXY_HEADERS is "X-Forwarded-For"
+    Then failures are counted per forwarded client IP, not per proxy IP
+    Given it is unset
+    Then the proxy IP is used and a startup warning says rate limits see one client
 
   Scenario: Secret never travels in URLs
     When I request "/admin/login?secret=correct-horse-battery-staple"
@@ -88,17 +96,20 @@ Feature: Admin view for the organizer
 
   Scenario: Task registry
     Then I see every task with area, stack tags, tier, minutes, calibration status and stats
+    When I mark "hello-api" public
+    Then its card appears on "/tasks" without brief, canary or hidden details
     When I disable "csv-import"
     Then new sessions cannot pick it and existing runs keep it
 
   Scenario: Live monitor
     Given session "BRNO-7K2Q" is running
     Then I see each participant with claimed/started state, per-task status, live spend, active agents, last activity and flags
-    And it updates live without reload
+    And it refreshes every 5 seconds without reload
 
   Scenario: Submissions
     When I open Ada's "login-rate-limit" submission
-    Then I see the diff, answers, trajectory summary, stage status, scores, findings and raw judge JSON
+    Then I see the diff, answers, trajectory summary, stage status, scores, hidden test case names, build log tail, findings and raw judge JSON
+    And Ada's diff and answers are rendered as text, so an injected "<script>" never runs
     When I click re-grade
     Then rules, tests and metrics jobs are queued
     When I click re-judge with model "claude-opus-5-5"

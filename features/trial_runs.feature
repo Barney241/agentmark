@@ -1,15 +1,16 @@
 Feature: Trial runs and end-to-end testing
   Real headless agent runs produce real transcripts; e2e uses them, with recorded fixtures for CI.
 
-  Scenario: Drive a Claude Code trial
+  Scenario: Drive a Claude Code trial with an isolated config
     Given a prepared blind trial dir for "login-rate-limit"
-    When the harness runs "claude -p <TASK.md text> --output-format stream-json" with that dir as cwd
-    Then the real transcript lands in "~/.claude/projects/<slug>/" and is matched by root commit
-    And the harness records wall time, the diff and the hidden test result
+    When the harness runs "claude -p <TASK.md text>" with that dir as cwd and CLAUDE_CONFIG_DIR set to a temp dir holding only copied credentials
+    Then no user CLAUDE.md, settings, plugins, hooks or MCP servers are loaded
+    And the native transcript lands in "<temp>/projects/<slug>/" and is matched by root commit
+    And the harness records wall time, the diff and the per-case pass rate
 
   Scenario: Drive a Codex trial
-    When the harness runs "codex exec <TASK.md text>" in the trial dir
-    Then the rollout in "~/.codex/sessions/…" is matched and parsed
+    When the harness runs "codex exec <TASK.md text>" in the trial dir with CODEX_HOME set to a temp dir holding only copied credentials
+    Then the rollout in "<temp>/sessions/…" is matched and parsed
 
   Scenario: Cost cap
     Given a cap of 15 USD for a calibration batch
@@ -18,8 +19,14 @@ Feature: Trial runs and end-to-end testing
 
   Scenario: Recording a fixture
     When a trial is saved as a fixture
-    Then transcripts are redacted, home paths rewritten to "/home/participant", and stored with the diff and answers under "e2e/fixtures/<task>/<run>/" in the repo that owns the task (public for hello-api, agentmark-tasks for real tasks)
+    Then transcripts are redacted, the task dir and task token are replaced by "{{TASK_DIR}}" and "{{TASK_TOKEN}}", timestamps become offsets from run start, and they are stored with the diff and answers under "e2e/fixtures/<task>/<run>/" in the repo that owns the task (public for hello-api, agentmark-tasks for real tasks)
     And a SHA-256 manifest is written so CI detects edits
+
+  Scenario: Fixtures are bound to the live run
+    Given a recorded fixture participant
+    When the e2e harness has run "agentmark start"
+    Then it substitutes the real task dir, the new task token and run.started_at plus each offset into the fixture transcripts
+    And places them under a temp CLAUDE_CONFIG_DIR or CODEX_HOME, so discovery matches them by root commit within the run window
 
   Scenario: Public CI e2e on the example task
     Given recorded fixtures for "examples/tasks/hello-api" and recorded judge responses

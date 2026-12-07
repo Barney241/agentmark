@@ -45,6 +45,19 @@ Feature: Report page /r/<slug>
     Given Ada deleted her data
     Then the URL shows "This report was deleted"
 
+  Scenario: Peers cannot open each other's reports mid-session
+    Given session "BRNO-7K2Q" is still running
+    Then board_rows carry no report_id and the board has no report links
+    When the session closes
+    Then each board row links to its report
+
+  Scenario: Hidden test details stay admin-only
+    Then the report shows "7/9 passed" and "build failed" or "tests timed out" but never hidden test names or build output
+
+  Scenario: Participant text cannot run script
+    Given Ada's display name is "<img src=x onerror=alert(1)>"
+    Then the report and board show it as literal text and the page's CSP is "default-src 'self'"
+
   Scenario: Wrong slug
     When I open "/r/doesnotexist123"
     Then I see a not-found page with no hint whether the slug ever existed

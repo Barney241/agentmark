@@ -17,7 +17,7 @@ Feature: Install and onboarding
     When I run "curl -fsSL https://am.example.com/install.sh | sh -s BRNO-7K2Q"
     Then the archive "agentmark_0.3.0_<os>_<arch>.tar.gz" is downloaded and its SHA-256 matches checksums.txt
     And "agentmark" is installed to "~/.local/bin"
-    And "agentmark join --server https://am.example.com BRNO-7K2Q" starts and asks for my roster email
+    And "agentmark join --server https://am.example.com BRNO-7K2Q </dev/tty" starts and asks for my roster email on the terminal
 
     Examples:
       | os     | arch  |
@@ -31,6 +31,11 @@ Feature: Install and onboarding
     Then "agentmark" is installed
     And no join is attempted
     And the script prints "Run: agentmark join <CODE>"
+
+  Scenario: No terminal under curl | sh
+    Given "/dev/tty" cannot be opened, as in a CI job
+    When I run "curl -fsSL https://am.example.com/install.sh | sh -s BRNO-7K2Q"
+    Then "agentmark" is installed, no join runs, and the script prints "Run: agentmark join --server https://am.example.com BRNO-7K2Q"
 
   Scenario: Custom install directory
     Given AGENTMARK_BIN_DIR is "/opt/bin"

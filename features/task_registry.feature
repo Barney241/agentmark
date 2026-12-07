@@ -6,8 +6,8 @@ Feature: Task registry
     Given AGENTMARK_TASKS_DIR is "/tasks", a read-only mount of an agentmark-tasks checkout
 
   Scenario: Sync loads a valid task
-    Given "/tasks/login-rate-limit/task.toml" with tier "medium", minutes 20, tags ["backend","go"], grade "tests"
-    And the folder has brief.md, repo/, hidden/, solution.patch, optimal.md and rubric.md
+    Given "/tasks/login-rate-limit/task.toml" with tier "medium", minutes 20, tags ["backend","go"], grade "tests" and a [[runner]] kind "go" dir "."
+    And the folder has go.mod, brief.md, repo/, hidden/, solution.patch, optimal.md and rubric.md
     When the server boots
     Then the registry has "login-rate-limit" with area "backend", stack ["go"], and a content hash
     And no hidden test, solution, optimal path or rubric text is stored in the tasks collection
@@ -27,6 +27,9 @@ Feature: Task registry
       | allowed_paths is empty                   | no allowed paths        |
       | brief.md is missing                      | missing brief.md        |
       | canary.toml text lacks {{canary_url}}    | canary without url      |
+      | canary.toml locator matches no item      | canary locator not found |
+      | grade is "tests" and no [[runner]]       | no runner               |
+      | a deps path is missing from the image    | missing deps path       |
 
   Scenario: Task with its own grading image
     Given "/tasks/table-a11y/Dockerfile" exists
@@ -44,9 +47,23 @@ Feature: Task registry
     When its repo/ changes and tasks are synced
     Then its content hash changes and calibration status becomes "stale"
 
+  Scenario: Trial transcripts do not change the content hash
+    Given "login-rate-limit" has calibration status "ok"
+    When only files under trials/ change and tasks are synced
+    Then its content hash is unchanged and calibration stays "ok"
+
+  Scenario: canary.toml in T8's format
+    Given canary.toml with placement "mock", target "mocks/tracker.json", locator "tickets[id=SEC-142].comments[id=c-4]", text with {{canary_url}} and two detect regexes
+    When tasks are synced
+    Then the task has has_canary true, the locator resolves in the fixture and both regexes compile
+
+  Scenario: Task metadata is not public
+    When an anonymous client lists the "tasks" collection through the PocketBase API
+    Then it gets 403, so has_canary, briefs and calibration details stay private
+
   Scenario: Public registry page
     When I open "/tasks"
-    Then I see each active task with title, area, stack tags, tier, minutes and calibrated stats
+    Then I see each active task marked public with title, area, stack tags, tier, minutes and calibrated stats
     And I can filter by area and stack tag
 
   Scenario: OSS-based task keeps its license
@@ -79,6 +96,7 @@ Feature: Task registry
   Scenario: Public repo has no secret task content
     When CI scans the public agentmark repo
     Then the only task folder is "examples/tasks/hello-api"
+    And the Dockerfile copies only "examples/tasks", and the image build fails if any other task folder is in its context
 
   Scenario: Secret files are never served
     When anyone requests a path under a task's hidden/, solution.patch, optimal.md, rubric.md or trials/ over HTTP

@@ -60,13 +60,20 @@ Feature: Identity and one try
     When the admin resets the claim for "Bob K."
     Then Eve's device tokens are revoked
     And Bob can join as "bob@example.com"
-    And a run already started by Eve is kept for admin review and marked "reset"
+    And a run already started by Eve is kept for admin review with status "reset" and her board row is removed
+    When Bob runs "agentmark start"
+    Then he gets a new run with a fresh clock and new assignments, because the one-run index ignores reset runs
 
   Scenario: One run per participant
     Given Ada has started her run
     When Ada calls start again from any device
     Then the same run is returned
-    And the database has exactly one run for (session, Ada) enforced by a unique index
+    And the database has exactly one non-reset run for (session, Ada) enforced by a partial unique index
+
+  Scenario: Deleting data is not a second try
+    Given Ada ran "agentmark delete"
+    When she joins "BRNO-7K2Q" again with "ada@example.com"
+    Then she gets 409 "deleted" and the roster row stays tombstoned
 
   Scenario: Revoked device
     Given the admin revoked Ada's device token
@@ -78,9 +85,15 @@ Feature: Identity and one try
     When Bob joins
     Then he gets 409 "session_closed"
 
-  Scenario: Join brute force is rate limited
-    When one IP sends 11 join requests within one minute
-    Then the 11th gets 429 "rate_limited"
+  Scenario: Join brute force is rate limited per IP and code
+    When one IP sends 31 failed joins for "BRNO-7K2Q" within one minute
+    Then the 31st gets 429 "rate_limited"
+    And successful joins from that IP are not counted
+
+  Scenario: A whole room behind one NAT IP can join
+    Given 60 participants share one public IP
+    When they all join "BRNO-7K2Q" within 2 minutes with correct emails
+    Then every join succeeds
 
   @later
   Scenario: Public session with GitHub

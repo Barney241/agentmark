@@ -45,6 +45,7 @@ Feature: Realtime leaderboard, projector and event feed
     Then I see the top 10, a countdown to session close, the feed ticker, and big type readable from the back of a room
     And no interactive controls
 
+  @manual
   Scenario: Many viewers
     Given 200 browsers subscribe to the board
     Then updates still arrive within 2 s on a 2-vCPU host

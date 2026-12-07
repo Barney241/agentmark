@@ -30,10 +30,11 @@ Feature: Cost, context and brute-force signals
     When the admin adds a price for "mystery-1" and regrades metrics
     Then the cost is recomputed and the flag is cleared
 
-  Scenario: Admin override survives refresh
+  Scenario: Admin override survives a release
     Given the admin edited the output price of "claude-sonnet-5-5"
-    When prices are refreshed from the maintained source
-    Then the admin value is kept and other rows update
+    When a new release migrates the vendored price snapshot
+    Then the admin value is kept and seed rows update
+    And agentmarkd never fetches prices at runtime
 
   Scenario: Codex cached input is not double counted
     Given a Codex response with input_tokens 21800 and cached_input_tokens 5888
@@ -69,6 +70,7 @@ Feature: Cost, context and brute-force signals
   Scenario: Cursor without usage
     Given a Cursor transcript with no token data
     Then its agent is "unpriced", excluded from cost, and the report says "cost unknown for 1 Cursor agent"
+    And the task's cost_pts is the neutral 5 with flag "cost_incomplete", and peer medians are not rescaled
 
   Scenario: Report charts
     When Ada's task is graded

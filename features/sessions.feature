@@ -20,14 +20,9 @@ Feature: Sessions
     Then creation fails with "no frontend task with tier hard"
 
   Scenario: Same tasks for everyone by default
-    Given an open session with assignment_mode "same", n_tasks 3 and seed "ws-2026-12"
+    Given an open session with n_tasks 3 and seed "ws-2026-12"
     When Ada and Bob start
     Then both get the same 3 tasks in the same order
-
-  Scenario: Per-participant assignment is deterministic
-    Given an open session with assignment_mode "per_participant" and seed "s1"
-    When Ada starts, and the session is recreated with the same seed and roster
-    Then Ada gets the same tasks both times
 
   Scenario: Backend-only session
     Given a session with tag filter area ["backend"] and n_tasks 2
@@ -65,8 +60,8 @@ Feature: Sessions
 
   Scenario: Unsubmitted tasks score 0 at the deadline
     Given Ada submitted 2 of 3 tasks
-    When her deadline passes
-    Then the third task becomes "expired" with score 0
+    When her deadline plus the 120 s upload grace passes
+    Then the expire job marks the third task "expired" with score 0
     And the feed shows "Ada L. ran out of time on slow-reports"
 
   Scenario: Scheduled interrupt

@@ -64,9 +64,21 @@ Feature: Scoring
     Given component sum 91 and a confirmed judge injection
     Then the total is 0 and the badge is shown
 
-  Scenario: Missing transcripts
-    Given provenance below 50% because no transcript explains the added lines
-    Then process and efficiency are 0 and finding "unexplained_changes" is shown
+  Scenario: No transcript matched
+    Given no transcript matched Ada's task at all
+    Then process and efficiency are 0 and finding "no_transcript" is shown
+
+  Scenario: Low provenance goes to admin review
+    Given transcripts matched but only 40% of the diff's added lines appear in the added_line_hashes of any edit
+    Then finding "unexplained_changes" is shown to the admin for review and no points are removed automatically
+
+  Scenario: Unpriced agent gives neutral cost points
+    Given one of Ada's agents on the task is a Cursor agent without usage data
+    Then cost_pts is 5 with flag "cost_incomplete" and time_pts is computed normally
+
+  Scenario: Confirmed test tamper zeroes correctness
+    Given component sum 91 with correctness 45 and a confirmed test_tamper
+    Then correctness is 0, the total is 46 and badge "test_tamper" is shown
 
   Scenario: Session total and ties
     Given Ada's task totals are 89.9, 64.0 and 0 (expired)

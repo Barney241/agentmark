@@ -102,3 +102,9 @@ Feature: Transcript discovery and normalization
   Scenario: Turn references
     Given the main agent's 7th user→assistant exchange claimed "done" without running tests
     Then events of that exchange carry turn 7 and are citable as "a1#7"
+
+  Scenario: Added-line hashes are taken before truncation
+    Given an agent wrote a 9 KB file with a Write tool call
+    When the trajectory is normalized
+    Then the tool_call input is truncated to 4 KB
+    And added_line_hashes holds the hash of every non-blank line of the full 9 KB content, computed after redaction

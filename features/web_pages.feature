@@ -29,6 +29,12 @@ Feature: Web design
     When I open "/"
     Then I see what agentmark measures in one sentence, the install command template, and a link to the task registry
 
+  Scenario: Public task registry
+    When I open "/tasks"
+    Then I see cards only for tasks marked public, with title, area, stack, tier, minutes and calibration summary
+    And no brief text, canary, hidden test or rubric detail is in the page or in "GET /api/am/tasks"
+    And the PocketBase records API for "tasks" answers 403 to anonymous requests
+
   Scenario: Leaderboard page stats
     When I open "/s/BRNO-7K2Q"
     Then each row shows rank, display name, per-task status chips with scores, total, cost, active agents (live), and badges

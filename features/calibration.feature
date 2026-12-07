@@ -9,9 +9,14 @@ Feature: Difficulty calibration
 
   Scenario: Calibration record
     When the default matrix finishes (3 one-shot Sonnet runs, 1 one-shot Opus run, 1 codex exec run if available)
-    Then "trials/calibration.json" lists each run with harness, model, prompt kind, wall time, turns, tokens, cost and hidden tests passed
-    And the summary has one_shot_pass_rate, median minutes, median cost and median turns
+    Then "trials/calibration.json" has task_id, content_hash, calibrated_at, verdict and runs
+    And each run has agent, model, effort, setup (one-shot or guided), pass_rate, wall_s, turns, tokens, cost_usd and its transcript dir
+    And medians has minutes, cost_usd, turns and one_shot_pass_rate
     And content_hash equals the task's current content hash
+
+  Scenario: Calibration and grading score the same way
+    When "agentmarkd pack calibrate" scores a trial run
+    Then pass_rate comes from the taskpack scorer through the grading sandbox, per hidden case
 
   Scenario Outline: Tier thresholds
     Given one-shot runs where <rate> pass at least 80% of hidden tests and the reference solution passes
