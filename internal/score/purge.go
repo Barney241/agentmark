@@ -87,7 +87,7 @@ func purgeParticipant(app core.App, participant *core.Record) error {
 			return err
 		}
 	}
-	return removeBoardRow(app, participant.Id)
+	return nil
 }
 
 func deleteReport(app core.App, run *core.Record) error {
