@@ -1,0 +1,10 @@
+.git
+.github
+agentmark-tasks
+secrets
+pb_data
+bin
+dist
+*.local
+.env
+**/.claude

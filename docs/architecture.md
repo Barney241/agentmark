@@ -606,6 +606,7 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
+RUN go test -count=1 -run 'TestOnlyExampleTaskFolderIsHelloAPI' ./test/examples
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/agentmarkd ./cmd/agentmarkd
 
 FROM alpine:3.22
@@ -625,28 +626,27 @@ The image copies only `examples/tasks`; it must never `COPY` the private pack (a
 ```yaml
 services:
   agentmarkd:
-    build: .
-    ports: ["8090:8090"]
+    image: ${AGENTMARK_IMAGE:-agentmark:local}
+    build: { context: ., args: { VERSION: "${AGENTMARK_VERSION:-dev}" } }
+    ports: ["${AGENTMARK_PORT:-8090}:8090"]
     environment:
       AGENTMARK_PUBLIC_URL: ${AGENTMARK_PUBLIC_URL:-http://localhost:8090}
-      ANTHROPIC_API_KEY_FILE: /run/secrets/anthropic_api_key
-      AGENTMARK_ADMIN_SECRET_FILE: /run/secrets/admin_secret
+      ANTHROPIC_API_KEY_FILE: /run/agentmark/anthropic_api_key
+      AGENTMARK_ADMIN_SECRET_FILE: /run/agentmark/admin_secret
       AGENTMARK_TRUSTED_PROXY_HEADERS: ${AGENTMARK_TRUSTED_PROXY_HEADERS:-}
     volumes:
       - pb_data:/pb_data
       - /var/run/docker.sock:/var/run/docker.sock
       - ${AGENTMARK_TASKS_PATH:-./agentmark-tasks}:/tasks:ro    # checkout of the private task pack
+      - ${AGENTMARK_SECRETS_PATH:-./secrets}:/run/agentmark:ro  # optional secret files; missing ones disable admin/judge
     group_add: ["${DOCKER_GID:-999}"]
-    secrets: [anthropic_api_key, admin_secret]
+    healthcheck: { test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8090/api/health"] }
     restart: unless-stopped
-secrets:
-  anthropic_api_key:
-    file: ./secrets/anthropic_api_key
-  admin_secret:
-    file: ./secrets/admin_secret
 volumes:
   pb_data:
 ```
+
+Secrets are a bind-mounted directory rather than compose `secrets:` entries, so `docker compose up` works on a fresh clone with no secret files (the admin view and judge log that they are disabled). Only `secrets/README.md` is committed.
 
 Task pack: `git clone https://github.com/Barney241/agentmark-tasks ./agentmark-tasks` (needs access to the private repo) before `docker compose up`; update with `git pull` + `POST /api/am/admin/tasks/sync`. Without the clone the bind mount is an empty dir and only the example loads.
 
