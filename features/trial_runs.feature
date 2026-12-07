@@ -18,15 +18,21 @@ Feature: Trial runs and end-to-end testing
 
   Scenario: Recording a fixture
     When a trial is saved as a fixture
-    Then transcripts are redacted, home paths rewritten to "/home/participant", and stored with the diff and answers under e2e/fixtures/<task>/<run>/
+    Then transcripts are redacted, home paths rewritten to "/home/participant", and stored with the diff and answers under "e2e/fixtures/<task>/<run>/" in the repo that owns the task (public for hello-api, agentmark-tasks for real tasks)
     And a SHA-256 manifest is written so CI detects edits
 
-  Scenario: CI e2e without network
-    Given recorded fixtures for 3 tasks and recorded judge responses
-    When CI runs the e2e suite
-    Then a fixture participant joins, starts, submits all 3 tasks via the CLI against a real agentmarkd, and the sandbox grades them
+  Scenario: Public CI e2e on the example task
+    Given recorded fixtures for "examples/tasks/hello-api" and recorded judge responses
+    When the public repo's CI runs the e2e suite without network
+    Then a fixture participant joins, starts, submits via the CLI against a real agentmarkd, and the sandbox grades it
     And the stubbed judge replays recorded responses
-    And the report and leaderboard show the expected scores within ±0.1
+    And the report and leaderboard show the expected score within ±0.1
+
+  Scenario: Private pack e2e
+    Given recorded fixtures for 3 real tasks stored in agentmark-tasks
+    When agentmark-tasks CI checks out agentmark at a pinned ref and mounts itself as AGENTMARK_TASKS_DIR
+    Then the same e2e runs over all 3 tasks
+    And no private fixture or task file is ever committed to the public repo
 
   Scenario: Live e2e with real agents
     Given ANTHROPIC_API_KEY is available in a manual workflow

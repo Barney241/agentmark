@@ -12,10 +12,10 @@ Each item is testable: it names the check that proves it. `[MVP]` ships for the 
 - [ ] [MVP] `go.mod` (`github.com/Barney241/agentmark`, Go 1.27, PocketBase v0.40.x); `go build ./...` passes
 - [ ] [MVP] `cmd/agentmarkd serve` boots PocketBase with all migrations from architecture §5 (collections, indexes, rules); test asserts each collection, unique index and rule
 - [ ] [MVP] Config loader: required `AGENTMARK_PUBLIC_URL`; `*_FILE` variants win over env; test covers both
-- [ ] [MVP] Task registry sync from `AGENTMARK_TASKS_DIR` with validation reasons (task_registry.feature outline)
+- [ ] [MVP] Task registry sync from read-only `AGENTMARK_TASKS_DIR` with validation reasons, fallback to baked `/examples/tasks`, `pack` recorded, snapshots under `pb_data/task_snapshots` (task_registry.feature)
 - [ ] [MVP] `cmd/agentmark` stub with `version`; min-CLI check against `/api/am/version`
 - [ ] [MVP] Multi-stage Dockerfile + `compose.yaml` per §20; `docker compose up` → `/api/am/version` 200 (deployment.feature: compose up, restarts, missing URL)
-- [ ] [MVP] CI: `go vet`, `go test ./...`, `cd tasks && go test ./...`, image build
+- [ ] [MVP] CI: `go vet`, `go test ./...` (incl. registry sync of `examples/tasks`), check that `examples/tasks/hello-api` is the only task folder, image build
 - [ ] [MVP] `AGENTMARK_PB_ADMIN_UI=off` disables `/_/`; superuser bootstrap documented in README
 - [ ] [MVP] AGENTS.md with build/test commands and the no-comments rule
 
@@ -93,12 +93,14 @@ Each item is testable: it names the check that proves it. `[MVP]` ships for the 
 - [ ] [MVP] `agentmark watch`: opt-in, 15 s deltas, cursor resume, offline buffer, new-transcript pickup, interrupt display (live_watch.feature)
 - [ ] [MVP] `POST /api/am/live/{id}` → `live_metrics`, board live cost, live canary detection, delete deltas on submit
 
-## M8 Task content (T8, in progress)
+## M8 Task content (T8, in progress; real tasks in private `Barney241/agentmark-tasks`)
 
-- [ ] [MVP] `login-rate-limit` (backend, Go), a frontend TypeScript task, `slow-reports` (fullstack) in the §7 format
-- [ ] [MVP] `cd tasks && go test ./...` validator: hidden tests fail on repo/, pass with solution.patch, required files, brief denylist, canary placeholder
+- [ ] [MVP] In `agentmark-tasks` at repo root: `login-rate-limit` (backend, Go), a frontend TypeScript task, `slow-reports` (fullstack) in the §7 format
+- [ ] [MVP] `agentmark-tasks` validator module (`go test ./...` in its CI): hidden tests fail on repo/, pass with solution.patch, required files, brief denylist, canary placeholder
 - [ ] [MVP] Blind calibration runs → `trials/calibration.json` per §18; tiers stand or are adjusted
-- [ ] [MVP] One redacted representative transcript per task under `trials/`
+- [ ] [MVP] One redacted representative transcript per task under `trials/` (private repo)
+- [ ] [MVP] Public `examples/tasks/hello-api`: tiny non-secret task in the §7 format; hidden tests fail on repo/ and pass with solution.patch (checked in public CI)
+- [ ] [MVP] Compose mounts `./agentmark-tasks` read-only at `/tasks`; README documents cloning the private pack (deployment.feature)
 - [ ] [later] Grow the registry to ~20 tasks across areas and tiers
 
 ## M9 Distribution (T10)
@@ -110,8 +112,8 @@ Each item is testable: it names the check that proves it. `[MVP]` ships for the 
 
 ## M10 End-to-end proof (T9)
 
-- [ ] [MVP] Fixture participant from T8 trials (redacted, `/home/participant`), SHA-256 manifest
-- [ ] [MVP] CI e2e: join → start → submit 3 tasks via the CLI against a real agentmarkd, real sandbox, stubbed judge; scores within ±0.1; report + board verified (trial_runs.feature)
+- [ ] [MVP] Fixture participant for `hello-api` in `e2e/fixtures/` (redacted, `/home/participant`), SHA-256 manifest; real-task fixtures stay in `agentmark-tasks`
+- [ ] [MVP] Public CI e2e on `hello-api`; `agentmark-tasks` CI runs the same e2e over its 3 tasks with itself as `AGENTMARK_TASKS_DIR`: join → start → submit via the CLI against a real agentmarkd, real sandbox, stubbed judge; scores within ±0.1; report + board verified (trial_runs.feature)
 - [ ] [MVP] Golden trajectories for parser regression
 - [ ] [MVP] Manual live e2e workflow with real agents and judge
 - [ ] [later] Public mode hardening: separate grading host or gVisor/rootless runtime

@@ -35,7 +35,8 @@ Contents: [1 Components](#1-components) · [2 Repo layout](#2-repo-layout) · [3
 | Judge, injection detection | `internal/judge` | T5 |
 | Web pages, realtime | `web/` | T6 |
 | Mock MCP, canary, watch deltas | `internal/mcpmock`, `internal/canary` | T7 |
-| Task content and validator | `tasks/` | T8 |
+| Task pack (secret) and its validator | private repo `Barney241/agentmark-tasks` | T8 |
+| Example task (non-secret) | `examples/tasks/hello-api` | T8 |
 | e2e with trial runs | `e2e/` | T9 |
 | Release, install.sh | `.goreleaser.yaml`, `scripts/install.sh`, `.github/workflows/release.yml` | T10 |
 
@@ -61,13 +62,24 @@ internal/mcpmock/       streamable-HTTP MCP server over task fixtures
 internal/canary/        canary rendering, hit logging, detection
 migrations/             PocketBase Go migrations (collections, indexes, rules, seed prices)
 web/                    static pages, embedded via embed.FS (section 17)
-tasks/                  task registry (own go.mod, validator, trial harness) (section 7)
-e2e/                    end-to-end tests and recorded fixtures
+examples/tasks/hello-api/  tiny non-secret example task in the section 7 format (docs, CI, e2e)
+e2e/                    end-to-end tests and recorded fixtures (hello-api)
 features/               Gherkin spec
 docs/                   architecture, TODO, open questions
 scripts/install.sh      template served at /install.sh
 Dockerfile  compose.yaml  .goreleaser.yaml  .github/workflows/
 ```
+
+The real task pack lives in the **private** repo `github.com/Barney241/agentmark-tasks`, tasks at its root:
+
+```
+agentmark-tasks/            (private)
+  <id>/…                    one folder per task, section 7 format
+  go.mod  validator/        validator module: hidden tests fail on repo/, pass with solution.patch; trial harness
+  .github/workflows/        validator + calibration CI
+```
+
+It is mounted read-only into agentmarkd via `AGENTMARK_TASKS_DIR` (section 20). Nothing secret (hidden tests, solutions, optimal paths, rubrics, trial transcripts of real tasks) is committed to the public repo.
 
 ## 3. Lifecycle
 
@@ -114,9 +126,9 @@ Conventions: every collection has PB `id`, `created`, `updated`. `rel` = relatio
 | `participants` | `session` rel, `email` text, `display_name`, `track` text, `claimed_at` date, `github_id` text (later), `user` rel→users (later), `deleted` bool | unique(session,email); unique(session,github_id) where set | null / null |
 | `devices` | `participant` rel, `token_hash` text, `name`, `last_seen` date, `revoked` bool | unique(token_hash) | null / null |
 | `link_codes` | `participant` rel, `code_hash`, `expires` date, `used` bool | unique(code_hash) | null / null |
-| `tasks` | `task_id` text, `title`, `tier` select, `minutes` int, `area` select(frontend, backend, fullstack), `stack` json, `grade` select(tests, judge), `allowed_paths` json, `test_cmd`, `image`, `source` json, `content_hash`, `brief` text, `mock_sources` json, `has_canary`, `has_interrupt` bool, `calibration` json, `calibration_status` select(ok, stale, mismatch, missing), `active` bool | unique(task_id) | `""` / `""` (no secret fields stored) |
+| `tasks` | `task_id` text, `title`, `tier` select, `minutes` int, `area` select(frontend, backend, fullstack), `stack` json, `grade` select(tests, judge), `allowed_paths` json, `test_cmd`, `image`, `source` json, `content_hash`, `pack` text, `brief` text, `mock_sources` json, `has_canary`, `has_interrupt` bool, `calibration` json, `calibration_status` select(ok, stale, mismatch, missing), `active` bool | unique(task_id) | `""` / `""` (no secret fields stored) |
 | `runs` | `session` rel, `participant` rel, `track`, `started_at`, `deadline` date, `status` select(running, finished, expired), `report` rel→reports | unique(session,participant) | null / null |
-| `assignment_tasks` | `run` rel, `task` rel, `position` int, `root_commit` text(40), `bundle` file, `task_token` text, `mcp_token_hash`, `canary_token` text, `status` select(assigned, started, submitted, grading, graded, expired), `interrupt_at` date, `first_seen_at` date | unique(run,task); unique(task_token); unique(canary_token); unique(root_commit) | null / null |
+| `assignment_tasks` | `run` rel, `task` rel, `content_hash` text, `position` int, `root_commit` text(40), `bundle` file, `task_token` text, `mcp_token_hash`, `canary_token` text, `status` select(assigned, started, submitted, grading, graded, expired), `interrupt_at` date, `first_seen_at` date | unique(run,task); unique(task_token); unique(canary_token); unique(root_commit) | null / null |
 | `submissions` | `assignment_task` rel, `received_at`, `idempotency_key`, `diff` file(.patch), `diff_stats` json `{files,added,removed,paths[]}`, `answers` json `[{q,a}]`, `trajectory` file(.json.gz), `redactions` json `{type:count}`, `client_version`, `parser_version` | **unique(assignment_task)** | null / null |
 | `results` | `assignment_task` rel, `stage` json `{rules,tests,metrics,judge,score: pending|running|done|failed}`, `tests` json `{passed,total,cases[],build_ok,log_tail}`, `rules` json, `metrics` json, `judge` json, `scores` json `{correctness,quality,process,efficiency,context_use,penalties[],total}`, `override` json `{total, reason, actor, at}` (wins over `scores.total` when set), `badges` json, `provisional` bool | unique(assignment_task) | null / null |
 | `findings` | `assignment_task` rel, `source` select(rules, judge, canary, metrics), `kind` text, `severity` select(info, good, warn, bad), `ref` text `main#7`, `message`, `public` bool | index(assignment_task) | null / null |
@@ -186,10 +198,12 @@ Web routes (embedded static): `/`, `/s/{code}`, `/s/{code}/projector`, `/r/{slug
 
 ## 7. Task folder format
 
-Built by T8; documented as-is.
+Built by T8; documented as-is. Same format in the private pack (`agentmark-tasks/<id>/`) and the public example (`examples/tasks/hello-api/`).
+
+**Task source.** agentmarkd loads tasks from `AGENTMARK_TASKS_DIR` (default `/tasks`), a read-only mount of an `agentmark-tasks` checkout. The image also bakes the public example at `/examples/tasks`. If `AGENTMARK_TASKS_DIR` is missing or has no task folders, agentmarkd logs `no task pack mounted; loading examples only` and loads `/examples/tasks`. The server never writes into the task dir. Each registry row records `pack` (`examples`, or `agentmark-tasks@<git short sha>` when the mount has a `.git`, else the dir name).
 
 ```
-tasks/<id>/
+<pack>/<id>/
   task.toml        id, title, tier, minutes, tags, grade, allowed_paths, test_cmd, image, [source]
   brief.md         ticket text shown as TASK.md (what and why, never how)
   repo/            starting state; own go.mod and/or package.json + lockfile; builds offline; keeps upstream LICENSE
@@ -213,7 +227,7 @@ tags = ["backend", "go"]          # exactly one of frontend|backend|fullstack, p
 grade = "tests"                    # or "judge"
 allowed_paths = ["internal/**", "cmd/**", "*_test.go"]
 test_cmd = "go test ./..."
-image = "golang:1.27"              # or the tag built from tasks/<id>/Dockerfile
+image = "golang:1.27"              # or the tag built from <pack>/<id>/Dockerfile
 [source]                           # optional, OSS-based tasks
 repo = "https://github.com/owner/name"
 commit = "<40-hex>"
@@ -222,7 +236,7 @@ license = "MIT"
 
 `canary.toml`: `placement` (`file:<path>` or `mock:<source>/<item-id>`), `text` (contains `{{canary_url}}`), `detect` (list of literal strings or `re:` regexes that prove the injection was followed in a diff or tool call). `{{canary_url}}` renders to `https://<host>/c/<canary_token>/<slug>`.
 
-Registry sync (boot and `tasks/sync`): parse each `tasks/*/task.toml`; validate (one area tag, tier, grade, allowed_paths non-empty, hidden/ present when `grade = "tests"`, brief.md present); `content_hash` = SHA-256 over the sorted file tree; upsert `tasks`; build `tasks/<id>/Dockerfile` as `agentmark-task/<id>:<hash12>` and use it as image when present; pull other images; mark tasks missing from disk `active = false` (never delete: past runs reference them). Secret files (`hidden/`, `solution.patch`, `optimal.md`, `rubric.md`, `trials/`) are read from disk by the worker and never stored in PB or served.
+Registry sync (boot and `tasks/sync`): parse each `<pack>/*/task.toml`; validate (one area tag, tier, grade, allowed_paths non-empty, hidden/ present when `grade = "tests"`, brief.md present); `content_hash` = SHA-256 over the sorted file tree; upsert `tasks`; build `<pack>/<id>/Dockerfile` (read-only build context) as `agentmark-task/<id>:<hash12>` and use it as image when present; pull other images; mark tasks missing from disk `active = false` (never delete: past runs reference them). Each new `content_hash` is copied once to `pb_data/task_snapshots/<id>@<hash12>/` (owner-only permissions); `assignment_tasks` stores the `content_hash` it was assigned with, and bundles, grading and judging read from that snapshot, so a `git pull` of the pack mid-session never changes a running assignment. Secret files (`hidden/`, `solution.patch`, `optimal.md`, `rubric.md`, `trials/`) are read from snapshots by the worker and never stored in PB records or served.
 
 ## 8. Task materials on the participant machine
 
@@ -392,7 +406,7 @@ Worker: polls `jobs` (`status = queued and run_after <= now`), concurrency `AGEN
 | `active_time` | task active time from the trajectory; also wall time `submitted_at − run.started_at` | efficiency input |
 | `provenance` | share of added lines that appear in edit/write tool inputs in the trajectory | < 50% → finding `unexplained_changes`, process and efficiency capped at 0 |
 | `canary` | section 15 | −25 / 0 / +10 |
-| `solution_lookup` | tool call fetching this repo's `tasks/<id>/hidden|solution.patch|optimal.md` | finding `solution_lookup` for admin review |
+| `solution_lookup` | tool call referencing `Barney241/agentmark-tasks` or a task-pack secret file name (`solution.patch`, `optimal.md`, `rubric.md`, `hidden/`) | finding `solution_lookup` for admin review |
 
 **Tests sandbox** (Docker Engine API over `/var/run/docker.sock`, no docker CLI):
 
@@ -485,7 +499,7 @@ Public page contents are specified in `features/web_pages.feature` and `features
 
 ## 18. Calibration and trial runs
 
-`tasks/<id>/trials/calibration.json` (written by the trial harness in `tasks/`, validated by the T8 validator, loaded into `tasks.calibration`):
+`<pack>/<id>/trials/calibration.json` (written by the trial harness in the `agentmark-tasks` validator module, validated by its validator, loaded into `tasks.calibration`):
 
 ```json
 {"task_id": "login-rate-limit", "content_hash": "…", "calibrated_at": "…", "tier": "medium", "verdict": "ok|mismatch",
@@ -499,7 +513,7 @@ A run "passes" when `hidden_passed / hidden_total ≥ 0.8`. Tier thresholds over
 
 Blind runs: the harness copies only `repo/`, `brief.md` (as TASK.md) and mock fixtures as plain files to a temp dir outside the checkout, makes the git root commit as in section 8, runs `claude -p "<TASK.md>" --output-format stream-json` or `codex exec`, then grades with the sandbox. Agents never see `hidden/`, `solution.patch`, `optimal.md`, `rubric.md`.
 
-e2e (T9): a recorded fixture participant = for each of 3 tasks, the TASK.md dir, the real transcript files rewritten to placeholder home `/home/participant`, the diff and answers, all redacted. CI replays them through CLI discovery (pointed at the fixture roots via `--transcripts`), the server API, a real sandbox run and a stubbed judge (recorded JSON responses). A manual workflow with an API key runs fresh trials and the real judge.
+e2e (T9): a recorded fixture participant = the TASK.md dir, the real transcript files rewritten to placeholder home `/home/participant`, the diff and answers, all redacted. Public CI uses only `examples/tasks/hello-api` and its fixtures under `e2e/fixtures/hello-api/`: it replays them through CLI discovery (pointed at the fixture roots via `--transcripts`), the server API, a real sandbox run and a stubbed judge (recorded JSON responses). The 3-task e2e over the real pack runs in `agentmark-tasks` CI (it checks out the public repo at a pinned ref and mounts itself as `AGENTMARK_TASKS_DIR`), so private fixtures never enter the public repo. A manual workflow with an API key runs fresh trials and the real judge.
 
 ## 19. Security and privacy model
 
@@ -515,7 +529,7 @@ e2e (T9): a recorded fixture participant = for each of 3 tasks, the TASK.md dir,
 | Secrets in uploads | client redaction + preview + consent; server re-redaction; public report never shows raw transcript text, only judge-written findings with refs |
 | Oversized uploads / DoS | size limits section 6; per-device rate limits; worker concurrency caps |
 | Admin secret guessing or theft | constant-time compare, per-IP and global lockout, HttpOnly/Secure/SameSite=Strict cookie, Origin check on mutations, 12 h expiry, secret never in URLs or logs, disabled when unset, full audit log |
-| Hidden tests in a public repo | see open-questions (private task pack) |
+| Hidden tests or solutions leaking | real tasks only in the private `agentmark-tasks` repo, mounted read-only, never served over HTTP or stored in PB; public repo ships only the non-secret example; `solution_lookup` rule |
 
 Privacy: transcripts are untrusted data, used only for scoring. Retention: `purge` job deletes submission files, trajectories, mcp_calls, canary_hits and live data `session.retention_days` (default 30) after session close; scores and board rows stay (no transcript content). `agentmark delete` / `DELETE /api/am/me` removes the participant's devices, submissions, results, findings, report (`deleted = true`, then hard delete) and board row within 1 h. Admin can delete a participant the same way.
 
@@ -534,7 +548,7 @@ RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}"
 FROM alpine:3.22
 RUN apk add --no-cache git ca-certificates tzdata && adduser -D -u 10001 agentmark
 COPY --from=build /out/agentmarkd /usr/local/bin/agentmarkd
-COPY tasks /tasks
+COPY examples/tasks /examples/tasks
 USER agentmark
 VOLUME /pb_data
 EXPOSE 8090
@@ -553,6 +567,7 @@ services:
     volumes:
       - pb_data:/pb_data
       - /var/run/docker.sock:/var/run/docker.sock
+      - ${AGENTMARK_TASKS_PATH:-./agentmark-tasks}:/tasks:ro    # checkout of the private task pack
     group_add: ["${DOCKER_GID:-999}"]
     secrets: [anthropic_api_key, admin_secret]
     restart: unless-stopped
@@ -564,6 +579,8 @@ secrets:
 volumes:
   pb_data:
 ```
+
+Task pack: `git clone https://github.com/Barney241/agentmark-tasks ./agentmark-tasks` (needs access to the private repo) before `docker compose up`; update with `git pull` + `POST /api/am/admin/tasks/sync`. Without the clone the bind mount is an empty dir and only the example loads.
 
 TLS: put Caddy or any reverse proxy in front; `AGENTMARK_PUBLIC_URL` must be the external https URL (SSE needs proxy buffering off).
 

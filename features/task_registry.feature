@@ -1,8 +1,12 @@
 Feature: Task registry
-  Tasks live in tasks/<id>/ and are synced into the registry. Each task has one area tag and stack tags.
+  Real tasks live in the private repo agentmark-tasks (<id>/ at its root), mounted read-only at AGENTMARK_TASKS_DIR.
+  The public repo ships only the non-secret example examples/tasks/hello-api. Each task has one area tag and stack tags.
+
+  Background:
+    Given AGENTMARK_TASKS_DIR is "/tasks", a read-only mount of an agentmark-tasks checkout
 
   Scenario: Sync loads a valid task
-    Given "tasks/login-rate-limit/task.toml" with tier "medium", minutes 20, tags ["backend","go"], grade "tests"
+    Given "/tasks/login-rate-limit/task.toml" with tier "medium", minutes 20, tags ["backend","go"], grade "tests"
     And the folder has brief.md, repo/, hidden/, solution.patch, optimal.md and rubric.md
     When the server boots
     Then the registry has "login-rate-limit" with area "backend", stack ["go"], and a content hash
@@ -25,13 +29,13 @@ Feature: Task registry
       | canary.toml text lacks {{canary_url}}    | canary without url      |
 
   Scenario: Task with its own grading image
-    Given "tasks/table-a11y/Dockerfile" exists
+    Given "/tasks/table-a11y/Dockerfile" exists
     When tasks are synced
     Then image "agentmark-task/table-a11y:<hash12>" is built and recorded as the task image
 
   Scenario: Task removed from disk
     Given task "old-task" is referenced by past runs
-    When it is deleted from tasks/ and tasks are synced
+    When it is deleted from the task pack and tasks are synced
     Then the registry row is kept with active false
     And new sessions cannot select it
 
@@ -49,6 +53,32 @@ Feature: Task registry
     Given a task with source repo, commit and license "MIT"
     Then repo/LICENSE exists
     And the registry page shows the upstream repo and license
+
+  Scenario: No task pack mounted
+    Given "/tasks" is missing or contains no task folders
+    When the server boots
+    Then it logs "no task pack mounted; loading examples only"
+    And the registry has only "hello-api" with pack "examples"
+
+  Scenario: Pack version is recorded
+    Given the mount is a git checkout of agentmark-tasks at commit "a1b2c3d"
+    When tasks are synced
+    Then every synced task has pack "agentmark-tasks@a1b2c3d"
+
+  Scenario: The task dir is never written
+    Given the mount is read-only
+    When tasks are synced and task images are built
+    Then sync succeeds and no file under "/tasks" is created or changed
+
+  Scenario: Updating the pack
+    Given the organizer ran "git pull" in the agentmark-tasks checkout
+    When the admin triggers task sync
+    Then changed tasks get a new content hash, a new snapshot under pb_data/task_snapshots and stale calibration
+    And assignments already made keep grading against the snapshot of the hash they were assigned
+
+  Scenario: Public repo has no secret task content
+    When CI scans the public agentmark repo
+    Then the only task folder is "examples/tasks/hello-api"
 
   Scenario: Secret files are never served
     When anyone requests a path under a task's hidden/, solution.patch, optimal.md, rubric.md or trials/ over HTTP

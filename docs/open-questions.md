@@ -2,7 +2,7 @@
 
 Each item states the question, what the spec assumes today, and the recommendation. Items marked **(product)** need the owner's call; the rest are engineering defaults that can change without touching the spec's shape.
 
-1. **Hidden tests and solutions are in a public repo. (product)** `tasks/<id>/hidden`, `solution.patch`, `optimal.md` and `rubric.md` are readable on GitHub, so an agent can look them up. Spec today: `solution_lookup` rule flags it for admin review. **Recommend:** keep a few sample tasks public; ship workshop tasks as a private task pack mounted via `AGENTMARK_TASKS_DIR`; keep the lookup rule.
+1. ~~**Hidden tests and solutions are in a public repo.**~~ **Resolved (user):** real tasks live in the private repo `Barney241/agentmark-tasks` (tasks at its root plus a validator module), mounted read-only via `AGENTMARK_TASKS_DIR`; the public repo ships only `examples/tasks/hello-api`. The `solution_lookup` rule stays as a tripwire. See architecture §2, §7, §20.
 
 2. **How a participant proves a roster identity. (product)** Spec today: session join code + roster email, first claim wins, admin can reset. Weak against someone typing a colleague's email first. **Recommend:** keep for MVP (in-room workshop, admin sees claims live); add an optional per-row PIN column in the roster CSV later.
 

@@ -26,11 +26,17 @@ Feature: Deployment
 
   Scenario: Single binary
     Then agentmarkd embeds PocketBase, the API, worker, grader, judge, mock MCP, canary and the static web
-    And the runtime image contains only agentmarkd, git, ca-certificates, tzdata and /tasks
+    And the runtime image contains only agentmarkd, git, ca-certificates, tzdata and the example task at /examples/tasks
 
-  Scenario: Private task pack
-    Given AGENTMARK_TASKS_DIR points at a mounted directory
-    Then tasks load from there instead of the baked /tasks
+  Scenario: Private task pack mounted read-only
+    Given "./agentmark-tasks" is a clone of the private repo github.com/Barney241/agentmark-tasks
+    When I run "docker compose up -d"
+    Then compose mounts it at "/tasks" read-only and AGENTMARK_TASKS_DIR "/tasks" loads its tasks
+
+  Scenario: Compose without the private pack
+    Given "./agentmark-tasks" does not exist
+    When I run "docker compose up -d"
+    Then agentmarkd starts with only the example task and logs "no task pack mounted; loading examples only"
 
   Scenario: Release
     When a tag "v0.3.0" is pushed
