@@ -32,6 +32,7 @@ func useSandbox(app core.App) error {
 		logx.Warn(app, "grading sandbox unavailable", "error", err.Error())
 		return nil
 	}
+	docker.Origin = ServerOrigin
 	Default.Use(Sandbox{Docker: docker})
 	taskreg.Images = ImageProvider{Docker: docker}
 	ctx, cancel := context.WithTimeout(context.Background(), orphanSweepTimeout)

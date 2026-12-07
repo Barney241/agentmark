@@ -142,6 +142,14 @@ func (o *Origin) Build(ctx context.Context, request WorkspaceRequest) (Workspace
 			workspace.ApplyError = err.Error()
 			return workspace, nil
 		}
+		if problem, err := o.appliedChangeProblem(ctx, repo, request.Diff); err != nil || problem != "" {
+			if err != nil {
+				return Workspace{}, err
+			}
+			workspace.Applied = false
+			workspace.ApplyError = problem
+			return workspace, nil
+		}
 	}
 	restored, err := o.resetProtected(ctx, repo, request.ProtectedPaths)
 	if err != nil {
@@ -169,6 +177,39 @@ func (o *Origin) Build(ctx context.Context, request WorkspaceRequest) (Workspace
 	}
 	workspace.Tar = tar
 	return workspace, nil
+}
+
+var unsafeEntryModes = map[string]string{"120000": "a symlink", "160000": "a submodule"}
+
+func (o *Origin) appliedChangeProblem(ctx context.Context, repo gitRepo, diff []byte) (string, error) {
+	raw, err := repo.run(ctx, nil, nil, "diff", "--cached", "--raw", "--no-renames", "-z", o.RootCommit)
+	if err != nil {
+		return "", err
+	}
+	applied := map[string]bool{}
+	fields := strings.Split(strings.TrimSuffix(string(raw), "\x00"), "\x00")
+	for i := 0; i+1 < len(fields); i += 2 {
+		meta := strings.Fields(strings.TrimPrefix(fields[i], ":"))
+		path := fields[i+1]
+		if len(meta) >= 2 {
+			if kind, unsafe := unsafeEntryModes[meta[1]]; unsafe {
+				return fmt.Sprintf("diff adds %s at %s", kind, path), nil
+			}
+		}
+		applied[path] = true
+	}
+	parsed := map[string]bool{}
+	for _, change := range ParseDiff(diff) {
+		for _, path := range change.Paths() {
+			parsed[path] = true
+		}
+	}
+	for path := range applied {
+		if !parsed[path] {
+			return fmt.Sprintf("diff changes %s under a path the diff headers do not name", path), nil
+		}
+	}
+	return "", nil
 }
 
 func (o *Origin) resetProtected(ctx context.Context, repo gitRepo, patterns []string) ([]string, error) {

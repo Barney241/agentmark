@@ -2,6 +2,7 @@ package grade
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 
@@ -67,6 +68,11 @@ func RulesJob(ctx context.Context, app core.App, job *core.Record) error {
 		Trajectory: m.Trajectory,
 	})
 	return app.RunInTransaction(func(tx core.App) error {
+		duplicates, err := reportedDuplicates(tx, atID)
+		if err != nil {
+			return err
+		}
+		results.TestTamper = append(results.TestTamper, DuplicateEvidence(duplicates)...)
 		if err := store.UpdateResult(tx, atID, map[string]any{"rules": results}); err != nil {
 			return err
 		}
@@ -139,6 +145,21 @@ func TestResultsOf(graded Graded) (model.TestResults, []Finding) {
 		findings = append(findings, Finding{Source: model.FindingRules, Kind: FindingKindBuild, Severity: model.SeverityBad, Message: MessageBuildFailed, Public: true})
 	}
 	return tests, findings
+}
+
+func reportedDuplicates(app core.App, atID string) ([]string, error) {
+	result, err := app.FindFirstRecordByFilter("results", "assignment_task = {:at}", dbx.Params{"at": atID})
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var tests model.TestResults
+	if err := result.UnmarshalJSONField("tests", &tests); err != nil {
+		return nil, nil
+	}
+	return tests.Duplicates, nil
 }
 
 func recordDuplicates(app core.App, atID string, duplicates []string) error {

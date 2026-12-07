@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"net"
 	"net/http"
 	"net/url"
@@ -23,6 +24,8 @@ import (
 const (
 	dockerAPI         = "/v1.43"
 	JobLabel          = "agentmark.job"
+	OriginLabel       = "agentmark.origin"
+	ServerOrigin      = "server"
 	stdoutStream      = 1
 	stderrStream      = 2
 	frameHeaderLength = 8
@@ -31,6 +34,7 @@ const (
 var ErrDockerUnavailable = errors.New("docker unavailable")
 
 type Docker struct {
+	Origin string
 	socket string
 	client *http.Client
 }
@@ -157,10 +161,23 @@ func (d *Docker) create(ctx context.Context, config ContainerConfig) (string, er
 	var created struct {
 		ID string `json:"Id"`
 	}
+	config.Labels = d.originLabelled(config.Labels)
 	if err := d.call(ctx, http.MethodPost, "/containers/create", config, &created); err != nil {
 		return "", err
 	}
 	return created.ID, nil
+}
+
+func (d *Docker) originLabelled(labels map[string]string) map[string]string {
+	if d.Origin == "" {
+		return labels
+	}
+	tagged := maps.Clone(labels)
+	if tagged == nil {
+		tagged = map[string]string{}
+	}
+	tagged[OriginLabel] = d.Origin
+	return tagged
 }
 
 func (d *Docker) start(ctx context.Context, id string) error {
@@ -276,7 +293,7 @@ func demultiplex(r io.Reader, stdout, stderr io.Writer) error {
 }
 
 func (d *Docker) RemoveOrphans(ctx context.Context) (int, error) {
-	filters, _ := json.Marshal(map[string][]string{"label": {JobLabel}})
+	filters, _ := json.Marshal(map[string][]string{"label": {JobLabel, OriginLabel + "=" + ServerOrigin}})
 	var containers []struct {
 		ID string `json:"Id"`
 	}

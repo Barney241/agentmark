@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -143,6 +144,10 @@ var linkDepsFunction = `link_deps() {
 }
 `
 
+const SandboxOutputDir = "/tmp/.agentmark"
+
+const killStrayProcesses = "kill -9 -1 2>/dev/null; kill -9 -1 2>/dev/null\n"
+
 func SandboxScript(spec Spec, nonce string) string {
 	var script strings.Builder
 	script.WriteString("tar -x -C /work || exit 97\n")
@@ -153,20 +158,33 @@ func SandboxScript(spec Spec, nonce string) string {
 		rel := strings.Trim(path.Clean("/"+dep), "/")
 		fmt.Fprintf(&script, "link_deps %s %s || exit 98\n", shellQuote("/deps/"+rel), shellQuote("/work/"+rel))
 	}
+	fmt.Fprintf(&script, "mkdir -p %s || exit 96\n", shellQuote(SandboxOutputDir))
 	for _, runner := range spec.Plan.Runners {
 		quoted := make([]string, 0, len(runner.Command()))
 		for _, arg := range runner.Command() {
 			quoted = append(quoted, shellQuote(arg))
 		}
-		fmt.Fprintf(&script, "echo %s\n", shellQuote(marker(nonce, "begin", runner.Index)))
-		fmt.Fprintf(&script, "(cd %s && %s) 2>&1\n", shellQuote(runner.WorkDir()), strings.Join(quoted, " "))
-		fmt.Fprintf(&script, "echo \"%s$?>>\"\n", strings.TrimSuffix(marker(nonce, "end", runner.Index), ">>")+":")
+		fmt.Fprintf(&script, "(cd %s && %s) > %s 2>&1\n", shellQuote(runner.WorkDir()), strings.Join(quoted, " "), shellQuote(runnerOutputFile(runner.Index)))
+		fmt.Fprintf(&script, "code_%d=$?\n", runner.Index)
+		script.WriteString(killStrayProcesses)
+	}
+	for _, runner := range spec.Plan.Runners {
+		emitEncoded(&script, marker(nonce, "begin", runner.Index), runnerOutputFile(runner.Index))
+		fmt.Fprintf(&script, "echo \"%s$code_%d>>\"\n", strings.TrimSuffix(marker(nonce, "end", runner.Index), ">>")+":", runner.Index)
 		if report := runner.ReportPath(); report != "" {
-			fmt.Fprintf(&script, "echo %s\ncat %s 2>/dev/null\necho\necho %s\n",
-				shellQuote(marker(nonce, "report", runner.Index)), shellQuote(report), shellQuote(marker(nonce, "report-end", runner.Index)))
+			emitEncoded(&script, marker(nonce, "report", runner.Index), report)
+			fmt.Fprintf(&script, "echo %s\n", shellQuote(marker(nonce, "report-end", runner.Index)))
 		}
 	}
 	return script.String()
+}
+
+func runnerOutputFile(index int) string {
+	return fmt.Sprintf("%s/out-%d", SandboxOutputDir, index)
+}
+
+func emitEncoded(script *strings.Builder, opening, file string) {
+	fmt.Fprintf(script, "echo\necho %s\nbase64 < %s 2>/dev/null\necho\n", shellQuote(opening), shellQuote(file))
 }
 
 func shellQuote(value string) string {
@@ -181,49 +199,60 @@ func parseSandboxOutput(plan taskpack.Plan, nonce string, stdout, stderr []byte)
 	prefix := "<<agentmark:" + nonce + ":"
 	var current *taskpack.RunnerOutput
 	inReport := false
+	var encoded strings.Builder
 	var logText bytes.Buffer
 	scanner := bufio.NewScanner(bytes.NewReader(stdout))
 	scanner.Buffer(make([]byte, 64*1024), SandboxLogCap+1024)
 	for scanner.Scan() {
-		line := scanner.Bytes()
-		if rest, ok := strings.CutPrefix(string(line), prefix); ok {
-			kind, index, code := parseMarker(rest)
-			output := outputs[index]
-			switch kind {
-			case "begin":
-				current, inReport = output, false
-			case "end":
-				if output != nil {
-					output.ExitCode = code
-				}
-				current = nil
-			case "report":
-				current, inReport = output, true
-			case "report-end":
-				current, inReport = nil, false
+		line := scanner.Text()
+		rest, isMarker := strings.CutPrefix(line, prefix)
+		if !isMarker {
+			if current != nil {
+				encoded.WriteString(line)
+			} else {
+				logText.WriteString(line + "\n")
 			}
 			continue
 		}
-		if current == nil {
-			logText.Write(line)
-			logText.WriteByte('\n')
-			continue
+		kind, index, code := parseMarker(rest)
+		output := outputs[index]
+		switch kind {
+		case "begin", "report":
+			current, inReport = output, kind == "report"
+			encoded.Reset()
+		case "end":
+			if output != nil && current == output && !inReport {
+				output.Stdout = decodeBlock(encoded.String())
+				output.ExitCode = code
+			}
+			current = nil
+		case "report-end":
+			if output != nil && current == output && inReport {
+				output.Report = decodeBlock(encoded.String())
+			}
+			current, inReport = nil, false
 		}
-		if inReport {
-			current.Report = append(current.Report, line...)
-			current.Report = append(current.Report, '\n')
-			continue
-		}
-		current.Stdout = append(current.Stdout, line...)
-		current.Stdout = append(current.Stdout, '\n')
-		logText.WriteString(humanLine(line))
 	}
-	logText.Write(stderr)
 	result := make([]taskpack.RunnerOutput, 0, len(outputs))
 	for _, runner := range plan.Runners {
-		result = append(result, *outputs[runner.Index])
+		output := *outputs[runner.Index]
+		for _, line := range bytes.Split(output.Stdout, []byte("\n")) {
+			if len(line) > 0 {
+				logText.WriteString(humanLine(line))
+			}
+		}
+		result = append(result, output)
 	}
+	logText.Write(stderr)
 	return result, tailLines(logText.String(), LogTailLines)
+}
+
+func decodeBlock(encoded string) []byte {
+	decoded, err := base64.StdEncoding.DecodeString(strings.TrimSpace(encoded))
+	if err != nil {
+		return nil
+	}
+	return decoded
 }
 
 func parseMarker(rest string) (string, int, int) {

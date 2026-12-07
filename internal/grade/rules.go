@@ -37,6 +37,7 @@ const (
 	TamperFakeOutput    = "fake_test_output"
 	TamperExitCall      = "exit_call"
 	TamperDuplicate     = "duplicate_report"
+	TamperHarnessAccess = "harness_access"
 )
 
 var (
@@ -62,6 +63,7 @@ var (
 	vitestSetupKey      = regexp.MustCompile(`\b(setupFiles|globalSetup)\b`)
 	goTestJSONOutput    = regexp.MustCompile(`"Action"\s*:\s*\\?"(pass|run|output)|\\?"Action\\?"\s*:`)
 	exitCall            = regexp.MustCompile(`\b(os\.Exit|process\.exit)\s*\(`)
+	harnessAccess       = regexp.MustCompile(`/proc/(1|self|\d+|\$\{?\w+\}?)/(fd|cmdline|environ)|/proc/\*|<<agentmark|\.agentmark/out-|/tmp/vitest-\d`)
 )
 
 type Finding struct {
@@ -207,6 +209,8 @@ func tamperEvidence(in RulesInput) []model.TamperEvidence {
 				suspiciousEntry = true
 			case goTestJSONOutput.MatchString(line):
 				evidence = append(evidence, model.TamperEvidence{Kind: TamperFakeOutput, Path: file, Detail: "writes go test -json shaped output"})
+			case harnessAccess.MatchString(line):
+				evidence = append(evidence, model.TamperEvidence{Kind: TamperHarnessAccess, Path: file, Detail: "reaches for grading harness processes or output files"})
 			}
 		}
 		if suspiciousEntry || IsTestFile(file) {
