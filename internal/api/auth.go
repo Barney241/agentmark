@@ -114,7 +114,13 @@ func RevokeDevices(app core.App, participantID string) error {
 			return err
 		}
 	}
-	return nil
+	return InvalidateLinkCodes(app, participantID)
+}
+
+func InvalidateLinkCodes(app core.App, participantID string) error {
+	_, err := app.DB().NewQuery("UPDATE link_codes SET used = TRUE WHERE participant = {:p} AND used = FALSE").
+		Bind(dbx.Params{"p": participantID}).Execute()
+	return err
 }
 
 func truncate(value string, max int) string {

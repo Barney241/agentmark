@@ -170,18 +170,37 @@ func expireAssignment(app core.App, c assignmentContext) (bool, error) {
 	return true, finishRunIfDone(app, c.run)
 }
 
-func ExpireRunAssignments(app core.App, run *core.Record) error {
-	assignments, err := app.FindRecordsByFilter("assignment_tasks", "run = {:r}", "position", 0, 0, dbx.Params{"r": run.Id})
+func CloseRun(app core.App, run *core.Record, closedAt time.Time) error {
+	if run.GetDateTime("deadline").Time().After(closedAt) {
+		run.Set("deadline", closedAt)
+		if err := app.Save(run); err != nil {
+			return err
+		}
+	}
+	expireAt := run.GetDateTime("deadline").Time().Add(UploadGrace)
+	assignments, err := app.FindRecordsByFilter("assignment_tasks", "run = {:r}", "", 0, 0, dbx.Params{"r": run.Id})
 	if err != nil {
 		return err
 	}
 	for _, assignment := range assignments {
-		c, err := loadAssignmentContext(app, assignment.Id)
+		status := assignment.GetString("status")
+		if isSubmitted(status) || status == string(model.AssignmentExpired) {
+			continue
+		}
+		queued, err := app.FindRecordsByFilter("jobs", "assignment_task = {:a} && status = 'queued' && kind = 'expire'", "", 0, 0, dbx.Params{"a": assignment.Id})
 		if err != nil {
 			return err
 		}
-		if _, err := expireAssignment(app, c); err != nil {
-			return err
+		if len(queued) == 0 {
+			if err := QueueJob(app, model.JobExpire, assignment.Id, expireAt, nil); err != nil {
+				return err
+			}
+		}
+		for _, job := range queued {
+			job.Set("run_after", expireAt)
+			if err := app.Save(job); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

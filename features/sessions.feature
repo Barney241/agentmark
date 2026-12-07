@@ -88,13 +88,15 @@ Feature: Sessions
 
   Scenario: Config is locked once a run exists
     Given Ada started
-    When the admin changes n_tasks, seed, tier_mix, task pool or tag filter
+    When the admin changes n_tasks, seed, tier_mix, task pool, tag filter, track_choice or tracks
     Then the change is rejected with "locked_after_start"
     And time box and closes_at can still be extended
 
   Scenario: Session close freezes scores
     When the admin closes the session
-    Then all running runs end, unsubmitted tasks expire, efficiency medians are final and scores stop being provisional
+    Then every running run's deadline becomes the close time
+    And an upload within 120 s of the close is still accepted
+    And after the grace all running runs end, unsubmitted tasks expire, efficiency medians are final and scores stop being provisional
 
   Scenario: Task setup runs before the clock starts
     Given task "login-rate-limit" has setup "touch .setup-done" with setup_minutes 5

@@ -88,6 +88,10 @@ func randomCode(chars int) string {
 	return crockford.EncodeToString(randomBytes(chars))[:chars]
 }
 
+const ParticipantHandlePrefix = "Participant "
+
+func NewParticipantHandle() string { return ParticipantHandlePrefix + randomCode(4) }
+
 func NewJoinCode() string { return randomCode(4) + "-" + randomCode(4) }
 
 func normalizeCode(code string) string {

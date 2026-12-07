@@ -115,7 +115,13 @@ func revokeDevice(e *core.RequestEvent) error {
 	}
 	before := snapshot(device, "revoked")
 	device.Set("revoked", true)
-	if err := e.App.Save(device); err != nil {
+	err = e.App.RunInTransaction(func(tx core.App) error {
+		if err := tx.Save(device); err != nil {
+			return err
+		}
+		return api.InvalidateLinkCodes(tx, device.GetString("participant"))
+	})
+	if err != nil {
 		return e.InternalServerError("", err)
 	}
 	if err := audit(e, "device.revoke", "devices/"+device.Id, before, snapshot(device, "revoked"), ""); err != nil {

@@ -19,6 +19,8 @@ const (
 	joinFailureWindow = time.Minute
 	authFailureTTL    = time.Hour
 	LinkCodeTTL       = 10 * time.Minute
+	LinkFailureLimit  = 30
+	linkFailureWindow = LinkCodeTTL
 )
 
 func init() {
@@ -211,9 +213,17 @@ func claimLink(e *core.RequestEvent) error {
 	if err := decodeJSON(e, &req); err != nil {
 		return fail(e, http.StatusBadRequest, ErrInvalidPayload, "invalid JSON body")
 	}
+	failureKey := ipKey(e, "link")
+	failures, err := recentFailures(e.App, model.AuthFailureLink, failureKey, linkFailureWindow)
+	if err != nil {
+		return e.InternalServerError("", err)
+	}
+	if failures >= LinkFailureLimit {
+		return fail(e, http.StatusTooManyRequests, ErrRateLimited, "too many failed link claims; wait a few minutes")
+	}
 	var token string
 	expired := false
-	err := e.App.RunInTransaction(func(tx core.App) error {
+	err = e.App.RunInTransaction(func(tx core.App) error {
 		row, err := tx.FindFirstRecordByFilter("link_codes", "code_hash = {:h}", dbx.Params{"h": Hash(normalizeLinkCode(req.Code))})
 		if errors.Is(err, sql.ErrNoRows) {
 			expired = true
@@ -242,7 +252,7 @@ func claimLink(e *core.RequestEvent) error {
 		return e.InternalServerError("", err)
 	}
 	if expired {
-		if err := recordFailure(e.App, model.AuthFailureLink, ipKey(e, "link")); err != nil {
+		if err := recordFailure(e.App, model.AuthFailureLink, failureKey); err != nil {
 			return e.InternalServerError("", err)
 		}
 		return fail(e, http.StatusGone, ErrExpired, "link code expired or already used")

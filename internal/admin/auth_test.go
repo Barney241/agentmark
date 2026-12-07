@@ -29,7 +29,7 @@ func TestParseRosterKeepsValidRowsAndExplainsRejects(t *testing.T) {
 	entries, result := ParseRoster(text)
 	want := []rosterEntry{
 		{line: 2, email: "ada@example.com", displayName: "Ada L.", track: "backend"},
-		{line: 3, email: "bob@example.com", displayName: "bob"},
+		{line: 3, email: "bob@example.com"},
 		{line: 8, email: "dan@example.com", displayName: strings.Repeat("d", maxActorNameLength)},
 	}
 	if len(entries) != len(want) {

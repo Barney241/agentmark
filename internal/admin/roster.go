@@ -1,10 +1,13 @@
 package admin
 
 import (
+	"cmp"
 	"encoding/csv"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -21,6 +24,7 @@ const (
 	ReasonDeletedRow     = "row was deleted"
 	ReasonDuplicateEmail = "duplicate email"
 	ReasonBadCSV         = "unreadable csv line"
+	ReasonUnknownTrack   = "unknown track"
 )
 
 func init() {
@@ -120,15 +124,23 @@ func importRoster(e *core.RequestEvent) error {
 	if err != nil {
 		return e.InternalServerError("", err)
 	}
+	tracks := api.TrackKeys(session)
 	err = e.App.RunInTransaction(func(tx core.App) error {
+		handles := handlesIn(tx, session.Id)
 		for _, entry := range entries {
+			if entry.track != "" && !slices.Contains(tracks, entry.track) {
+				result.Rejected = append(result.Rejected, Rejected{Line: entry.line, Reason: unknownTrackReason(entry.track, tracks)})
+				continue
+			}
 			existing, err := tx.FindFirstRecordByFilter("participants", "session = {:s} && email = {:e}", dbx.Params{"s": session.Id, "e": entry.email})
 			if err == nil {
 				if existing.GetBool("deleted") {
 					result.Rejected = append(result.Rejected, Rejected{Line: entry.line, Reason: ReasonDeletedRow})
 					continue
 				}
-				existing.Set("display_name", entry.displayName)
+				if entry.displayName != "" {
+					existing.Set("display_name", entry.displayName)
+				}
 				if entry.track != "" {
 					existing.Set("track", entry.track)
 				}
@@ -141,7 +153,7 @@ func importRoster(e *core.RequestEvent) error {
 			row := core.NewRecord(collection)
 			row.Set("session", session.Id)
 			row.Set("email", entry.email)
-			row.Set("display_name", entry.displayName)
+			row.Set("display_name", cmp.Or(entry.displayName, handles.next()))
 			row.Set("track", entry.track)
 			if err := tx.Save(row); err != nil {
 				return err
@@ -158,6 +170,34 @@ func importRoster(e *core.RequestEvent) error {
 		return e.InternalServerError("", err)
 	}
 	return e.JSON(http.StatusOK, result)
+}
+
+func unknownTrackReason(track string, tracks []string) string {
+	if len(tracks) == 0 {
+		return fmt.Sprintf("%s %q: this session has no tracks", ReasonUnknownTrack, track)
+	}
+	return fmt.Sprintf("%s %q: use one of %s", ReasonUnknownTrack, track, strings.Join(tracks, ", "))
+}
+
+type handlePool map[string]bool
+
+func handlesIn(app core.App, sessionID string) handlePool {
+	used := handlePool{}
+	rows, _ := app.FindRecordsByFilter("participants", "session = {:s}", "", 0, 0, dbx.Params{"s": sessionID})
+	for _, row := range rows {
+		used[row.GetString("display_name")] = true
+	}
+	return used
+}
+
+func (used handlePool) next() string {
+	for {
+		handle := api.NewParticipantHandle()
+		if !used[handle] {
+			used[handle] = true
+			return handle
+		}
+	}
 }
 
 func rosterText(e *core.RequestEvent) (string, error) {
@@ -206,7 +246,7 @@ func ParseRoster(text string) ([]rosterEntry, ImportResult) {
 			continue
 		}
 		seen[email] = true
-		entry := rosterEntry{line: number, email: email, displayName: strings.Split(email, "@")[0]}
+		entry := rosterEntry{line: number, email: email}
 		if len(fields) > 1 && strings.TrimSpace(fields[1]) != "" {
 			entry.displayName = truncate(strings.TrimSpace(fields[1]), maxActorNameLength)
 		}

@@ -76,11 +76,13 @@ func (w *world) registerSessions(sc *godog.ScenarioContext) {
 	sc.Step(`^the scheduled interrupt fires$`, w.scheduledInterruptFires)
 	sc.Step(`^it is skipped for Ada and recorded as "([^"]*)"$`, w.interruptSkipped)
 	sc.Step(`^Ada started$`, w.adaStarted)
-	sc.Step(`^the admin changes n_tasks, seed, tier_mix, task pool or tag filter$`, w.adminChangesLockedFields)
+	sc.Step(`^the admin changes n_tasks, seed, tier_mix, task pool, tag filter, track_choice or tracks$`, w.adminChangesLockedFields)
 	sc.Step(`^the change is rejected with "([^"]*)"$`, w.allLockedRejected)
 	sc.Step(`^time box and closes_at can still be extended$`, w.timeBoxExtendable)
 	sc.Step(`^the admin closes the session$`, w.adminClosesSession)
-	sc.Step(`^all running runs end, unsubmitted tasks expire, efficiency medians are final and scores stop being provisional$`, w.closeFreezes)
+	sc.Step(`^every running run's deadline becomes the close time$`, w.deadlineIsClose)
+	sc.Step(`^an upload within 120 s of the close is still accepted$`, w.uploadInCloseGrace)
+	sc.Step(`^after the grace all running runs end, unsubmitted tasks expire, efficiency medians are final and scores stop being provisional$`, w.closeFreezes)
 	sc.Step(`^task "([^"]*)" has setup "([^"]*)" with setup_minutes (\d+)$`, w.taskWithSetup)
 	sc.Step(`^the CLI prints "([^"]*)" and runs the setup in the task dir$`, w.setupRan)
 	sc.Step(`^her clock starts when setup finishes, not later than (\d+) minutes after start$`, w.clockAfterSetup)
@@ -803,6 +805,7 @@ func (w *world) adminChangesLockedFields() error {
 	}
 	changes := []map[string]any{
 		{"n_tasks": 2}, {"seed": "other"}, {"tier_mix": map[string]int{"easy": 3}}, {"task_pool": pool}, {"tag_filter": map[string][]string{"area": {"backend"}}},
+		{"track_choice": true}, {"tracks": []map[string]any{{"key": "be", "area": []string{"backend"}}}},
 	}
 	var failures []string
 	for _, change := range changes {
@@ -851,10 +854,42 @@ func (w *world) adminClosesSession() error {
 	if err := w.started(w.person("Ada")); err != nil {
 		return err
 	}
+	w.setClock(time.Now().Add(10 * time.Minute).Truncate(time.Second))
 	return w.adminOK(http.MethodPost, "/api/am/admin/sessions/"+w.loop().session.Id+"/close", nil, nil)
 }
 
+func (w *world) deadlineIsClose() error {
+	session, err := w.app.FindRecordById("sessions", w.loop().session.Id)
+	if err != nil {
+		return err
+	}
+	run, err := w.activeRun(w.person("Ada"))
+	if err != nil {
+		return err
+	}
+	closedAt := session.GetDateTime("closes_at").Time()
+	if !closedAt.Equal(*w.loop().clock) || !run.GetDateTime("deadline").Time().Equal(closedAt) {
+		return fmt.Errorf("closes_at %s, run deadline %s, clock %s", closedAt, run.GetDateTime("deadline"), w.loop().clock)
+	}
+	if run.GetString("status") != "running" {
+		return fmt.Errorf("run ended at close, before the grace: %s", run.GetString("status"))
+	}
+	return nil
+}
+
+func (w *world) uploadInCloseGrace() error {
+	w.advance(time.Minute)
+	if err := w.dispatchDue("expire"); err != nil {
+		return err
+	}
+	return w.submitViaAPI(w.person("Ada"), interruptTask, sampleDiff, "")
+}
+
 func (w *world) closeFreezes() error {
+	w.advance(api.UploadGrace)
+	if err := w.dispatchDue("expire"); err != nil {
+		return err
+	}
 	runs, err := w.runsOf(w.person("Ada"))
 	if err != nil || len(runs) != 1 {
 		return fmt.Errorf("runs %d %v", len(runs), err)
@@ -863,10 +898,18 @@ func (w *world) closeFreezes() error {
 		return fmt.Errorf("run still running")
 	}
 	assignments, _ := w.assignmentsOf(runs[0])
+	submitted := 0
 	for _, assignment := range assignments {
-		if assignment.GetString("status") != "expired" {
+		switch assignment.GetString("status") {
+		case "expired":
+		case "submitted":
+			submitted++
+		default:
 			return fmt.Errorf("assignment %s is %q", assignment.Id, assignment.GetString("status"))
 		}
+	}
+	if submitted != 1 {
+		return fmt.Errorf("%d submitted assignments, want the one uploaded in the grace", submitted)
 	}
 	return pendingUntil("T4 finalizes efficiency medians and clears provisional scores on close")()
 }

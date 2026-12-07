@@ -349,7 +349,7 @@ func transition(action string) routes.Handler {
 		before := snapshot(record, "status", "closes_at")
 		record.Set("status", string(rule.to))
 		if rule.to == model.SessionClosed {
-			closedAt := time.Now().UTC()
+			closedAt := api.Clock().UTC()
 			if closes := record.GetDateTime("closes_at").Time(); closes.IsZero() || closes.After(closedAt) {
 				record.Set("closes_at", closedAt)
 			}
@@ -374,20 +374,13 @@ func closeRuns(app core.App, session *core.Record) error {
 	if err != nil {
 		return err
 	}
-	for _, run := range runs {
-		if err := api.ExpireRunAssignments(app, run); err != nil {
-			return err
-		}
-		fresh, err := app.FindRecordById("runs", run.Id)
-		if err != nil {
-			return err
-		}
-		if fresh.GetString("status") == string(model.RunRunning) {
-			fresh.Set("status", string(model.RunFinished))
-			if err := app.Save(fresh); err != nil {
+	closedAt := session.GetDateTime("closes_at").Time()
+	return app.RunInTransaction(func(tx core.App) error {
+		for _, run := range runs {
+			if err := api.CloseRun(tx, run, closedAt); err != nil {
 				return err
 			}
 		}
-	}
-	return nil
+		return nil
+	})
 }
