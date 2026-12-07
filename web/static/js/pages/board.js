@@ -3,7 +3,7 @@ import { money, score as fmtScore, relTime, plural } from "../lib/format.js";
 import { client, LiveView } from "../lib/live.js";
 import { initTheme, emptyState, errorState, flip, statusPill, badge, bindCopy } from "../lib/ui.js";
 import { histogram } from "../lib/charts.js";
-import { loadBoardMeta, loadBoard, subscribeBoard, sortRows, taskChip, feedSentence, feedIcon, eventTime, countdownText, remaining, joinCommand } from "../lib/session.js";
+import { loadBoardMeta, loadBoard, subscribeBoard, sortRows, taskChip, feedSentence, feedIcon, eventTime, countdownText, remaining, joinCommand, liveSpend, spendLabel } from "../lib/session.js";
 
 initTheme();
 
@@ -77,13 +77,11 @@ function rowElement(row) {
     ? h("a", { href: `/r/${encodeURIComponent(row.report_id)}` }, row.display_name)
     : row.display_name;
   const badges = (row.badges || []).filter((b) => b !== "provisional");
-  const hasLive = typeof row.live_cost_usd === "number" && row.live_cost_usd > 0;
-  const activeAgents = typeof row.active_agents === "number" ? row.active_agents : null;
+  const spend = liveSpend(row);
+  const { live: hasLive, cost, agents: activeAgents, unpriced } = spend;
   const rank = row.rank || 0;
   const scored = Number(row.total) > 0 || (row.tasks || []).some((t) => t.score !== undefined && t.score !== null);
-  const cost = hasLive ? Math.max(row.live_cost_usd, row.cost_usd || 0) : row.cost_usd || 0;
-  const unpriced = !cost && (row.badges || []).includes("cost_incomplete");
-  return h("div", { class: "board-row", role: "listitem", "data-key": row.id, "aria-label": `Rank ${rank || "unranked"}, ${row.display_name}, total ${fmtScore(row.total)}` },
+  return h("div", { class: "board-row", role: "listitem", "data-key": row.id, "aria-label": `Rank ${rank || "unranked"}, ${row.display_name}, total ${fmtScore(row.total)}${spendLabel(spend)}` },
     h("span", { class: `rank num rank-${rank}` }, rank ? String(rank) : "–"),
     h("div", { class: "who" },
       h("span", { class: "who-name" }, nameNode),
@@ -93,7 +91,7 @@ function rowElement(row) {
     h("span", { class: "cost" },
       h("span", { class: unpriced || !cost ? "muted" : null, title: unpriced ? "Some agents report no usage" : null }, unpriced ? "unpriced" : cost ? money(cost) : "—"),
       hasLive ? h("span", { class: "cost-live", title: "Live cost from agentmark watch" }, "live") : null),
-    h("span", { class: ["agents", activeAgents ? "agents-on" : ""] }, activeAgents === null ? "—" : activeAgents ? `● ${activeAgents}` : "0"));
+    h("span", { class: ["agents", activeAgents ? "agents-on" : ""] }, activeAgents ? `● ${activeAgents}` : "—"));
 }
 
 function renderRows() {

@@ -1,5 +1,5 @@
 import { h, icon } from "./dom.js";
-import { score as fmtScore, clock, parsePBDate } from "./format.js";
+import { score as fmtScore, clock, parsePBDate, money } from "./format.js";
 import { getJSON } from "./live.js";
 
 export async function loadBoardMeta(code) {
@@ -111,4 +111,20 @@ export function countdownText(meta) {
 export function joinCommand(code) {
   const base = window.location.origin;
   return `curl -fsSL ${base}/install.sh | sh -s ${code}`;
+}
+
+export function liveSpend(row) {
+  const liveCost = typeof row.live_cost_usd === "number" ? row.live_cost_usd : 0;
+  const agents = typeof row.active_agents === "number" ? row.active_agents : null;
+  const live = liveCost > 0 && agents > 0;
+  const cost = Math.max(liveCost, row.cost_usd || 0);
+  const unpriced = !cost && (row.badges || []).includes("cost_incomplete");
+  return { live, cost, agents, unpriced };
+}
+
+export function spendLabel(spend) {
+  const parts = [];
+  if (spend.cost) parts.push(`cost ${money(spend.cost)}${spend.live ? " live" : ""}`);
+  if (spend.agents) parts.push(`${spend.agents} active ${spend.agents === 1 ? "agent" : "agents"}`);
+  return parts.length ? ", " + parts.join(", ") : "";
 }

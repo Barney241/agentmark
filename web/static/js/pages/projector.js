@@ -1,8 +1,8 @@
 import { h, $, meta, replace, s } from "../lib/dom.js";
-import { score as fmtScore } from "../lib/format.js";
+import { score as fmtScore, money } from "../lib/format.js";
 import { client, LiveView } from "../lib/live.js";
 import { initTheme, flip, badge, reducedMotion } from "../lib/ui.js";
-import { loadBoardMeta, loadBoard, subscribeBoard, sortRows, taskChip, feedSentence, feedInfo, countdownText, remaining, joinCommand } from "../lib/session.js";
+import { loadBoardMeta, loadBoard, subscribeBoard, sortRows, taskChip, feedSentence, feedInfo, countdownText, remaining, joinCommand, liveSpend, spendLabel } from "../lib/session.js";
 
 initTheme({ shortcut: true });
 
@@ -48,10 +48,12 @@ function renderBoard() {
   }
   flip(view.board, "data-key", () => {
     replace(view.board, rows.map((row, i) => {
-      const el = h("div", { class: ["proj-row", i < 3 ? "top" : "", state.changed.has(row.id) ? "flash" : ""], role: "listitem", "data-key": row.id },
+      const spend = liveSpend(row);
+      const el = h("div", { class: ["proj-row", i < 3 ? "top" : "", state.changed.has(row.id) ? "flash" : ""], role: "listitem", "data-key": row.id, "aria-label": `Rank ${row.rank || i + 1}, ${row.display_name}, total ${fmtScore(row.total || 0)}${spendLabel(spend)}` },
         h("span", { class: `rank num rank-${row.rank || 0}` }, String(row.rank || i + 1)),
         h("span", { class: "proj-name" }, h("span", null, row.display_name), (row.badges || []).filter((b) => b !== "provisional").slice(0, 2).map(badge)),
         h("span", { class: "proj-chips" }, (row.tasks || []).map(taskChip)),
+        spendCell(spend),
         h("span", { class: "proj-total" }, fmtScore(row.total || 0)));
       return el;
     }));
@@ -116,3 +118,10 @@ setInterval(() => {
   const ms = remaining(state.meta);
   view.countdown.classList.toggle("countdown-urgent", ms !== null && ms > 0 && ms < 5 * 60 * 1000);
 }, 1000);
+
+function spendCell(spend) {
+  return h("span", { class: "proj-spend" },
+    h("span", { class: ["proj-cost", spend.cost ? "" : "muted"] }, spend.unpriced ? "unpriced" : spend.cost ? money(spend.cost) : "—",
+      spend.live ? h("span", { class: "cost-live" }, "live") : null),
+    spend.agents ? h("span", { class: "proj-agents" }, `● ${spend.agents} ${spend.agents === 1 ? "agent" : "agents"}`) : null);
+}

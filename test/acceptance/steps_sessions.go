@@ -66,7 +66,7 @@ func (w *world) registerSessions(sc *godog.ScenarioContext) {
 	sc.Step(`^(\d+) minutes pass since Ada started$`, w.minutesPass)
 	sc.Step(`^Ada's login-rate-limit assignment gets interrupt_at set$`, w.interruptDelivered)
 	sc.Step(`^"agentmark status" shows the interrupt text$`, w.statusShowsInterrupt)
-	sc.Step(`^the mock tracker issue gets a new comment with the interrupt text$`, pendingUntil("T7 appends the interrupt to the mock tracker ticket"))
+	sc.Step(`^the mock tracker issue gets a new comment with the interrupt text$`, w.trackerShowsInterrupt)
 	sc.Step(`^the feed shows an interrupt event$`, w.feedHasInterrupt)
 	sc.Step(`^the admin sends the interrupt for "([^"]*)" to Ada only$`, w.manualInterruptForAda)
 	sc.Step(`^only Ada's assignment is interrupted$`, w.onlyAdaInterrupted)
