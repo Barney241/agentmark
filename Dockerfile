@@ -1,11 +1,14 @@
-FROM golang:1.27 AS build
+FROM --platform=$BUILDPLATFORM golang:1.27 AS build
 ARG VERSION=dev
+ARG COMMIT=
+ARG TARGETOS=linux
+ARG TARGETARCH
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
 RUN go test -count=1 -run 'TestOnlyExampleTaskFolderIsHelloAPI' ./test/examples
-RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/agentmarkd ./cmd/agentmarkd
+RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w -X main.version=${VERSION} -X main.commit=${COMMIT}" -o /out/agentmarkd ./cmd/agentmarkd
 
 FROM alpine:3.22
 RUN apk add --no-cache git ca-certificates tzdata \

@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"time"
 
@@ -23,6 +25,9 @@ func runStart(ctx context.Context, env *clicmd.Env, args []string) error {
 	dir := flags.String("dir", "", "parent directory for agentmark-<CODE>/ (default: current directory)")
 	if err := flags.Parse(args); err != nil {
 		return err
+	}
+	if _, err := exec.LookPath("git"); err != nil {
+		return errors.New("git is required: install git, then rerun agentmark start")
 	}
 	c, err := authedClient(env)
 	if err != nil {

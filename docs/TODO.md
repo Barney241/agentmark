@@ -146,9 +146,9 @@ Needs: M1 (`taskpack` format); M4 (`pack validate` and `pack calibrate`, ported 
 
 Needs: M1 (binaries build).
 
-- [ ] [MVP] `.goreleaser.yaml`: agentmark linux/darwin amd64+arm64, windows amd64 zip; agentmarkd linux amd64+arm64; checksums; ghcr image
-- [ ] [MVP] `scripts/install.sh` template rendered at `/install.sh` with URL + release baked; checksum verify; bin dir fallback; PATH hint; join with `</dev/tty` when a code is passed, print the command when there is no tty (install.feature)
-- [ ] [MVP] Release workflow on tag push
+- [x] [MVP] `.goreleaser.yaml`: agentmark linux/darwin amd64+arm64, windows amd64 zip; agentmarkd linux amd64+arm64; checksums; ghcr image
+- [x] [MVP] `scripts/install.sh` template rendered at `/install.sh` with URL + release baked; checksum verify; bin dir fallback; PATH hint; join with `</dev/tty` when a code is passed, print the command when there is no tty (install.feature)
+- [x] [MVP] Release workflow on tag push
 - [ ] [later] npm wrapper package
 
 ## M10 End-to-end proof (T9)

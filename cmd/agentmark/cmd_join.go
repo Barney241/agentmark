@@ -30,6 +30,9 @@ func runJoin(ctx context.Context, env *clicmd.Env, args []string) error {
 	code := strings.ToUpper(strings.TrimSpace(flags.Arg(0)))
 	if *server != "" {
 		env.Server = strings.TrimRight(*server, "/")
+		if err := requireSupportedCLI(ctx, env); err != nil {
+			return err
+		}
 	}
 	if env.Server == "" {
 		return errors.New("pass the server URL the organizer gave you: agentmark join --server URL " + code)

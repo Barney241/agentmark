@@ -30,7 +30,7 @@ Feature: Install and onboarding
     When I run "curl -fsSL https://am.example.com/install.sh | sh"
     Then "agentmark" is installed
     And no join is attempted
-    And the script prints "Run: agentmark join <CODE>"
+    And the script prints "Run: agentmark join --server https://am.example.com <CODE>"
 
   Scenario: No terminal under curl | sh
     Given "/dev/tty" cannot be opened, as in a CI job
