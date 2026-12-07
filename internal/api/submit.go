@@ -220,10 +220,6 @@ func saveSubmission(app core.App, assignment *core.Record, in upload, stored red
 	if err != nil {
 		return nil, err
 	}
-	diffFile, err := filesystem.NewFileFromBytes(stored.diff, "diff.patch")
-	if err != nil {
-		return nil, err
-	}
 	trajectoryFile, err := filesystem.NewFileFromBytes(stored.trajectory, "trajectory.json.gz")
 	if err != nil {
 		return nil, err
@@ -252,7 +248,13 @@ func saveSubmission(app core.App, assignment *core.Record, in upload, stored red
 	submission.Set("assignment_task", assignment.Id)
 	submission.Set("received_at", now())
 	submission.Set("idempotency_key", in.meta.IdempotencyKey)
-	submission.Set("diff", diffFile)
+	if len(stored.diff) > 0 {
+		diffFile, err := filesystem.NewFileFromBytes(stored.diff, "diff.patch")
+		if err != nil {
+			return nil, err
+		}
+		submission.Set("diff", diffFile)
+	}
 	submission.Set("diff_stats", stats)
 	submission.Set("answers", answers)
 	submission.Set("trajectory", trajectoryFile)

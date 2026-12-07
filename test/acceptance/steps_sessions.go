@@ -13,6 +13,7 @@ import (
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 
+	"github.com/Barney241/agentmark/internal/api"
 	"github.com/Barney241/agentmark/internal/model"
 	"github.com/Barney241/agentmark/internal/registry/jobs"
 )
@@ -203,7 +204,21 @@ func (w *world) defaultPool(fields map[string]any) error {
 		return err
 	}
 	fields["task_pool"] = pool
+	if _, set := fields["seed"]; !set {
+		fields["seed"] = w.seedLeadingWith(interruptTask, pool)
+	}
 	return nil
+}
+
+func (w *world) seedLeadingWith(taskID string, pool []string) string {
+	for i := range 200 {
+		seed := fmt.Sprintf("ws-2026-12-%d", i)
+		tasks, err := api.SelectTasks(w.app, api.Selection{NTasks: len(pool), Seed: seed, TaskPool: pool}, nil)
+		if err == nil && len(tasks) > 0 && tasks[0].GetString("task_id") == taskID {
+			return seed
+		}
+	}
+	return "ws-2026-12"
 }
 
 func (w *world) openSessionWithSeed(n int, seed string) error {

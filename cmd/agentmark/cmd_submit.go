@@ -19,6 +19,8 @@ import (
 
 const emptyConfirmation = "submit empty"
 
+const answerRequired = "an answer is required"
+
 var errAlreadySubmitted = errors.New("already submitted")
 
 func init() {
@@ -228,12 +230,15 @@ func collectAnswers(env *clicmd.Env, ask *prompter, opts submitOptions) ([]model
 		if text == "" {
 			fmt.Fprintf(env.Stdout, "\n%d. %s\n", i+1, question)
 		}
-		for text == "" {
+		for attempt := 0; text == ""; attempt++ {
+			if attempt > 0 {
+				fmt.Fprintln(env.Stdout, answerRequired)
+			}
 			answer, err := ask.ask("> ")
 			if err != nil {
 				return nil, err
 			}
-			text = answer
+			text = strings.TrimSpace(answer)
 		}
 		clipped, cut := client.ClipAnswer(text)
 		if cut {

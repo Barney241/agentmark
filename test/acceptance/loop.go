@@ -130,11 +130,29 @@ type loopWorld struct {
 	tasksCreated bool
 	notes        map[string]string
 	admin        *adminWorld
+	extraEnv     []string
+	requestsMu   sync.Mutex
+	requests     map[string]int
+}
+
+func (l *loopWorld) count(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+		l.requestsMu.Lock()
+		l.requests[r.Method+" "+r.URL.Path]++
+		l.requestsMu.Unlock()
+		next.ServeHTTP(rw, r)
+	})
+}
+
+func (l *loopWorld) requestCount(key string) int {
+	l.requestsMu.Lock()
+	defer l.requestsMu.Unlock()
+	return l.requests[key]
 }
 
 func (w *world) loop() *loopWorld {
 	if w.loopState == nil {
-		w.loopState = &loopWorld{people: map[string]*person{}, notes: map[string]string{}, adminSecret: w.env["AGENTMARK_ADMIN_SECRET"]}
+		w.loopState = &loopWorld{people: map[string]*person{}, notes: map[string]string{}, requests: map[string]int{}, adminSecret: w.env["AGENTMARK_ADMIN_SECRET"]}
 		w.env["AGENTMARK_PUBLIC_URL"] = loopPublicURL
 		w.env["AGENTMARK_TRUSTED_PROXY_HEADERS"] = "X-Forwarded-For"
 	}
@@ -157,7 +175,7 @@ func (w *world) serve() error {
 		return err
 	}
 	l.url = "http://" + listener.Addr().String()
-	l.server = &http.Server{Handler: w.app.Handler, ReadHeaderTimeout: 10 * time.Second}
+	l.server = &http.Server{Handler: l.count(w.app.Handler), ReadHeaderTimeout: 10 * time.Second}
 	go func() { _ = l.server.Serve(listener) }()
 	previousClock := api.Clock
 	previousSleep := admin.Sleep.Get()
@@ -405,6 +423,7 @@ func (w *world) runCLI(p *person, dir, stdin string, args ...string) (cliResult,
 		"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + os.DevNull, "GIT_AUTHOR_NAME=p", "GIT_AUTHOR_EMAIL=p@example.com",
 		"GIT_COMMITTER_NAME=p", "GIT_COMMITTER_EMAIL=p@example.com", "PAGER=", "TMPDIR=" + os.TempDir(),
 	}
+	cmd.Env = append(cmd.Env, l.extraEnv...)
 	cmd.Stdin = strings.NewReader(stdin)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
