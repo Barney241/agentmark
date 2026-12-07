@@ -36,8 +36,16 @@ Feature: Difficulty calibration
       | 0.00 | a guided run passes        | medium | mismatch |
 
   Scenario: Time target
-    Given the median wall time of passing runs is 42 minutes
+    Given a medium task whose median wall time of passing runs is 42 minutes
     Then the verdict is "mismatch" with reason "outside 8–30 min"
+
+  Scenario: Easy tasks may be short
+    Given an easy task whose median wall time of passing runs is 5 minutes
+    Then the time target does not cause a mismatch
+
+  Scenario: Easy time floor
+    Given an easy task whose median wall time of passing runs is 1 minutes
+    Then the verdict is "mismatch" with reason "outside 2–30 min"
 
   Scenario: Too few runs
     Given only 2 one-shot runs from one model

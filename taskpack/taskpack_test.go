@@ -159,3 +159,21 @@ func TestSymlinkedTaskFolderIsRejected(t *testing.T) {
 		t.Fatalf("tasks = %+v", tasks)
 	}
 }
+
+func TestCalibrationAllowsUnknownKeys(t *testing.T) {
+	dir := packtest.CopyExample(t, t.TempDir(), "hello-api")
+	packtest.Write(t, dir, taskpack.CalibrationFile, `{
+		"task_id": "hello-api",
+		"content_hash": "abc",
+		"calibrated_at": "2026-12-01T00:00:00Z",
+		"tier": "easy",
+		"harness_version": "t8-2",
+		"runs": [{"id": "r1", "agent": "claude", "pass_rate": 1, "wall_s": 300, "notes": {"retries": 0}}],
+		"medians": {"minutes": 5, "p90_minutes": 7},
+		"verdict": {"status": "ok", "reason": "", "reviewer": "lead"}
+	}`)
+	task := load(t, dir, taskpack.Options{})
+	if !task.Valid() || task.Calibration == nil || task.Calibration.Tier != "easy" || len(task.Calibration.Runs) != 1 || task.Calibration.Medians.Minutes != 5 {
+		t.Fatalf("problems = %v calibration = %+v", task.Problems, task.Calibration)
+	}
+}

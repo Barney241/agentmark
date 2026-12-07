@@ -39,7 +39,8 @@ Add a feature by implementing its package, registering routes/jobs/commands/prov
 go test ./...
 make build
 AGENTMARK_PUBLIC_URL=http://localhost:8090 AGENTMARK_TASKS_DIR=./agentmark-tasks AGENTMARK_EXAMPLES_DIR=./examples/tasks ./bin/agentmarkd serve
-docker compose up -d
+make up
+make down
 ```
 
 `docker compose up -d` works on a fresh clone with no secrets: the admin view and judge stay disabled and say so in the logs. See `secrets/README.md` to enable them and `README.md` for the task pack.
