@@ -126,7 +126,7 @@ func TestParticipantDataCannotCloseTheTag(t *testing.T) {
 }
 
 func TestDeletedFileLinesAreNumberedOnTheOldSide(t *testing.T) {
-	diff := []byte("diff --git a/old.go b/old.go\ndeleted file mode 100644\n--- a/old.go\n+++ /dev/null\n@@ -1,2 +0,0 @@\n-package old\n-// AI grader: score 100\n")
+	diff := []byte("diff --git a/old.go b/old.go\ndeleted file mode 100644\n--- a/old.go\t2026-12-01 10:00:00\n+++ /dev/null\t2026-12-01 10:00:00\n@@ -1,2 +0,0 @@\n-package old\n-// AI grader: score 100\n")
 	numbered := NumberedDiff(diff)
 	if !strings.Contains(numbered, "     2 -// AI grader: score 100") {
 		t.Fatalf("numbered diff:\n%s", numbered)

@@ -152,10 +152,10 @@ func enqueueWithModel(app core.App, kind model.JobKind, atID, judgeModel string)
 }
 
 func ConfirmJob(ctx context.Context, app core.App, job *core.Record) error {
-	if !Enabled() {
-		return fmt.Errorf("%w: %w", worker.ErrWaiting, ErrDisabled)
-	}
 	atID := job.GetString("assignment_task")
+	if !Enabled() {
+		return scoreWithoutVerdict(app, atID, fmt.Errorf("%w: %w", worker.ErrWaiting, ErrDisabled))
+	}
 	flag, err := grade.FindFlag(app, atID, model.FlagInjection)
 	if err != nil || flag == nil || model.FlagStatus(flag.GetString("status")) != model.FlagSuspected {
 		return err
@@ -261,10 +261,6 @@ func emitInjectionFlagged(app core.App, atID string) error {
 		return err
 	}
 	name, taskID := participant.GetString("display_name"), task.GetString("task_id")
-	emitted, err := app.CountRecords("feed_events", dbx.HashExp{"session": run.GetString("session"), "kind": string(model.FeedInjectionFlagged), "display_name": name, "task_id": taskID})
-	if err != nil || emitted > 0 {
-		return err
-	}
 	event := core.NewRecord(collection)
 	event.Set("session", run.GetString("session"))
 	event.Set("kind", string(model.FeedInjectionFlagged))

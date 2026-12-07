@@ -124,7 +124,7 @@ func NumberedDiff(raw []byte) string {
 			continue
 		}
 		if strings.HasPrefix(line, "+++ ") {
-			deletedFile = strings.TrimSpace(strings.TrimPrefix(line, "+++ ")) == "/dev/null"
+			deletedFile = diffPath(line[4:]) == ""
 		}
 		if hunkHeader.MatchString(line) {
 			hunk := parseHunk(line)
