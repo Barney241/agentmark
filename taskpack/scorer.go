@@ -242,6 +242,7 @@ const (
 	ReasonCaseMissing    = "not reported"
 	ReasonCaseDuplicated = "reported more than once"
 	ReasonCaseFailed     = "failed"
+	ReasonCaseSurplus    = "more cases reported than hidden/ declares"
 )
 
 func Score(plan Plan, outputs []RunnerOutput) Outcome {
@@ -261,6 +262,10 @@ func Score(plan Plan, outputs []RunnerOutput) Outcome {
 			part = tally(runner.GoTests, goReports(output.Stdout))
 		case RunnerVitest:
 			names, reports := vitestReports(output.Report, runner)
+			if len(names) > runner.Expected {
+				part = surplusCases(names, runner)
+				break
+			}
 			part = tally(names, reports)
 			for i := part.total; i < runner.Expected; i++ {
 				part.cases = append(part.cases, CaseOutcome{Name: fmt.Sprintf("%s case %d", strings.Join(runner.Files, ","), i+1), Reason: ReasonCaseMissing})
@@ -280,6 +285,15 @@ func Score(plan Plan, outputs []RunnerOutput) Outcome {
 		outcome.Duplicates = append(outcome.Duplicates, part.duplicates...)
 	}
 	return outcome
+}
+
+func surplusCases(names []string, runner RunnerPlan) tallied {
+	result := tallied{total: runner.Expected}
+	for i := 0; i < runner.Expected; i++ {
+		result.cases = append(result.cases, CaseOutcome{Name: names[i], Reason: ReasonCaseSurplus})
+	}
+	result.duplicates = append(result.duplicates, names[runner.Expected:]...)
+	return result
 }
 
 type tallied struct {

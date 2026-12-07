@@ -98,17 +98,18 @@ type Calibration struct {
 }
 
 type CalibrationRun struct {
-	ID         string            `json:"id"`
-	Agent      string            `json:"agent"`
-	Model      string            `json:"model"`
-	Effort     string            `json:"effort"`
-	Setup      string            `json:"setup"`
-	PassRate   float64           `json:"pass_rate"`
-	WallS      float64           `json:"wall_s"`
-	Turns      int               `json:"turns"`
-	Tokens     CalibrationTokens `json:"tokens"`
-	CostUSD    float64           `json:"cost_usd"`
-	Transcript string            `json:"transcript"`
+	ID          string            `json:"id"`
+	Agent       string            `json:"agent"`
+	Model       string            `json:"model"`
+	Effort      string            `json:"effort"`
+	Setup       string            `json:"setup"`
+	PassRate    float64           `json:"pass_rate"`
+	WallS       float64           `json:"wall_s"`
+	Turns       int               `json:"turns"`
+	Tokens      CalibrationTokens `json:"tokens"`
+	CostUSD     float64           `json:"cost_usd"`
+	Transcript  string            `json:"transcript"`
+	Concurrency int               `json:"concurrency,omitempty"`
 }
 
 type CalibrationTokens struct {
