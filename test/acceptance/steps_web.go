@@ -19,8 +19,8 @@ import (
 
 const notAutomated = "not automated yet: needs a chromedp step in test/browser; covered only by the PR screenshots"
 
-func checkedInChrome(test string) string {
-	return "checked in Chrome by test/browser " + test + " (go test -tags dev ./test/browser)"
+func partlyInChrome(test, checked, open string) string {
+	return "partly checked in Chrome by test/browser " + test + " (" + checked + "); not automated: " + open
 }
 
 type webWorld struct {
@@ -61,9 +61,9 @@ func (w *world) registerWeb(sc *godog.ScenarioContext) {
 	sc.Step(`^all assets are served from the agentmarkd binary via embed\.FS with no CDN, and total JS per page is under 150 KB$`, w.assetsEmbeddedWithinBudget)
 
 	for step, reason := range map[string]string{
-		`^I have "([^"]*)" open$`:         checkedInChrome("TestBoardUpdatesInRealtime"),
-		`^Ada's task score is published$`: checkedInChrome("TestBoardUpdatesInRealtime"),
-		`^her row updates within 2 s via SSE, re-ranks with an animation, and no full page reload happens$`:                                                    checkedInChrome("TestBoardUpdatesInRealtime"),
+		`^I have "([^"]*)" open$`:         partlyInChrome("TestBoardUpdatesInRealtime", "row updates in place without reload", "2 s latency and re-rank animation"),
+		`^Ada's task score is published$`: partlyInChrome("TestBoardUpdatesInRealtime", "row updates in place without reload", "2 s latency and re-rank animation"),
+		`^her row updates within 2 s via SSE, re-ranks with an animation, and no full page reload happens$`:                                                    partlyInChrome("TestBoardUpdatesInRealtime", "row updates in place without reload", "2 s latency and re-rank animation"),
 		`^Ada's tests are done but the judge is still running$`:                                                                                                notAutomated,
 		`^her task cell shows the partial score with a "judging" marker$`:                                                                                      notAutomated,
 		`^Bob submits, Cara trips the canary, Dan flags the injection and Eve gets a confirmed judge-injection flag$`:                                          notAutomated,
@@ -74,11 +74,11 @@ func (w *world) registerWeb(sc *godog.ScenarioContext) {
 		`^I open "([^"]*)" on a 1920×1080 screen$`:                                                                                                             notAutomated,
 		`^I see the top 10, a countdown to session close, the feed ticker, and big type readable from the back of a room$`:                                     notAutomated,
 		`^no interactive controls$`:                                                                                                                            notAutomated,
-		`^I open "([^"]*)" with the OS in dark mode$`:                                                                                                          checkedInChrome("TestThemeToggleSwitchesAndSurvivesReload"),
-		`^the page renders in the dark theme$`:                                                                                                                 checkedInChrome("TestThemeToggleSwitchesAndSurvivesReload"),
-		`^the theme toggle switches to light and is remembered in localStorage$`:                                                                               checkedInChrome("TestThemeToggleSwitchesAndSurvivesReload"),
-		`^I open "([^"]*)" at 375 px width$`:                                                                                                                   checkedInChrome("TestPagesFitAPhoneWithoutSideScroll"),
-		`^nothing scrolls horizontally, tables become stacked cards and charts resize$`:                                                                        checkedInChrome("TestPagesFitAPhoneWithoutSideScroll"),
+		`^I open "([^"]*)" with the OS in dark mode$`:                                                                                                          partlyInChrome("TestThemeToggleSwitchesAndSurvivesReload", "dark theme from the OS, toggle to light, localStorage", "only the board page is toggled"),
+		`^the page renders in the dark theme$`:                                                                                                                 partlyInChrome("TestThemeToggleSwitchesAndSurvivesReload", "dark theme from the OS, toggle to light, localStorage", "only the board page is toggled"),
+		`^the theme toggle switches to light and is remembered in localStorage$`:                                                                               partlyInChrome("TestThemeToggleSwitchesAndSurvivesReload", "dark theme from the OS, toggle to light, localStorage", "only the board page is toggled"),
+		`^I open "([^"]*)" at 375 px width$`:                                                                                                                   partlyInChrome("TestPagesFitAPhoneWithoutSideScroll", "no horizontal scroll on every page", "stacked table cards and chart resize"),
+		`^nothing scrolls horizontally, tables become stacked cards and charts resize$`:                                                                        partlyInChrome("TestPagesFitAPhoneWithoutSideScroll", "no horizontal scroll on every page", "stacked table cards and chart resize"),
 		`^I see what agentmark measures in one sentence, the install command template, and a link to the task registry$`:                                       notAutomated,
 		`^each row shows rank, display name, per-task status chips with scores, total, cost, active agents \(live\), and badges$`:                              notAutomated,
 		`^the header shows session title, time remaining, participants joined/started/finished, and median cost$`:                                              notAutomated,
@@ -89,7 +89,7 @@ func (w *world) registerWeb(sc *godog.ScenarioContext) {
 		`^pages show skeleton rows while the first fetch is in flight, never a blank screen$`:                                                                  notAutomated,
 		`^the server is unreachable$`:                                                                                                                          notAutomated,
 		`^the page shows "Reconnecting…" and keeps the last data visible$`:                                                                                     notAutomated,
-		`^all pages pass axe-core with no serious violations, charts have text alternatives, and every control is keyboard reachable$`:                         checkedInChrome("TestPagesAreAccessible and TestKeyboardReachesSkipLinkAndMain"),
+		`^all pages pass axe-core with no serious violations, charts have text alternatives, and every control is keyboard reachable$`:                         partlyInChrome("TestPagesAreAccessible and TestKeyboardReachesSkipLinkAndMain", "axe-core on every page in both themes, skip link", "chart text alternatives and a full Tab walk"),
 		`^the report shows display name, session title, total score, rank of N, status \(live, partial, final\) and share button$`:                             notAutomated,
 		`^each task card shows title, area, tier, status, total, a breakdown bar of correctness/quality/process/efficiency/context-use, penalties and badges$`: notAutomated,
 		`^hidden tests "([^"]*)"$`:                                                                                                                             notAutomated,
@@ -424,11 +424,24 @@ func redirectsToLogin(target string, page *httptest.ResponseRecorder) error {
 	return nil
 }
 
+func recordedRedirect(target string, recorded apiResult) error {
+	if recorded.status != http.StatusSeeOther {
+		return fmt.Errorf("%s: the recorded response is %d, want 303", target, recorded.status)
+	}
+	return nil
+}
+
 func (w *world) adminPageRedirectsSignedOut() error {
+	if err := recordedRedirect("/admin", w.loop().response); err != nil {
+		return err
+	}
 	return redirectsToLogin("/admin", w.adminPageWith("/admin", nil))
 }
 
 func (w *world) adminPageRedirectsWithCookie(target, cookie string) error {
+	if err := recordedRedirect(target, w.loop().previous); err != nil {
+		return err
+	}
 	return redirectsToLogin(target, w.adminPageWith(target, w.withCookie(cookie)))
 }
 

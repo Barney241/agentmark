@@ -44,25 +44,27 @@ function tierMix(session, locked) {
   };
 }
 
-function poolNote(available, unlisted) {
-  if (!available) return "The task list is unavailable, so the pool is left unchanged.";
-  if (unlisted.length) return `${unlisted.length} selected task${unlisted.length === 1 ? "" : "s"} not in the active list. They stay in the pool.`;
-  return "No active tasks. Sync the task registry first.";
+function poolEntries(session, tasks) {
+  const listed = new Set(tasks.map((t) => t.id));
+  const unlisted = (session.task_pool || []).filter((id) => !listed.has(id))
+    .map((id) => ({ id, title: "Not in the active task list", task_id: id, tier: "inactive" }));
+  return [...tasks, ...unlisted];
 }
 
 function taskPool(session, tasks, locked, available) {
   const chosen = new Set(session.task_pool || []);
-  const listed = new Set(tasks.map((t) => t.id));
-  const unlisted = [...chosen].filter((id) => !listed.has(id));
-  const boxes = tasks.map((t) => {
-    const box = h("input", { type: "checkbox", value: t.id, disabled: locked, id: `pool-${t.id}` });
+  const entries = poolEntries(session, tasks);
+  const boxes = entries.map((t) => {
+    const box = h("input", { type: "checkbox", value: t.id, disabled: locked || !available, id: `pool-${t.id}` });
     box.checked = chosen.has(t.id);
     return h("label", { class: "check", for: `pool-${t.id}` }, box, h("span", null, h("span", { class: "check-title" }, t.title || t.task_id), h("span", { class: "check-sub mono" }, `${t.task_id} · ${t.tier}`)));
   });
+  const note = available ? "No active tasks. Sync the task registry first." : "The task list is unavailable, so the pool is left unchanged.";
   return {
     node: h("fieldset", { class: "field fieldset" }, h("legend", { class: "field-label" }, "Task pool"),
-      tasks.length ? h("div", { class: "check-grid" }, boxes) : h("p", { class: "muted" }, poolNote(available, unlisted))),
-    value: () => [...unlisted, ...boxes.map((b) => b.querySelector("input")).filter((b) => b.checked).map((b) => b.value)],
+      available ? null : h("p", { class: "muted" }, note),
+      entries.length ? h("div", { class: "check-grid" }, boxes) : available ? h("p", { class: "muted" }, note) : null),
+    value: () => boxes.map((b) => b.querySelector("input")).filter((b) => b.checked).map((b) => b.value),
   };
 }
 

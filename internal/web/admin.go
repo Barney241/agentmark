@@ -63,7 +63,11 @@ func (p adminPage) serve(e *core.RequestEvent) error {
 	if !config.From(e.App.Store()).AdminEnabled() {
 		return adminDisabled(e)
 	}
-	if !passesAdminGuard(e) {
+	switch adminGuardStatus(e) {
+	case http.StatusOK:
+	case http.StatusTooManyRequests:
+		return e.JSON(http.StatusTooManyRequests, map[string]string{"error": "rate_limited", "message": "too many requests, try again shortly"})
+	default:
 		return e.Redirect(http.StatusSeeOther, adminLoginPath)
 	}
 	name := strings.TrimPrefix(p.template, "admin/")

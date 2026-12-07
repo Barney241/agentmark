@@ -32,15 +32,22 @@ func (p *guardProbe) Written() bool { return p.status != 0 }
 
 func (p *guardProbe) Status() int { return p.status }
 
-func passesAdminGuard(e *core.RequestEvent) bool {
+func adminGuardStatus(e *core.RequestEvent) int {
 	response := e.Response
 	defer func() { e.Response = response }()
-	e.Response = &guardProbe{header: http.Header{}}
+	probe := &guardProbe{header: http.Header{}}
+	e.Response = probe
 	admitted := false
 	admit := func(*core.RequestEvent) error {
 		admitted = true
 		return nil
 	}
 	err := routes.Guarded(routes.Route{Audience: routes.Admin, Method: e.Request.Method, Path: e.Request.URL.Path, Handle: admit})(e)
-	return err == nil && admitted
+	switch {
+	case err == nil && admitted:
+		return http.StatusOK
+	case probe.status != 0:
+		return probe.status
+	}
+	return http.StatusUnauthorized
 }

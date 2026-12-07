@@ -67,7 +67,8 @@ function interruptControl() {
     await busy(ev.currentTarget, async () => {
       try {
         const res = await post(`/sessions/${session.id}/interrupt`, { task_id: task.value });
-        notify(`Interrupt delivered to ${(res.delivered || []).length} running participants`);
+        const delivered = (res && res.delivered || []).length;
+        notify(`Interrupt delivered to ${delivered} running participant${delivered === 1 ? "" : "s"}`);
       } catch (err) {
         notify(errorMessage(err), "bad");
       }
