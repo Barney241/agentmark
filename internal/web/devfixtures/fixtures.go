@@ -25,8 +25,6 @@ type fixture struct {
 
 func table() []fixture {
 	return []fixture{
-		{http.MethodGet, "/api/am/admin/tasks", listTasks},
-		{http.MethodPatch, "/api/am/admin/tasks/{id}", patchTask},
 		{http.MethodPost, "/api/am/admin/results/{id}/rejudge", rejudge},
 	}
 }

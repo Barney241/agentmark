@@ -65,6 +65,7 @@ func (w *world) register(sc *godog.ScenarioContext) {
 	w.registerCost(sc)
 	w.registerPrivacy(sc)
 	w.registerAdmin(sc)
+	w.registerAdminTasks(sc)
 	w.registerSubmission(sc)
 	w.registerIdentity(sc)
 	w.registerSessions(sc)

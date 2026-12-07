@@ -155,7 +155,7 @@ Conventions: every collection has PB `id`, `created`, `updated`. `rel` = relatio
 | `feed_events` *(public projection)* | `session` rel, `kind` select(joined, started, submitted, graded, canary_tripped, canary_flagged, injection_flagged, interrupt, expired), `display_name`, `task_id`, `message` | index(session,created) | `session.public_board = true` / same |
 | `reports` *(public projection)* | `run` rel (hidden), `doc` json (section 17), `status` select(live, partial, final), `deleted` bool | — | **null** / `deleted = false` |
 | `admin_sessions` | `token_hash`, `actor` text, `ip_hash`, `ua`, `expires` date, `revoked` bool | unique(token_hash) | null / null |
-| `audit_log` | `actor` text, `admin_session` rel, `action` text (`login.ok`, `login.failed`, `session.update`, `roster.import`, `device.revoke`, `task.disable`, `result.regrade`, `result.rejudge`, `result.override`, `price.update`, `settings.update`, `participant.delete`, …), `target` text `<collection>/<id>`, `before` json, `after` json, `reason` text, `ip_hash` | index(created), index(target) | null / null (append-only: no update/delete route) |
+| `audit_log` | `actor` text, `admin_session` rel, `action` text (`login.ok`, `login.failed`, `session.update`, `roster.import`, `device.revoke`, `task.update`, `tasks.sync`, `result.regrade`, `result.rejudge`, `result.override`, `price.update`, `settings.update`, `participant.delete`, …), `target` text `<collection>/<id>`, `before` json, `after` json, `reason` text, `ip_hash` | index(created), index(target) | null / null (append-only: no update/delete route) |
 | `settings` | single row: `judge_model`, `judge_confirm_model`, `judge_temperature` (empty = model default), `workers_tests`, `workers_judge`, `default_retention_days`, `model_epoch` text, an ISO date `YYYY-MM-DD` (calibrations older than it are stale), `sandbox_max_tmp`, `sandbox_max_memory` (sizes, default 3g, 4g), `sandbox_max_cpus` (default 4), `sandbox_max_timeout_s` (default 600), `tests_memory_budget` (size, default 8g) | — | null / null |
 | `users` *(later)* | PB auth collection, GitHub OAuth2 | unique(github_id) | PB defaults |
 
@@ -196,7 +196,7 @@ All bodies JSON unless noted. Errors: `{"error": "<code>", "message": "…"}` wi
 | POST | `/api/am/admin/participants/{id}/reset` · `/approve-device` | admin | — | participant |
 | POST | `/api/am/admin/devices/{id}/revoke` | admin | — | device |
 | DELETE | `/api/am/admin/participants/{id}` | admin | `{confirm: "<display_name>", reason}` | 202 `{purge_job}` |
-| GET, PATCH | `/api/am/admin/tasks` · `/tasks/{id}` | admin | `{active, public}` | registry rows with calibration and effective `sandbox` limits |
+| GET, PATCH | `/api/am/admin/tasks` · `/tasks/{id}` | admin | PATCH `{active?, public?}`: booleans only, any other key or type → 422 | GET `{tasks[]}`: registry rows with calibration and effective `sandbox` limits; PATCH returns the row; audit `task.update` with before/after |
 | POST | `/api/am/admin/tasks/sync` | admin | — | `{added, updated, deactivated, image_builds[]}` |
 | GET | `/api/am/admin/submissions?session=&task=&status=` | admin | — | rows with scores, stages, flags |
 | GET | `/api/am/admin/submissions/{assignment_task_id}` | admin | — | diff, answers, trajectory summary, results incl. hidden case names and log tail, findings, judge raw JSON, audit entries |
@@ -211,7 +211,7 @@ All bodies JSON unless noted. Errors: `{"error": "<code>", "message": "…"}` wi
 | GET | `/api/am/admin/audit?target=&action=&before=` | admin | — | audit rows, newest first, 100 per page |
 | — | `/api/collections/…` | PB | standard PB records API + realtime `/api/realtime` | per rules in section 5 |
 
-Admin routes are registered by their data owner: sessions, roster, devices, monitor, interrupts, participant delete (T3); regrade, override, results views (T4); rejudge (T5); prices (T2); auth, settings, audit (T3 via `internal/admin`); flags list + dismiss (T1b aggregate route over the T4, T5 and T7 providers).
+Admin routes are registered by their data owner: sessions, roster, devices, monitor, interrupts, participant delete (T3); regrade, override, results views, admin task list and active/public toggles (T4); rejudge (T5); prices (T2); auth, settings, audit (T3 via `internal/admin`); flags list + dismiss (T1b aggregate route over the T4, T5 and T7 providers).
 
 Web routes (embedded static): `/`, `/s/{code}`, `/s/{code}/projector`, `/r/{slug}`, `/tasks`, assets under `/static/*`. Unknown codes and slugs render a not-found page (404); a deleted report renders "This report was deleted" (410). Admin (cookie-gated, 404 when disabled): `/admin/login`, `/admin` (sessions), `/admin/s/{id}` (edit), `/admin/s/{id}/roster`, `/admin/s/{id}/monitor`, `/admin/s/{id}/submissions`, `/admin/sub/{assignment_task_id}`, `/admin/flags`, `/admin/tasks`, `/admin/pricing` (prices + judge settings), `/admin/data` (retention, delete participant), `/admin/log` (audit log). Admin pages call `/api/am/admin/*` only.
 
