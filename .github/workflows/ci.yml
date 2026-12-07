@@ -28,6 +28,8 @@ jobs:
         run: go test -count=1 -run 'TestOnlyExampleTaskFolderIsHelloAPI|TestImageCopiesOnlyExampleTasks' ./test/examples
       - name: hello-api hidden tests fail on repo and pass with solution.patch
         run: go test -count=1 -run 'TestHiddenTestsFailOnRepoAndPassWithSolution' -v ./test/examples
+      - name: pack validate examples/tasks (grading sandbox)
+        run: go run ./cmd/agentmarkd pack validate examples/tasks
       - name: go test
         run: go test -count=1 ./...
       - name: dev build tag (seeder, fixtures, browser tests in Chrome)

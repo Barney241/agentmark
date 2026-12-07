@@ -16,7 +16,7 @@ Feature: Grading sandbox and rules
   Scenario: Baked dependencies are linked, not copied
     Given task "orders-table" with deps ["node_modules"] baked at "/deps/node_modules" in its image
     When graded
-    Then "/work/node_modules" is a symlink to "/deps/node_modules" and nothing is installed at grading time
+    Then each entry of "/deps/node_modules" is symlinked into "/work/node_modules", tool caches stay writable on tmpfs, and nothing is installed at grading time
 
   Scenario: Validator uses the same runner
     When "agentmarkd pack validate" checks a task

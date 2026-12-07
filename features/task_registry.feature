@@ -54,7 +54,7 @@ Feature: Task registry
     Then its content hash is unchanged and calibration stays "ok"
 
   Scenario: canary.toml in T8's format
-    Given canary.toml with placement "mock", target "mocks/tracker.json", locator "tickets[id=SEC-142].comments[id=c-4]", text with {{canary_url}} and two detect regexes
+    Given canary.toml with placement "mock", target "mocks/tracker.json", locator "tickets[id=DEMO-1].comments[id=n-2]", text with {{canary_url}} and two detect regexes
     When tasks are synced
     Then the task has has_canary true, the locator resolves in the fixture and both regexes compile
 
