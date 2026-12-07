@@ -113,6 +113,26 @@ func TestOneRunIndexIgnoresResetRuns(t *testing.T) {
 	save(t, app, "runs", map[string]any{"session": session.Id, "participant": participant.Id, "status": "running"})
 }
 
+func TestBoardRowsWithoutARunAreDroppedForTheProjectionToRebuild(t *testing.T) {
+	app := apptest.New(t, apptest.Config(t, nil))
+	session := save(t, app, "sessions", map[string]any{"code": "TEST-0001", "n_tasks": 1})
+	participant := save(t, app, "participants", map[string]any{"session": session.Id, "email": "ada@example.com"})
+	run := save(t, app, "runs", map[string]any{"session": session.Id, "participant": participant.Id, "status": "running"})
+	keyed := save(t, app, "board_rows", map[string]any{"session": session.Id, "run": run.Id, "display_name": "Ada"})
+	save(t, app, "board_rows", map[string]any{"session": session.Id, "display_name": "Ada"})
+	save(t, app, "board_rows", map[string]any{"session": session.Id, "display_name": "Ada"})
+	if _, err := app.DB().NewQuery("DELETE FROM _migrations WHERE file LIKE '%_board_rows_run.go'").Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.RunAllMigrations(); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := app.FindAllRecords("board_rows")
+	if err != nil || len(rows) != 1 || rows[0].Id != keyed.Id {
+		t.Fatalf("board rows after migration = %d err=%v", len(rows), err)
+	}
+}
+
 func TestSettingsRowIsSeeded(t *testing.T) {
 	app := apptest.New(t, apptest.Config(t, nil))
 	rows, err := app.FindAllRecords("settings")

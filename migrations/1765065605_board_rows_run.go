@@ -28,7 +28,15 @@ func addBoardRowsRun(app core.App) error {
 	if !hasUniqueRunIndex(board) {
 		board.AddIndex(boardRowsRunIndex, true, "run", "run != ''")
 	}
-	return app.Save(board)
+	if err := app.Save(board); err != nil {
+		return err
+	}
+	return deleteBoardRowsWithoutRun(app)
+}
+
+func deleteBoardRowsWithoutRun(app core.App) error {
+	_, err := app.DB().NewQuery("DELETE FROM board_rows WHERE run = '' OR run IS NULL").Execute()
+	return err
 }
 
 func hasUniqueRunIndex(collection *core.Collection) bool {
