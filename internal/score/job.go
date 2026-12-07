@@ -33,8 +33,13 @@ func Job(_ context.Context, app core.App, job *core.Record) error {
 	if err != nil {
 		return err
 	}
-	if scored.Submitted {
+	switch {
+	case scored.Submitted:
 		if err := emitGraded(app, atID, scored.Breakdown.Scores.Total); err != nil {
+			return err
+		}
+	case model.AssignmentStatus(scored.at.GetString("status")) == model.AssignmentExpired:
+		if err := emitExpired(app, atID); err != nil {
 			return err
 		}
 	}

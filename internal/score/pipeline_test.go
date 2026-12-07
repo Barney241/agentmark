@@ -62,16 +62,16 @@ func newPipeline(t *testing.T) *pipeline {
 	t.Helper()
 	examples := t.TempDir()
 	packtest.CopyExample(t, examples, packtest.ExampleTaskID)
-	runner := &scriptedRunner{failing: map[string]bool{}}
-	previous := grade.Default.Get()
-	grade.Default.Use(runner)
-	t.Cleanup(func() { grade.Default.Use(previous) })
 	routes.Guard(routes.Admin, func(e *pbcore.RequestEvent) error {
 		e.Set(routes.ActorKey, "tester")
 		return nil
 	})
 	t.Cleanup(func() { routes.ClearGuard(routes.Admin) })
 	app := apptest.New(t, apptest.Config(t, map[string]string{"AGENTMARK_EXAMPLES_DIR": examples}))
+	runner := &scriptedRunner{failing: map[string]bool{}}
+	previous := grade.Default.Get()
+	grade.Default.Use(runner)
+	t.Cleanup(func() { grade.Default.Use(previous) })
 	task, err := app.FindFirstRecordByFilter("tasks", "task_id = {:id}", dbx.Params{"id": packtest.ExampleTaskID})
 	if err != nil {
 		t.Fatal(err)
@@ -142,7 +142,7 @@ func trajectoryFor(diff []byte) *model.Trajectory {
 	}
 	return &model.Trajectory{
 		Version: model.TrajectoryVersion,
-		Agents:  []model.Agent{{ID: "a1", Provider: "claude", Kind: model.AgentMain}},
+		Agents:  []model.Agent{{ID: "a1", Provider: "claude", Kind: model.AgentMain, ParentLink: model.ParentNone}},
 		Events: []model.Event{
 			{Seq: 1, Agent: "a1", Turn: 1, Kind: model.EventToolCall, Tool: "Edit", Input: json.RawMessage(`{"file_path":"server.go"}`), AddedLineHashes: hashes},
 		},
@@ -200,8 +200,11 @@ func TestSubmissionIsGradedEndToEnd(t *testing.T) {
 	if result.Stage.Rules != model.StageDone || result.Stage.Tests != model.StageDone || result.Stage.Score != model.StageDone {
 		t.Fatalf("stages %+v", result.Stage)
 	}
-	if result.Stage.Metrics != model.StagePending || result.Stage.Judge != model.StagePending {
-		t.Fatalf("stages without handlers should stay pending: %+v", result.Stage)
+	if result.Stage.Metrics != model.StageDone || result.Metrics == nil {
+		t.Fatalf("metrics stage %s metrics %+v", result.Stage.Metrics, result.Metrics)
+	}
+	if result.Stage.Judge != model.StagePending {
+		t.Fatalf("judge without a handler should stay pending: %+v", result.Stage)
 	}
 	if result.Tests == nil || result.Tests.Total == 0 || result.Tests.Passed != result.Tests.Total || !result.Tests.BuildOK {
 		t.Fatalf("tests %+v", result.Tests)
@@ -282,6 +285,51 @@ func TestPeersProvideMediansAndRescoreEarlierSubmissions(t *testing.T) {
 	}
 	if rank := p.boardRow(assignments[0]).GetInt("rank"); rank != 1 {
 		t.Fatalf("cheapest equal-scoring run should rank first, got %d", rank)
+	}
+}
+
+func TestExpiredAssignmentScoresZeroWithoutASubmission(t *testing.T) {
+	p := newPipeline(t)
+	ada := p.participant("Ada")
+	ada.Set("status", string(model.AssignmentExpired))
+	if err := p.app.Save(ada); err != nil {
+		t.Fatal(err)
+	}
+	if err := worker.Enqueue(p.app, model.JobScore, ada.Id); err != nil {
+		t.Fatal(err)
+	}
+	p.drain()
+	result := p.result(ada)
+	if result.Scores == nil || result.Scores.Total != 0 {
+		t.Fatalf("expired scores %+v", result.Scores)
+	}
+	reloaded, err := p.app.FindRecordById("assignment_tasks", ada.Id)
+	if err != nil || reloaded.GetString("status") != string(model.AssignmentExpired) {
+		t.Fatalf("assignment status %q %v", reloaded.GetString("status"), err)
+	}
+	expired, err := p.app.CountRecords("feed_events", dbx.HashExp{"session": p.session.Id, "kind": string(model.FeedExpired), "display_name": "Ada"})
+	if err != nil || expired != 1 {
+		t.Fatalf("expired feed events %d %v", expired, err)
+	}
+}
+
+func TestProjectionFillsTheReportCreatedAtRunStart(t *testing.T) {
+	p := newPipeline(t)
+	ada := p.participant("Ada")
+	runID := ada.GetString("run")
+	created := apptest.Save(p.t, p.app, "reports", map[string]any{"run": runID, "status": string(model.ReportLive), "deleted": false})
+	p.submit(ada, p.diff, trajectoryFor(p.diff))
+	p.drain()
+	reports, err := p.app.FindRecordsByFilter("reports", "run = {:run}", "", 0, 0, dbx.Params{"run": runID})
+	if err != nil || len(reports) != 1 || reports[0].Id != created.Id {
+		t.Fatalf("reports for run: %d %v", len(reports), err)
+	}
+	if reports[0].GetString("doc") == "" || reports[0].GetString("doc") == "null" {
+		t.Fatal("report doc not projected into the existing row")
+	}
+	run, err := p.app.FindRecordById("runs", runID)
+	if err != nil || run.GetString("report") != created.Id {
+		t.Fatalf("run report %q %v", run.GetString("report"), err)
 	}
 }
 

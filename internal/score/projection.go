@@ -515,6 +515,12 @@ func saveReport(app core.App, run *core.Record, doc ReportDoc) error {
 		}
 	}
 	if report == nil {
+		report, err = optional(app.FindFirstRecordByFilter("reports", "run = {:run}", dbx.Params{"run": run.Id}))
+		if err != nil {
+			return err
+		}
+	}
+	if report == nil {
 		collection, err := app.FindCollectionByNameOrId("reports")
 		if err != nil {
 			return err

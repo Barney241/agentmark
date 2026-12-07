@@ -65,6 +65,18 @@ func FreezeSession(app core.App, sessionID string) error {
 }
 
 func emitGraded(app core.App, atID string, total float64) error {
+	return emitAssignmentEvent(app, atID, model.FeedGraded, func(name, taskID string) string {
+		return fmt.Sprintf("%s scored %.1f on %s", name, Round1(total), taskID)
+	})
+}
+
+func emitExpired(app core.App, atID string) error {
+	return emitAssignmentEvent(app, atID, model.FeedExpired, func(name, taskID string) string {
+		return fmt.Sprintf("%s did not submit %s in time", name, taskID)
+	})
+}
+
+func emitAssignmentEvent(app core.App, atID string, kind model.FeedKind, message func(name, taskID string) string) error {
 	a, err := loadAssignment(app, atID)
 	if err != nil {
 		return err
@@ -75,7 +87,7 @@ func emitGraded(app core.App, atID string, total float64) error {
 	}
 	name := participant.GetString("display_name")
 	taskID := a.task.GetString("task_id")
-	existing, err := app.CountRecords("feed_events", dbx.HashExp{"session": a.session.Id, "kind": string(model.FeedGraded), "display_name": name, "task_id": taskID})
+	existing, err := app.CountRecords("feed_events", dbx.HashExp{"session": a.session.Id, "kind": string(kind), "display_name": name, "task_id": taskID})
 	if err != nil || existing > 0 {
 		return err
 	}
@@ -85,9 +97,9 @@ func emitGraded(app core.App, atID string, total float64) error {
 	}
 	event := core.NewRecord(collection)
 	event.Set("session", a.session.Id)
-	event.Set("kind", string(model.FeedGraded))
+	event.Set("kind", string(kind))
 	event.Set("display_name", name)
 	event.Set("task_id", taskID)
-	event.Set("message", fmt.Sprintf("%s scored %.1f on %s", name, Round1(total), taskID))
+	event.Set("message", message(name, taskID))
 	return app.Save(event)
 }
