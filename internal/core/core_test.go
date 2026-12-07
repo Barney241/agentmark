@@ -89,8 +89,8 @@ func TestAdminRoutesAreHiddenWhenAdminIsDisabled(t *testing.T) {
 		}
 	}
 	enabled := apptest.New(t, apptest.Config(t, nil))
-	if rec := enabled.Do(http.MethodGet, "/api/am/admin/flags", "", nil); rec.Code != http.StatusNotImplemented {
-		t.Errorf("admin enabled without a guard = %d", rec.Code)
+	if rec := enabled.Do(http.MethodGet, "/api/am/admin/flags", "", nil); rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Body.String(), "admin_login_required") {
+		t.Errorf("admin enabled without a session cookie = %d %s", rec.Code, rec.Body.String())
 	}
 }
 

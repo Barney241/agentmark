@@ -107,6 +107,7 @@ func Configure(e *pbcore.ServeEvent, cfg config.Config) error {
 	}
 	routes.Limit(routes.Participant, TokenLimiter(DefaultTokenLimit, time.Minute))
 	routes.Limit(routes.MCP, TokenLimiter(DefaultTokenLimit, time.Minute))
+	e.Router.BindFunc(scrubAdminQuery)
 	if !cfg.AdminEnabled() {
 		e.Router.BindFunc(rejectAdminRoutes)
 	}
@@ -139,6 +140,14 @@ func rejectAdminRoutes(e *pbcore.RequestEvent) error {
 		return e.JSON(http.StatusNotFound, map[string]string{"error": "admin_disabled", "message": "admin view is disabled on this server"})
 	}
 	return e.Next()
+}
+
+func scrubAdminQuery(e *pbcore.RequestEvent) error {
+	err := e.Next()
+	if path := e.Request.URL.Path; strings.HasPrefix(path, adminRoutePrefix) || path == "/admin" || strings.HasPrefix(path, "/admin/") {
+		e.Request.URL.RawQuery = ""
+	}
+	return err
 }
 
 func hidePBAdminUI(e *pbcore.RequestEvent) error {

@@ -44,6 +44,12 @@ func Register(route Route) { table.Register(route.key(), route) }
 
 func Guard(audience Audience, guard Handler) { guards.Replace(string(audience), guard) }
 
+func DefaultGuard(audience Audience, guard Handler) {
+	if _, set := guards.Get(string(audience)); !set {
+		guards.Replace(string(audience), guard)
+	}
+}
+
 func All() []Route {
 	keys := table.Keys()
 	all := make([]Route, 0, len(keys))
