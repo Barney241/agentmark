@@ -266,7 +266,7 @@ func taskDocFor(app core.App, assignment, taskRecord *core.Record) (taskDoc, err
 
 func getBundle(e *core.RequestEvent) error {
 	participant := authedParticipant(e)
-	assignment, run, err := ownedAssignment(e.App, participant, e.Request.PathValue("id"))
+	assignment, _, err := ownedAssignment(e.App, participant, e.Request.PathValue("id"))
 	if err != nil || assignment.GetString("bundle") == "" {
 		return fail(e, http.StatusNotFound, ErrNotFound, "not found")
 	}
@@ -287,7 +287,6 @@ func getBundle(e *core.RequestEvent) error {
 			return e.InternalServerError("", err)
 		}
 	}
-	_ = run
 	return e.Stream(http.StatusOK, bundleContentTyp, reader)
 }
 

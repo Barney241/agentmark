@@ -7,7 +7,6 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 
 	"github.com/Barney241/agentmark/internal/model"
@@ -156,8 +155,4 @@ func sortBySeed(tasks []*core.Record, seed string) {
 		rank[task.Id] = hex.EncodeToString(keyedDigest([]byte(seed), "pick", task.GetString("task_id")))
 	}
 	sort.SliceStable(tasks, func(i, j int) bool { return rank[tasks[i].Id] < rank[tasks[j].Id] })
-}
-
-func findTaskRecord(app core.App, taskID string) (*core.Record, error) {
-	return app.FindFirstRecordByFilter("tasks", "task_id = {:id}", dbx.Params{"id": taskID})
 }
