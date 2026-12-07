@@ -42,6 +42,17 @@ func TestRateLimitRulesAndTrustedProxy(t *testing.T) {
 	}
 }
 
+func TestPocketBaseRateLimitAnswersRateLimited(t *testing.T) {
+	app := apptest.New(t, apptest.Config(t, nil))
+	var last *httptest.ResponseRecorder
+	for range 21 {
+		last = app.Do(http.MethodPost, "/api/am/link/claim", `{"code":"AAAA-BBBB"}`, map[string]string{"Content-Type": "application/json"})
+	}
+	if last.Code != http.StatusTooManyRequests || !strings.Contains(last.Body.String(), `"rate_limited"`) {
+		t.Fatalf("21st link claim = %d %s", last.Code, last.Body.String())
+	}
+}
+
 func TestPBAdminUIOff(t *testing.T) {
 	for _, tc := range []struct {
 		setting string
@@ -78,7 +89,7 @@ func TestVersionEndpoint(t *testing.T) {
 
 func TestAdminRoutesAreHiddenWhenAdminIsDisabled(t *testing.T) {
 	disabled := apptest.New(t, apptest.Config(t, map[string]string{"AGENTMARK_ADMIN_SECRET": ""}))
-	for _, target := range []string{"/api/am/admin/flags", "/api/am/admin/tasks/sync"} {
+	for _, target := range []string{"/api/am/admin/flags", "/api/am/admin/tasks/sync", "/admin", "/admin/login"} {
 		method := http.MethodGet
 		if strings.HasSuffix(target, "sync") {
 			method = http.MethodPost
@@ -89,8 +100,8 @@ func TestAdminRoutesAreHiddenWhenAdminIsDisabled(t *testing.T) {
 		}
 	}
 	enabled := apptest.New(t, apptest.Config(t, nil))
-	if rec := enabled.Do(http.MethodGet, "/api/am/admin/flags", "", nil); rec.Code != http.StatusNotImplemented {
-		t.Errorf("admin enabled without a guard = %d", rec.Code)
+	if rec := enabled.Do(http.MethodGet, "/api/am/admin/flags", "", nil); rec.Code != http.StatusUnauthorized || !strings.Contains(rec.Body.String(), "admin_login_required") {
+		t.Errorf("admin enabled without a session cookie = %d %s", rec.Code, rec.Body.String())
 	}
 }
 

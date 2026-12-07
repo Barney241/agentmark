@@ -2,12 +2,16 @@ package core
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/pocketbase/pocketbase"
+	"github.com/pocketbase/pocketbase/apis"
 	pbcore "github.com/pocketbase/pocketbase/core"
+	"github.com/pocketbase/pocketbase/tools/hook"
+	"github.com/pocketbase/pocketbase/tools/router"
 
 	"github.com/Barney241/agentmark/internal/config"
 	"github.com/Barney241/agentmark/internal/logx"
@@ -18,7 +22,8 @@ import (
 )
 
 const (
-	AdminDisabledPrefix = "admin disabled: "
+	AdminDisabledPrefix = "admin view disabled: "
+	UntrustedProxyLine  = "AGENTMARK_TRUSTED_PROXY_HEADERS is unset: behind a reverse proxy, rate limits see one client"
 	JudgeDisabledLine   = "judge disabled: no ANTHROPIC_API_KEY configured"
 	GradingDisabledLine = "grading disabled: no docker"
 	DockerReachableLine = "docker reachable"
@@ -107,6 +112,8 @@ func Configure(e *pbcore.ServeEvent, cfg config.Config) error {
 	}
 	routes.Limit(routes.Participant, TokenLimiter(DefaultTokenLimit, time.Minute))
 	routes.Limit(routes.MCP, TokenLimiter(DefaultTokenLimit, time.Minute))
+	e.Router.BindFunc(scrubAdminQuery)
+	e.Router.Bind(&hook.Handler[*pbcore.RequestEvent]{Func: explainRateLimit, Priority: apis.DefaultRateLimitMiddlewarePriority - 1})
 	if !cfg.AdminEnabled() {
 		e.Router.BindFunc(rejectAdminRoutes)
 	}
@@ -119,6 +126,9 @@ func logStatus(app pbcore.App, cfg config.Config) {
 		logx.Info(app, "admin enabled")
 	} else {
 		logx.Error(app, AdminDisabledPrefix+cfg.AdminProblem)
+	}
+	if len(cfg.TrustedProxyHeaders) == 0 {
+		logx.Warn(app, UntrustedProxyLine)
 	}
 	if cfg.JudgeEnabled() {
 		logx.Info(app, "judge enabled")
@@ -135,10 +145,31 @@ func logStatus(app pbcore.App, cfg config.Config) {
 const adminRoutePrefix = "/api/am/admin/"
 
 func rejectAdminRoutes(e *pbcore.RequestEvent) error {
-	if strings.HasPrefix(e.Request.URL.Path, adminRoutePrefix) {
+	if isAdminPath(e.Request.URL.Path) {
 		return e.JSON(http.StatusNotFound, map[string]string{"error": "admin_disabled", "message": "admin view is disabled on this server"})
 	}
 	return e.Next()
+}
+
+func scrubAdminQuery(e *pbcore.RequestEvent) error {
+	err := e.Next()
+	if isAdminPath(e.Request.URL.Path) {
+		e.Request.URL.RawQuery = ""
+	}
+	return err
+}
+
+func explainRateLimit(e *pbcore.RequestEvent) error {
+	err := e.Next()
+	var apiErr *router.ApiError
+	if errors.As(err, &apiErr) && apiErr.Status == http.StatusTooManyRequests {
+		return e.JSON(http.StatusTooManyRequests, map[string]string{"error": "rate_limited", "message": "too many requests"})
+	}
+	return err
+}
+
+func isAdminPath(path string) bool {
+	return strings.HasPrefix(path, adminRoutePrefix) || path == "/admin" || strings.HasPrefix(path, "/admin/")
 }
 
 func hidePBAdminUI(e *pbcore.RequestEvent) error {

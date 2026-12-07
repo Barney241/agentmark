@@ -38,6 +38,7 @@ func TestFeatures(t *testing.T) {
 		},
 	}
 	status := suite.Run()
+	removeCLI()
 	report := summary.render()
 	fmt.Print("\n" + report)
 	if path := os.Getenv(summaryFileEnv); path != "" {

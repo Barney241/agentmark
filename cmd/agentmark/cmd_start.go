@@ -1,7 +1,103 @@
 package main
 
-import "github.com/Barney241/agentmark/internal/registry/clicmd"
+import (
+	"context"
+	"flag"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/Barney241/agentmark/internal/client"
+	"github.com/Barney241/agentmark/internal/registry/clicmd"
+)
 
 func init() {
-	clicmd.Register(clicmd.Command{Name: "start", Summary: "Start the run and clone every task: agentmark start [--track KEY] [--dir DIR]", Run: notImplemented})
+	clicmd.Register(clicmd.Command{Name: "start", Summary: "Start your run and clone one git repo per task: agentmark start [--track KEY] [--dir DIR]", Run: runStart})
+}
+
+func runStart(ctx context.Context, env *clicmd.Env, args []string) error {
+	flags := flag.NewFlagSet("start", flag.ContinueOnError)
+	flags.SetOutput(env.Stderr)
+	track := flags.String("track", "", "track key when the session lets you pick one")
+	dir := flags.String("dir", "", "parent directory for agentmark-<CODE>/ (default: current directory)")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	c, err := authedClient(env)
+	if err != nil {
+		return err
+	}
+	base := *dir
+	if base == "" {
+		if base, err = os.Getwd(); err != nil {
+			return err
+		}
+	}
+	result, err := startWithTrack(ctx, env, c, *track)
+	if err != nil {
+		return err
+	}
+	workspace := client.Workspace{Client: c, Base: base, Code: result.Session.Code}
+	materialized, err := workspace.Materialize(ctx, result.Tasks)
+	if err != nil {
+		return err
+	}
+	for _, m := range materialized {
+		switch m.Outcome {
+		case client.Foreign:
+			fmt.Fprintf(env.Stdout, "%s exists with a different history; use --dir\n", filepath.Base(m.Dir))
+		case client.Cloned:
+			fmt.Fprintf(env.Stdout, "cloned  %s\n", m.Dir)
+		default:
+			fmt.Fprintf(env.Stdout, "ready   %s\n", m.Dir)
+		}
+	}
+	if result.SettingUp() {
+		if result, err = runSetupPhase(ctx, env, c, result, materialized); err != nil {
+			return err
+		}
+	}
+	local := time.Now()
+	deadline := serverClock(local, result.ServerNow, result.Run.Deadline)
+	fmt.Fprintf(env.Stdout, "Deadline %s (%s left). Run `agentmark status` any time.\n",
+		deadline.Format("15:04:05"), formatRemaining(result.Run.Deadline.Sub(result.ServerNow)))
+	if result.Run.ReportURL != "" {
+		fmt.Fprintf(env.Stdout, "Your report: %s\n", result.Run.ReportURL)
+	}
+	return nil
+}
+
+func startWithTrack(ctx context.Context, env *clicmd.Env, c *client.Client, track string) (client.StartResult, error) {
+	result, err := c.Start(ctx, track)
+	if !client.IsCode(err, client.CodeTrackRequired) {
+		return result, explain(err)
+	}
+	answer, askErr := newPrompter(env).ask(trackQuestion(err) + " ")
+	if askErr != nil {
+		return result, err
+	}
+	result, err = c.Start(ctx, answer)
+	return result, explain(err)
+}
+
+func trackQuestion(err error) string {
+	if apiErr, ok := err.(*client.APIError); ok && apiErr.Message != "" {
+		return apiErr.Message
+	}
+	return "Pick a track:"
+}
+
+func runSetupPhase(ctx context.Context, env *clicmd.Env, c *client.Client, result client.StartResult, materialized []client.Materialized) (client.StartResult, error) {
+	budget := result.Run.StartedAt.Sub(result.ServerNow)
+	fmt.Fprintf(env.Stdout, "setting up… (≤ %d min)\n", result.Run.SetupMinutes)
+	for _, failure := range client.RunSetup(ctx, client.SetupSteps(materialized), budget, env.Stdout) {
+		fmt.Fprintln(env.Stderr, "warning:", failure)
+	}
+	ready, err := c.Ready(ctx)
+	if err != nil {
+		return result, explain(err)
+	}
+	fmt.Fprintln(env.Stdout, "setup finished; your clock is running")
+	return ready, nil
 }

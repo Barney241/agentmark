@@ -30,12 +30,14 @@ func TestFakeRoutesAreMountedPerAudience(t *testing.T) {
 		routes.Unregister(http.MethodGet, "/api/am/test/participant")
 		routes.Unregister(http.MethodGet, "/api/am/test/admin")
 		routes.ClearGuard(routes.Participant)
+		routes.ClearGuard(routes.Admin)
 	})
 
 	app := apptest.New(t, apptest.Config(t, nil))
 	if rec := app.Do(http.MethodGet, "/api/am/test/public", "", nil); rec.Code != http.StatusOK {
 		t.Fatalf("public: %d", rec.Code)
 	}
+	routes.ClearGuard(routes.Admin)
 	if rec := app.Do(http.MethodGet, "/api/am/test/admin", "", nil); rec.Code != http.StatusNotImplemented {
 		t.Fatalf("admin without guard: %d", rec.Code)
 	}

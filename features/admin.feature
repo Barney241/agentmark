@@ -71,7 +71,7 @@ Feature: Admin view for the organizer
 
   Scenario: Logout
     When I click logout
-    Then the admin session row is deleted, the cookie is cleared, and the old cookie value no longer works
+    Then the admin session row is revoked (kept so audit rows keep their admin_session link), the cookie is cleared, and the old cookie value no longer works
 
   Scenario: PocketBase superuser UI is separate
     Given AGENTMARK_PB_ADMIN_UI is "off"

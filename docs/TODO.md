@@ -53,20 +53,20 @@ Needs: M1 (types, `cost.Pricer` and `discover.Finder` interfaces).
 
 Needs: M1 (registries, migrations), M2 (discover, redact for `submit`).
 
-- [ ] [MVP] `POST /api/am/join` roster claim, case-insensitive email, uniform 404, 409 `deleted` for tombstones, failed joins per (IP, code) capped at 30/min via `auth_failures` (identity.feature)
-- [ ] [MVP] Device tokens hashed; `link` / `link/claim` with 10-min one-use codes; admin approve; admin reset → run `status = reset`, board row removed, fresh run on next start
-- [ ] [MVP] `POST /api/am/start` idempotent; same tasks for everyone; tier mix + tag filter + tracks; deadline = min(start + box, closes_at) (sessions.feature)
-- [ ] [MVP] Git bundle per assignment with unique root commit; committed files hold neither root commit nor deadline; `/bundle` owner-only; CLI clone + `rev-list` verify + re-clone missing dirs
-- [ ] [MVP] TASK.md footer (token, single `/mcp` URL + bearer + tool names); `agentmark mcp` snippets for Claude Code, Codex, Cursor
-- [ ] [MVP] `agentmark status` with server clock, deadline and interrupts
-- [ ] [MVP] `agentmark submit`: diff vs root incl untracked, honors `.gitignore`, agent/editor config exclusions + `setup_files`, questions, preview, consent, `--show`, `--yes`, idempotency key, size budget (submission.feature, grading.feature config scenario)
-- [ ] [MVP] `POST /api/am/submissions`: unique per assignment_task, 120 s grace, 422 `unsafe_diff` for modes 120000/160000, absolute or escaping paths, other 409/413/422 paths, server re-redaction
-- [ ] [MVP] Expire job at deadline + 120 s → status `expired`, score 0, feed event
-- [ ] [MVP] Interrupt job: scheduled + manual, tracker comment, TASK.md update on re-start, skip after submit
-- [ ] [MVP] `agentmark delete` + `DELETE /api/am/me`: tombstone and queue the purge job (T4 purges)
-- [ ] [MVP] Admin auth in `internal/admin`: secret login with constant-time compare, cookie sessions, Origin check, PB rate limit + growing per-IP delay (no global lock), logout, `admin_disabled` when unset (admin.feature auth scenarios)
-- [ ] [MVP] Admin routes for T3 data: sessions CRUD/open/stop/close, roster (CSV + paste), devices revoke/approve, participant reset/delete, interrupts, monitor (polled every 5 s), settings, audit listing
-- [ ] [MVP] `audit_log` written for every admin action incl failed logins; no update/delete route (test enumerates routes)
+- [x] [MVP] `POST /api/am/join` roster claim, case-insensitive email, uniform 404, 409 `deleted` for tombstones, failed joins per (IP, code) capped at 30/min via `auth_failures` (identity.feature)
+- [x] [MVP] Device tokens hashed; `link` / `link/claim` with 10-min one-use codes; admin approve; admin reset → run `status = reset`, board row removed, fresh run on next start
+- [x] [MVP] `POST /api/am/start` idempotent; same tasks for everyone; tier mix + tag filter + tracks; deadline = min(start + box, closes_at) (sessions.feature)
+- [x] [MVP] Git bundle per assignment with unique root commit; committed files hold neither root commit nor deadline; `/bundle` owner-only; CLI clone + `rev-list` verify + re-clone missing dirs
+- [x] [MVP] TASK.md footer (token, single `/mcp` URL + bearer + tool names); `agentmark mcp` snippets for Claude Code, Codex, Cursor
+- [x] [MVP] `agentmark status` with server clock, deadline and interrupts
+- [x] [MVP] `agentmark submit`: diff vs root incl untracked, honors `.gitignore`, agent/editor config exclusions + `setup_files`, questions, preview, consent, `--show`, `--yes`, idempotency key, size budget (submission.feature, grading.feature config scenario)
+- [x] [MVP] `POST /api/am/submissions`: unique per assignment_task, 120 s grace, 422 `unsafe_diff` for modes 120000/160000, absolute or escaping paths, other 409/413/422 paths, server re-redaction
+- [x] [MVP] Expire job at deadline + 120 s → status `expired`, score 0, feed event (queues T4's `score` job; T4 writes the 0)
+- [x] [MVP] Interrupt job: scheduled + manual, tracker comment, TASK.md update on re-start, skip after submit (tracker comment lands with the mock MCP sources, T7/T8)
+- [x] [MVP] `agentmark delete` + `DELETE /api/am/me`: tombstone and queue the purge job (T4 purges)
+- [x] [MVP] Admin auth in `internal/admin`: secret login with constant-time compare, cookie sessions, Origin check, PB rate limit + growing per-IP delay (no global lock), logout, `admin_disabled` when unset (admin.feature auth scenarios)
+- [x] [MVP] Admin routes for T3 data: sessions CRUD/open/stop/close, roster (CSV + paste), devices revoke/approve, participant reset/delete, interrupts, monitor (polled every 5 s), settings, audit listing
+- [x] [MVP] `audit_log` written for every admin action incl failed logins; no update/delete route (test enumerates routes)
 - [ ] [later] GitHub OAuth public sessions, one account per GitHub id
 
 ## M4 Grading and scoring (T4)

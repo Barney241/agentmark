@@ -156,6 +156,17 @@ func (t *Task) validateDefinition() {
 			t.addProblem(ReasonInvalidRunner, runner.Kind)
 		}
 	}
+	t.validateSetup()
+}
+
+func (t *Task) validateSetup() {
+	def := t.Definition
+	if def.SetupMinutes < 0 || def.SetupMinutes > MaxSetupMinutes {
+		t.addProblem(ReasonSetupRange, fmt.Sprintf("%d (0-%d)", def.SetupMinutes, MaxSetupMinutes))
+	}
+	if def.SetupMinutes > 0 && strings.TrimSpace(def.Setup) == "" {
+		t.addProblem(ReasonSetupMinutes, "")
+	}
 }
 
 func (t *Task) loadCanary() {

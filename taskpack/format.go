@@ -16,6 +16,7 @@ const (
 	MocksDir        = "mocks"
 	TrialsDir       = "trials"
 	CanaryURLMarker = "{{canary_url}}"
+	MaxSetupMinutes = 30
 )
 
 var (
@@ -49,6 +50,8 @@ type Definition struct {
 	Deps           []string `toml:"deps"`
 	Image          string   `toml:"image"`
 	TestCmd        string   `toml:"test_cmd"`
+	Setup          string   `toml:"setup"`
+	SetupMinutes   int      `toml:"setup_minutes"`
 	Runners        []Runner `toml:"runner"`
 	Source         *Source  `toml:"source"`
 }
@@ -116,4 +119,6 @@ const (
 	ReasonInvalidCalibration = "invalid trials/calibration.json"
 	ReasonUnreadableFiles    = "unreadable task files"
 	ReasonSymlink            = "symlink in task"
+	ReasonSetupMinutes       = "setup_minutes without setup"
+	ReasonSetupRange         = "setup_minutes out of range"
 )

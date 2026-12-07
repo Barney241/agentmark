@@ -18,13 +18,14 @@ type CalibrationCard struct {
 }
 
 type Card struct {
-	TaskID      string          `json:"task_id"`
-	Title       string          `json:"title"`
-	Area        string          `json:"area"`
-	Stack       []string        `json:"stack"`
-	Tier        string          `json:"tier"`
-	Minutes     int             `json:"minutes"`
-	Calibration CalibrationCard `json:"calibration"`
+	TaskID       string          `json:"task_id"`
+	Title        string          `json:"title"`
+	Area         string          `json:"area"`
+	Stack        []string        `json:"stack"`
+	Tier         string          `json:"tier"`
+	Minutes      int             `json:"minutes"`
+	SetupMinutes int             `json:"setup_minutes"`
+	Calibration  CalibrationCard `json:"calibration"`
 }
 
 func init() {
@@ -48,13 +49,14 @@ func PublicCards(app core.App) ([]Card, error) {
 	cards := make([]Card, 0, len(records))
 	for _, record := range records {
 		card := Card{
-			TaskID:      record.GetString("task_id"),
-			Title:       record.GetString("title"),
-			Area:        record.GetString("area"),
-			Stack:       []string{},
-			Tier:        record.GetString("tier"),
-			Minutes:     record.GetInt("minutes"),
-			Calibration: CalibrationCard{Status: record.GetString("calibration_status")},
+			TaskID:       record.GetString("task_id"),
+			Title:        record.GetString("title"),
+			Area:         record.GetString("area"),
+			Stack:        []string{},
+			Tier:         record.GetString("tier"),
+			Minutes:      record.GetInt("minutes"),
+			SetupMinutes: record.GetInt("setup_minutes"),
+			Calibration:  CalibrationCard{Status: record.GetString("calibration_status")},
 		}
 		_ = record.UnmarshalJSONField("stack", &card.Stack)
 		var calibration model.Calibration
