@@ -85,11 +85,18 @@ func TestDeviceTokenLimiterKeysByToken(t *testing.T) {
 
 func TestFakeJobHandlerIsDispatched(t *testing.T) {
 	var seen string
+	previous, registered := jobs.Lookup(model.JobRules)
+	jobs.Unregister(model.JobRules)
 	jobs.Register(model.JobRules, func(_ context.Context, _ core.App, job *core.Record) error {
 		seen = job.GetString("assignment_task")
 		return nil
 	})
-	t.Cleanup(func() { jobs.Unregister(model.JobRules) })
+	t.Cleanup(func() {
+		jobs.Unregister(model.JobRules)
+		if registered {
+			jobs.Register(model.JobRules, previous)
+		}
+	})
 
 	app := apptest.New(t, apptest.Config(t, nil))
 	collection, err := app.FindCollectionByNameOrId("jobs")

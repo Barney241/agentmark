@@ -157,13 +157,19 @@ func dismiss(e *core.RequestEvent) error {
 		if err := tx.Save(flag); err != nil {
 			return err
 		}
-		return store.Audit(tx, e, store.AuditEntry{
+		if err := store.Audit(tx, e, store.AuditEntry{
 			Action: "flag.dismiss",
 			Target: "flags/" + flag.Id,
 			Before: before,
 			After:  map[string]any{"status": flag.GetString("status")},
 			Reason: body.Reason,
-		})
+		}); err != nil {
+			return err
+		}
+		if provider, ok := flagprov.Lookup(model.FlagKind(flag.GetString("kind"))); ok && provider.Dismissed != nil {
+			return provider.Dismissed(e.Request.Context(), tx, flag)
+		}
+		return nil
 	})
 	switch {
 	case errors.Is(err, errUnknownFlag):
@@ -172,11 +178,6 @@ func dismiss(e *core.RequestEvent) error {
 		return e.JSON(http.StatusConflict, map[string]string{"error": "already_dismissed", "message": "flag is already dismissed"})
 	case err != nil:
 		return e.InternalServerError("", err)
-	}
-	if provider, ok := flagprov.Lookup(model.FlagKind(flag.GetString("kind"))); ok && provider.Dismissed != nil {
-		if err := provider.Dismissed(e.Request.Context(), e.App, flag); err != nil {
-			return e.InternalServerError("", err)
-		}
 	}
 	return e.JSON(http.StatusOK, toView(flag))
 }

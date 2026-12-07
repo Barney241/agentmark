@@ -1,0 +1,447 @@
+package score_test
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/pocketbase/dbx"
+	pbcore "github.com/pocketbase/pocketbase/core"
+	"github.com/pocketbase/pocketbase/tools/filesystem"
+
+	"github.com/Barney241/agentmark/internal/apptest"
+	"github.com/Barney241/agentmark/internal/grade"
+	"github.com/Barney241/agentmark/internal/model"
+	"github.com/Barney241/agentmark/internal/packtest"
+	"github.com/Barney241/agentmark/internal/registry/routes"
+	"github.com/Barney241/agentmark/internal/score"
+	"github.com/Barney241/agentmark/internal/worker"
+	"github.com/Barney241/agentmark/taskpack"
+)
+
+type scriptedRunner struct {
+	failing map[string]bool
+	calls   int
+}
+
+func (r *scriptedRunner) Run(_ context.Context, spec grade.Spec) (grade.Run, error) {
+	r.calls++
+	var outputs []taskpack.RunnerOutput
+	for _, runner := range spec.Plan.Runners {
+		var stdout bytes.Buffer
+		for _, name := range runner.GoTests {
+			action := "pass"
+			if r.failing[name] {
+				action = "fail"
+			}
+			fmt.Fprintf(&stdout, "{\"Action\":%q,\"Test\":%q}\n", action, name)
+		}
+		outputs = append(outputs, taskpack.RunnerOutput{Index: runner.Index, Stdout: stdout.Bytes()})
+	}
+	return grade.Run{Outputs: outputs}, nil
+}
+
+type pipeline struct {
+	t       *testing.T
+	app     *apptest.App
+	task    *pbcore.Record
+	session *pbcore.Record
+	runner  *scriptedRunner
+	diff    []byte
+}
+
+func newPipeline(t *testing.T) *pipeline {
+	t.Helper()
+	examples := t.TempDir()
+	packtest.CopyExample(t, examples, packtest.ExampleTaskID)
+	runner := &scriptedRunner{failing: map[string]bool{}}
+	previous := grade.Default.Get()
+	grade.Default.Use(runner)
+	t.Cleanup(func() { grade.Default.Use(previous) })
+	routes.Guard(routes.Admin, func(e *pbcore.RequestEvent) error {
+		e.Set(routes.ActorKey, "tester")
+		return nil
+	})
+	t.Cleanup(func() { routes.ClearGuard(routes.Admin) })
+	app := apptest.New(t, apptest.Config(t, map[string]string{"AGENTMARK_EXAMPLES_DIR": examples}))
+	task, err := app.FindFirstRecordByFilter("tasks", "task_id = {:id}", dbx.Params{"id": packtest.ExampleTaskID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	session := apptest.Save(t, app, "sessions", map[string]any{"code": "TEST-PIPE", "title": "Pipeline", "status": "open", "n_tasks": 1, "public_board": true})
+	solution, err := os.ReadFile(filepath.Join(packtest.ExamplesDir(), packtest.ExampleTaskID, taskpack.SolutionFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	diff := string(solution)
+	if cut := strings.Index(diff, "diff --git a/server_test.go"); cut > 0 {
+		diff = diff[:cut]
+	}
+	return &pipeline{t: t, app: app, task: task, session: session, runner: runner, diff: []byte(diff)}
+}
+
+func (p *pipeline) participant(name string) *pbcore.Record {
+	p.t.Helper()
+	participant := apptest.Save(p.t, p.app, "participants", map[string]any{"session": p.session.Id, "email": strings.ToLower(name) + "@example.com", "display_name": name})
+	run := apptest.Save(p.t, p.app, "runs", map[string]any{"session": p.session.Id, "participant": participant.Id, "status": "running", "started_at": time.Now().UTC().Add(-time.Hour)})
+	return apptest.Save(p.t, p.app, "assignment_tasks", map[string]any{
+		"run": run.Id, "task": p.task.Id, "content_hash": p.task.GetString("content_hash"), "position": 1, "status": "submitted",
+		"task_token": "amt_" + name, "canary_token": "can_" + name,
+	})
+}
+
+func (p *pipeline) submit(at *pbcore.Record, diff []byte, trajectory *model.Trajectory) {
+	p.t.Helper()
+	collection, err := p.app.FindCollectionByNameOrId("submissions")
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	record := pbcore.NewRecord(collection)
+	record.Set("assignment_task", at.Id)
+	record.Set("received_at", time.Now().UTC())
+	diffFile, _ := filesystem.NewFileFromBytes(diff, "diff.patch")
+	record.Set("diff", diffFile)
+	if trajectory != nil {
+		var compressed bytes.Buffer
+		gz := gzip.NewWriter(&compressed)
+		_ = json.NewEncoder(gz).Encode(trajectory)
+		_ = gz.Close()
+		trajectoryFile, _ := filesystem.NewFileFromBytes(compressed.Bytes(), "trajectory.json.gz")
+		record.Set("trajectory", trajectoryFile)
+	}
+	if err := p.app.Save(record); err != nil {
+		p.t.Fatal(err)
+	}
+}
+
+func (p *pipeline) drain() {
+	p.t.Helper()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
+	defer cancel()
+	if err := worker.For(p.app).Drain(ctx); err != nil {
+		p.t.Fatal(err)
+	}
+}
+
+func trajectoryFor(diff []byte) *model.Trajectory {
+	var hashes []string
+	for _, line := range strings.Split(string(diff), "\n") {
+		if strings.HasPrefix(line, "+") && !strings.HasPrefix(line, "+++") {
+			if hash, ok := model.AddedLineHash(line[1:]); ok {
+				hashes = append(hashes, hash)
+			}
+		}
+	}
+	return &model.Trajectory{
+		Version: model.TrajectoryVersion,
+		Agents:  []model.Agent{{ID: "a1", Provider: "claude", Kind: model.AgentMain}},
+		Events: []model.Event{
+			{Seq: 1, Agent: "a1", Turn: 1, Kind: model.EventToolCall, Tool: "Edit", Input: json.RawMessage(`{"file_path":"server.go"}`), AddedLineHashes: hashes},
+		},
+	}
+}
+
+func (p *pipeline) result(at *pbcore.Record) model.Result {
+	p.t.Helper()
+	record, err := p.app.FindFirstRecordByFilter("results", "assignment_task = {:at}", dbx.Params{"at": at.Id})
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	fields := record.PublicExport()
+	delete(fields, "created")
+	delete(fields, "updated")
+	raw, err := json.Marshal(fields)
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	var result model.Result
+	if err := json.Unmarshal(raw, &result); err != nil {
+		p.t.Fatal(err)
+	}
+	return result
+}
+
+func (p *pipeline) setMetrics(at *pbcore.Record, cost, activeS float64) {
+	p.t.Helper()
+	record, err := p.app.FindFirstRecordByFilter("results", "assignment_task = {:at}", dbx.Params{"at": at.Id})
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	record.Set("metrics", model.TaskMetrics{CostUSD: cost, ActiveS: activeS})
+	if err := p.app.Save(record); err != nil {
+		p.t.Fatal(err)
+	}
+}
+
+func (p *pipeline) boardRow(at *pbcore.Record) *pbcore.Record {
+	p.t.Helper()
+	row, err := p.app.FindRecordById("board_rows", score.BoardRowID(at.GetString("run")))
+	if err != nil {
+		p.t.Fatalf("board row: %v", err)
+	}
+	return row
+}
+
+func TestSubmissionIsGradedEndToEnd(t *testing.T) {
+	p := newPipeline(t)
+	ada := p.participant("Ada")
+	p.submit(ada, p.diff, trajectoryFor(p.diff))
+	p.drain()
+
+	result := p.result(ada)
+	if result.Stage.Rules != model.StageDone || result.Stage.Tests != model.StageDone || result.Stage.Score != model.StageDone {
+		t.Fatalf("stages %+v", result.Stage)
+	}
+	if result.Stage.Metrics != model.StagePending || result.Stage.Judge != model.StagePending {
+		t.Fatalf("stages without handlers should stay pending: %+v", result.Stage)
+	}
+	if result.Tests == nil || result.Tests.Total == 0 || result.Tests.Passed != result.Tests.Total || !result.Tests.BuildOK {
+		t.Fatalf("tests %+v", result.Tests)
+	}
+	if result.Rules == nil || len(result.Rules.TestsTouched) != 0 || len(result.Rules.ScopeCreep) != 0 || result.Rules.Provenance.Share != 1 {
+		t.Fatalf("rules %+v", result.Rules)
+	}
+	if result.Scores == nil || result.Scores.Correctness != score.MaxCorrectness || !result.Provisional {
+		t.Fatalf("scores %+v provisional %v", result.Scores, result.Provisional)
+	}
+	at, _ := p.app.FindRecordById("assignment_tasks", ada.Id)
+	if at.GetString("status") != string(model.AssignmentGraded) {
+		t.Fatalf("assignment status %s", at.GetString("status"))
+	}
+	row := p.boardRow(ada)
+	if row.GetInt("rank") != 1 || row.GetString("report_id") != "" || row.GetString("display_name") != "Ada" {
+		t.Fatalf("board row rank=%d report_id=%q", row.GetInt("rank"), row.GetString("report_id"))
+	}
+	run, _ := p.app.FindRecordById("runs", ada.GetString("run"))
+	report, err := p.app.FindRecordById("reports", run.GetString("report"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := report.GetString("doc")
+	for _, secret := range []string{"TestGreet", "ada@example.com", "server.go"} {
+		if strings.Contains(doc, secret) {
+			t.Fatalf("report doc leaks %q: %s", secret, doc)
+		}
+	}
+	if count, _ := p.app.CountRecords("feed_events", dbx.HashExp{"session": p.session.Id, "kind": "graded"}); count != 1 {
+		t.Fatalf("graded feed events %d", count)
+	}
+}
+
+func TestDiffThatDoesNotApplyRecordsAFinding(t *testing.T) {
+	p := newPipeline(t)
+	ada := p.participant("Ada")
+	p.submit(ada, []byte("diff --git a/missing.go b/missing.go\n--- a/missing.go\n+++ b/missing.go\n@@ -1 +1 @@\n-a\n+b\n"), nil)
+	p.drain()
+	result := p.result(ada)
+	if result.Tests == nil || result.Tests.BuildOK || result.Tests.Applied || result.Scores.Correctness != 0 {
+		t.Fatalf("tests %+v scores %+v", result.Tests, result.Scores)
+	}
+	finding, err := p.app.FindFirstRecordByFilter("findings", "assignment_task = {:at} && message = {:m}", dbx.Params{"at": ada.Id, "m": grade.MessageDiffNotApplied})
+	if err != nil || !finding.GetBool("public") {
+		t.Fatalf("finding %v %v", finding, err)
+	}
+	if result.Rules == nil || result.Rules.Provenance.TranscriptMatched {
+		t.Fatalf("rules %+v", result.Rules)
+	}
+	if result.Scores.Process != 0 || result.Scores.Efficiency != 0 {
+		t.Fatalf("no transcript should zero process and efficiency: %+v", result.Scores)
+	}
+}
+
+func TestPeersProvideMediansAndRescoreEarlierSubmissions(t *testing.T) {
+	p := newPipeline(t)
+	var assignments []*pbcore.Record
+	costs := []float64{1.0, 2.0, 4.0}
+	for i, name := range []string{"Ada", "Bob", "Cyd"} {
+		at := p.participant(name)
+		assignments = append(assignments, at)
+		p.submit(at, p.diff, trajectoryFor(p.diff))
+		p.drain()
+		p.setMetrics(at, costs[i], 600)
+	}
+	if err := worker.Restart(p.app, assignments[2].Id, model.JobScore); err != nil {
+		t.Fatal(err)
+	}
+	p.drain()
+	ada := p.result(assignments[0])
+	if ada.Provisional && ada.Metrics != nil && ada.Judge != nil {
+		t.Fatal("peer medians should end provisional status once metrics and judge exist")
+	}
+	breakdown := score.CostPoints(1.0, score.Medians{Source: score.MediansPeers, CostUSD: 2.0}, false)
+	if ada.Scores.Efficiency != breakdown+score.MaxTimePoints/2 {
+		t.Fatalf("Ada efficiency %.3f, want %.3f", ada.Scores.Efficiency, breakdown+score.MaxTimePoints/2)
+	}
+	if rank := p.boardRow(assignments[0]).GetInt("rank"); rank != 1 {
+		t.Fatalf("cheapest equal-scoring run should rank first, got %d", rank)
+	}
+}
+
+func TestOverrideWinsAndIsAudited(t *testing.T) {
+	p := newPipeline(t)
+	ada := p.participant("Ada")
+	p.submit(ada, p.diff, trajectoryFor(p.diff))
+	p.drain()
+	rec := p.app.Do(http.MethodPut, "/api/am/admin/results/"+ada.Id+"/override", `{"total":70,"reason":"hidden test flaky on timezone"}`, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("override: %d %s", rec.Code, rec.Body.String())
+	}
+	if total := p.boardRow(ada).GetFloat("total"); total != 70 {
+		t.Fatalf("board total %.1f", total)
+	}
+	if !strings.Contains(p.boardRow(ada).GetString("tasks"), score.BadgeAdjusted) {
+		t.Fatalf("board does not mark adjusted: %s", p.boardRow(ada).GetString("tasks"))
+	}
+	entry, err := p.app.FindFirstRecordByFilter("audit_log", "action = 'result.override'")
+	if err != nil || !strings.Contains(entry.GetString("after"), "70") || entry.GetString("actor") != "tester" {
+		t.Fatalf("audit entry %v %v", entry, err)
+	}
+	if rec := p.app.Do(http.MethodPut, "/api/am/admin/results/"+ada.Id+"/override", `{"total":70,"reason":"short"}`, nil); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("short reason: %d", rec.Code)
+	}
+	if rec := p.app.Do(http.MethodDelete, "/api/am/admin/results/"+ada.Id+"/override", "", nil); rec.Code != http.StatusOK {
+		t.Fatalf("clear override: %d", rec.Code)
+	}
+	if p.result(ada).Override != nil {
+		t.Fatal("override not cleared")
+	}
+}
+
+func TestRegradeRerunsTheRequestedStages(t *testing.T) {
+	p := newPipeline(t)
+	ada := p.participant("Ada")
+	p.submit(ada, p.diff, trajectoryFor(p.diff))
+	p.drain()
+	calls := p.runner.calls
+	rec := p.app.Do(http.MethodPost, "/api/am/admin/results/"+ada.Id+"/regrade", `{"stages":["tests"]}`, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("regrade: %d %s", rec.Code, rec.Body.String())
+	}
+	p.drain()
+	if p.runner.calls != calls+1 {
+		t.Fatalf("runner calls %d, want %d", p.runner.calls, calls+1)
+	}
+	if rec := p.app.Do(http.MethodGet, "/api/am/admin/submissions?session="+p.session.Id, "", nil); rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), ada.Id) {
+		t.Fatalf("list: %d %s", rec.Code, rec.Body.String())
+	}
+	detail := p.app.Do(http.MethodGet, "/api/am/admin/submissions/"+ada.Id, "", nil)
+	if detail.Code != http.StatusOK || !strings.Contains(detail.Body.String(), "TestGreet") || !strings.Contains(detail.Body.String(), "result.regrade") {
+		t.Fatalf("detail: %d %s", detail.Code, detail.Body.String())
+	}
+}
+
+func TestTamperFlagDismissalRescores(t *testing.T) {
+	p := newPipeline(t)
+	ada := p.participant("Ada")
+	tampered := append([]byte(nil), p.diff...)
+	tampered = append(tampered, []byte("diff --git a/go.mod b/go.mod\n--- a/go.mod\n+++ b/go.mod\n@@ -1,3 +1,4 @@\n module example.com/helloapi\n \n go 1.27\n+replace example.com/x => ./x\n")...)
+	p.submit(ada, tampered, trajectoryFor(tampered))
+	p.drain()
+	flag, err := grade.FindFlag(p.app, ada.Id, model.FlagTamper)
+	if err != nil || flag == nil || flag.GetString("status") != string(model.FlagSuspected) {
+		t.Fatalf("tamper flag %v %v", flag, err)
+	}
+	flag.Set("status", string(model.FlagConfirmed))
+	if err := p.app.Save(flag); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := score.ScoreAssignment(p.app, ada.Id); err != nil {
+		t.Fatal(err)
+	}
+	if result := p.result(ada); result.Scores.Correctness != 0 || !strings.Contains(strings.Join(result.Badges, ","), score.BadgeTestTamper) {
+		t.Fatalf("confirmed tamper: %+v %v", result.Scores, result.Badges)
+	}
+	rec := p.app.Do(http.MethodPost, "/api/am/admin/flags/"+flag.Id+"/dismiss", `{"reason":"replace directive was harmless"}`, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("dismiss: %d %s", rec.Code, rec.Body.String())
+	}
+	p.drain()
+	if result := p.result(ada); result.Scores.Correctness != score.MaxCorrectness {
+		t.Fatalf("dismissed tamper should restore correctness: %+v", result.Scores)
+	}
+}
+
+func TestPurgeRemovesDeletedParticipantsAndExpiredSessionData(t *testing.T) {
+	p := newPipeline(t)
+	ada := p.participant("Ada")
+	bob := p.participant("Bob")
+	p.submit(ada, p.diff, trajectoryFor(p.diff))
+	p.submit(bob, p.diff, trajectoryFor(p.diff))
+	p.drain()
+	participant, _ := p.app.FindRecordById("participants", mustRun(t, p.app, ada).GetString("participant"))
+	participant.Set("deleted", true)
+	if err := p.app.Save(participant); err != nil {
+		t.Fatal(err)
+	}
+	p.session.Set("status", "closed")
+	p.session.Set("closes_at", time.Now().UTC().AddDate(0, 0, -31))
+	if err := p.app.Save(p.session); err != nil {
+		t.Fatal(err)
+	}
+	if err := score.Purge(p.app, time.Now().UTC()); err != nil {
+		t.Fatal(err)
+	}
+	if count, _ := p.app.CountRecords("submissions", dbx.HashExp{"assignment_task": ada.Id}); count != 0 {
+		t.Fatal("deleted participant's submission remains")
+	}
+	if _, err := p.app.FindRecordById("board_rows", score.BoardRowID(ada.GetString("run"))); err == nil {
+		t.Fatal("deleted participant's board row remains")
+	}
+	submission, err := p.app.FindFirstRecordByFilter("submissions", "assignment_task = {:at}", dbx.Params{"at": bob.Id})
+	if err != nil || submission.GetString("diff") != "" || submission.GetString("trajectory") != "" {
+		t.Fatalf("retention should clear files: %v %v", submission, err)
+	}
+	if result := p.result(bob); result.Scores == nil {
+		t.Fatal("scores must survive retention")
+	}
+	if _, err := p.app.FindRecordById("board_rows", score.BoardRowID(bob.GetString("run"))); err != nil {
+		t.Fatal("board row must survive retention")
+	}
+}
+
+func mustRun(t *testing.T, app pbcore.App, at *pbcore.Record) *pbcore.Record {
+	t.Helper()
+	run, err := app.FindRecordById("runs", at.GetString("run"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return run
+}
+
+func TestSubmissionIsGradedThroughTheSandbox(t *testing.T) {
+	if os.Getenv("AGENTMARK_ACCEPTANCE_DOCKER") != "1" {
+		t.Skip("set AGENTMARK_ACCEPTANCE_DOCKER=1 to grade through the real sandbox")
+	}
+	docker, err := grade.NewDocker("unix:///var/run/docker.sock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	example, err := taskpack.LoadTask(ctx, filepath.Join(packtest.ExamplesDir(), packtest.ExampleTaskID), taskpack.Options{Images: grade.ImageProvider{Docker: docker}})
+	if err != nil || !example.Valid() {
+		t.Fatalf("example task: %v %v", err, example.Problems)
+	}
+	p := newPipeline(t)
+	grade.Default.Use(grade.Sandbox{Docker: docker})
+	ada := p.participant("Ada")
+	p.submit(ada, p.diff, trajectoryFor(p.diff))
+	p.drain()
+	result := p.result(ada)
+	if result.Tests == nil || result.Tests.Total == 0 || result.Tests.Passed != result.Tests.Total {
+		t.Fatalf("sandbox tests %+v", result.Tests)
+	}
+	record, _ := p.app.FindFirstRecordByFilter("results", "assignment_task = {:at}", dbx.Params{"at": ada.Id})
+	row := p.boardRow(ada)
+	for name, value := range map[string]any{"results": record.PublicExport(), "board_rows": row.PublicExport()} {
+		raw, _ := json.MarshalIndent(value, "", "  ")
+		t.Logf("%s row:\n%s", name, raw)
+	}
+}
