@@ -48,13 +48,47 @@ type claimedJob struct {
 }
 
 type Worker struct {
-	app     core.App
-	mu      sync.Mutex
-	pools   []*pool
-	running sync.WaitGroup
-	cancel  context.CancelFunc
-	ctx     context.Context
-	now     func() time.Time
+	app      core.App
+	mu       sync.Mutex
+	pools    []*pool
+	inflight inflightJobs
+	started  sync.Once
+	loopDone chan struct{}
+	cancel   context.CancelFunc
+	ctx      context.Context
+	now      func() time.Time
+}
+
+type inflightJobs struct {
+	mu    sync.Mutex
+	idle  *sync.Cond
+	count int
+}
+
+func (j *inflightJobs) add() {
+	j.mu.Lock()
+	j.count++
+	j.mu.Unlock()
+}
+
+func (j *inflightJobs) done() {
+	j.mu.Lock()
+	j.count--
+	if j.count == 0 && j.idle != nil {
+		j.idle.Broadcast()
+	}
+	j.mu.Unlock()
+}
+
+func (j *inflightJobs) wait() {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	if j.idle == nil {
+		j.idle = sync.NewCond(&j.mu)
+	}
+	for j.count > 0 {
+		j.idle.Wait()
+	}
 }
 
 func newPools() []*pool {
@@ -70,18 +104,25 @@ func For(app core.App) *Worker {
 		return existing.(*Worker)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	w := &Worker{app: app, pools: newPools(), ctx: ctx, cancel: cancel, now: time.Now}
+	w := &Worker{app: app, pools: newPools(), ctx: ctx, cancel: cancel, now: time.Now, loopDone: make(chan struct{})}
 	app.Store().Set(storeKey, w)
 	return w
 }
 
 func (w *Worker) Start() {
-	go w.loop()
+	w.started.Do(func() {
+		go func() {
+			defer close(w.loopDone)
+			w.loop()
+		}()
+	})
 }
 
 func (w *Worker) Stop() {
 	w.cancel()
-	w.running.Wait()
+	w.started.Do(func() { close(w.loopDone) })
+	<-w.loopDone
+	w.inflight.wait()
 }
 
 func (w *Worker) loop() {
@@ -112,7 +153,7 @@ func (w *Worker) Drain(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		w.running.Wait()
+		w.inflight.wait()
 		if started > 0 {
 			continue
 		}
@@ -157,9 +198,9 @@ func (w *Worker) dispatchDue(wait bool) (int, error) {
 		}
 		for _, job := range claimed {
 			started++
-			w.running.Add(1)
+			w.inflight.add()
 			run := func(job claimedJob) {
-				defer w.running.Done()
+				defer w.inflight.done()
 				defer w.release(p, 1)
 				defer w.releaseMemory(p, job.memory)
 				w.execute(job.record)
