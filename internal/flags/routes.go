@@ -1,6 +1,7 @@
 package flags
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -123,6 +124,11 @@ func toView(record *core.Record) View {
 	return view
 }
 
+var (
+	errUnknownFlag      = errors.New("unknown flag")
+	errAlreadyDismissed = errors.New("flag already dismissed")
+)
+
 type dismissRequest struct {
 	Reason string `json:"reason"`
 }
@@ -133,15 +139,17 @@ func dismiss(e *core.RequestEvent) error {
 		return e.JSON(http.StatusUnprocessableEntity, map[string]string{"error": "invalid_payload", "message": "reason is required"})
 	}
 	actor, _ := e.Get(routes.ActorKey).(string)
-	flag, err := e.App.FindRecordById("flags", e.Request.PathValue("id"))
-	if err != nil {
-		return e.JSON(http.StatusNotFound, map[string]string{"error": "not_found", "message": "unknown flag"})
-	}
-	if flag.GetString("status") == string(model.FlagDismissed) {
-		return e.JSON(http.StatusConflict, map[string]string{"error": "already_dismissed", "message": "flag is already dismissed"})
-	}
-	before := map[string]any{"status": flag.GetString("status")}
-	err = e.App.RunInTransaction(func(tx core.App) error {
+	var flag *core.Record
+	err := e.App.RunInTransaction(func(tx core.App) error {
+		found, err := tx.FindRecordById("flags", e.Request.PathValue("id"))
+		if err != nil {
+			return errUnknownFlag
+		}
+		flag = found
+		if flag.GetString("status") == string(model.FlagDismissed) {
+			return errAlreadyDismissed
+		}
+		before := map[string]any{"status": flag.GetString("status")}
 		flag.Set("status", string(model.FlagDismissed))
 		flag.Set("reason", strings.TrimSpace(body.Reason))
 		flag.Set("actor", actor)
@@ -157,7 +165,12 @@ func dismiss(e *core.RequestEvent) error {
 			Reason: body.Reason,
 		})
 	})
-	if err != nil {
+	switch {
+	case errors.Is(err, errUnknownFlag):
+		return e.JSON(http.StatusNotFound, map[string]string{"error": "not_found", "message": "unknown flag"})
+	case errors.Is(err, errAlreadyDismissed):
+		return e.JSON(http.StatusConflict, map[string]string{"error": "already_dismissed", "message": "flag is already dismissed"})
+	case err != nil:
 		return e.InternalServerError("", err)
 	}
 	if provider, ok := flagprov.Lookup(model.FlagKind(flag.GetString("kind"))); ok && provider.Dismissed != nil {

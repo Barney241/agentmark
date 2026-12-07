@@ -137,6 +137,11 @@ func Breakages() []Breakage {
 		{`grade is "tests" and no [[runner]]`, "no runner", func(t testing.TB, d string) {
 			Replace(t, d, "task.toml", "[[runner]]\nkind = \"go\"\ndir = \".\"\n", "")
 		}},
+		{"repo/ contains a symlink", "symlink in task", func(t testing.TB, d string) {
+			if err := os.Symlink("../hidden/greet_test.go", filepath.Join(d, "repo", "linked_test.go")); err != nil {
+				t.Fatal(err)
+			}
+		}},
 	}
 }
 
@@ -157,11 +162,11 @@ func TaskFolders(root string) ([]string, error) {
 
 func repoFiles(root string) ([]string, error) {
 	if _, err := os.Stat(filepath.Join(root, ".git")); err == nil {
-		out, err := exec.Command("git", "-C", root, "ls-files", "--cached", "--others", "--exclude-standard").Output()
+		out, err := exec.Command("git", "-c", "safe.directory=*", "-C", root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").Output()
 		if err != nil {
 			return nil, err
 		}
-		return strings.Fields(string(out)), nil
+		return strings.FieldsFunc(string(out), func(r rune) bool { return r == 0 }), nil
 	}
 	var files []string
 	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {

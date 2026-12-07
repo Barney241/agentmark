@@ -36,16 +36,24 @@ func NewServer(version string, getenv config.Getenv, args []string) (*pocketbase
 	app.RootCmd.AddCommand(newPackCommand())
 
 	var cfg config.Config
+	loaded := false
 	if servesHTTP(app.RootCmd, args) {
-		loaded, err := config.LoadConfig(getenv)
+		parsed, err := config.LoadConfig(getenv)
 		if err != nil {
 			return nil, err
 		}
-		cfg = loaded
+		cfg, loaded = parsed, true
 	}
-	cfg.Version = version
 
 	app.OnServe().BindFunc(func(e *pbcore.ServeEvent) error {
+		if !loaded {
+			parsed, err := config.LoadConfig(getenv)
+			if err != nil {
+				return err
+			}
+			cfg, loaded = parsed, true
+		}
+		cfg.Version = version
 		if err := Configure(e, cfg); err != nil {
 			return err
 		}
@@ -79,7 +87,7 @@ func commandName(root *cobra.Command, args []string) string {
 		if flag == nil && len(name) == 1 {
 			flag = flags.ShorthandLookup(name)
 		}
-		if flag != nil && flag.Value.Type() != "bool" {
+		if flag == nil || flag.NoOptDefVal == "" {
 			i++
 		}
 	}

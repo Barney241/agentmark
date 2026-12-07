@@ -144,3 +144,18 @@ func TestSymlinkRejectsTask(t *testing.T) {
 		t.Fatalf("problems = %v", task.Problems)
 	}
 }
+
+func TestSymlinkedTaskFolderIsRejected(t *testing.T) {
+	pack := t.TempDir()
+	real := packtest.CopyExample(t, t.TempDir(), "hello-api")
+	if err := os.Symlink(real, filepath.Join(pack, "hello-api")); err != nil {
+		t.Fatal(err)
+	}
+	tasks, err := taskpack.LoadPack(context.Background(), pack, taskpack.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(tasks) != 1 || tasks[0].ID() != "hello-api" || !slices.Equal(reasons(tasks[0]), []string{"symlink in task"}) {
+		t.Fatalf("tasks = %+v", tasks)
+	}
+}

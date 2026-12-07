@@ -96,7 +96,7 @@ func TestAdminRoutesAreHiddenWhenAdminIsDisabled(t *testing.T) {
 
 func TestPublicURLIsRequiredWheneverServeRuns(t *testing.T) {
 	empty := func(string) string { return "" }
-	for _, args := range [][]string{{"serve"}, {"--dir", t.TempDir(), "serve"}, {"serve", "--http", "0.0.0.0:8090"}} {
+	for _, args := range [][]string{{"serve"}, {"--dir", t.TempDir(), "serve"}, {"serve", "--http", "0.0.0.0:8090"}, {"--dev", "serve"}, {"--dir=x", "serve"}, {"--http", "127.0.0.1:0", "serve"}, {"--origins", "x", "serve"}} {
 		if _, err := core.NewServer("test", empty, args); !errors.Is(err, config.ErrPublicURLRequired) {
 			t.Errorf("args %v: err = %v", args, err)
 		}

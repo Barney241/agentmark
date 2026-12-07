@@ -31,10 +31,19 @@ func LoadPack(ctx context.Context, packDir string, opts Options) ([]*Task, error
 	}
 	var tasks []*Task
 	for _, entry := range entries {
-		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
+		dir := filepath.Join(packDir, entry.Name())
+		if strings.HasPrefix(entry.Name(), ".") {
 			continue
 		}
-		dir := filepath.Join(packDir, entry.Name())
+		if entry.Type()&fs.ModeSymlink != 0 {
+			task := &Task{Dir: dir, Definition: Definition{ID: entry.Name()}}
+			task.addProblem(ReasonSymlink, entry.Name())
+			tasks = append(tasks, task)
+			continue
+		}
+		if !entry.IsDir() {
+			continue
+		}
 		if _, err := os.Stat(filepath.Join(dir, DefinitionFile)); err != nil {
 			continue
 		}

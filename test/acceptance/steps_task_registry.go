@@ -16,6 +16,7 @@ import (
 
 	"github.com/cucumber/godog"
 	"github.com/pocketbase/pocketbase/core"
+	"github.com/pocketbase/pocketbase/tools/types"
 
 	"github.com/Barney241/agentmark/internal/apptest"
 	"github.com/Barney241/agentmark/internal/model"
@@ -132,14 +133,54 @@ func (w *world) noSecretTextStored() error {
 		return err
 	}
 	for _, record := range records {
-		raw, _ := record.MarshalJSON()
+		stored := strings.Join(storedText(record), "\n")
 		for name, snippet := range secrets {
-			if strings.Contains(string(raw), snippet) {
+			if strings.Contains(stored, snippet) {
 				return fmt.Errorf("tasks row %s contains text from %s", record.GetString("task_id"), name)
 			}
 		}
 	}
 	return nil
+}
+
+func storedText(record *core.Record) []string {
+	var texts []string
+	for _, value := range record.FieldsData() {
+		switch v := value.(type) {
+		case string:
+			texts = append(texts, v)
+		case types.JSONRaw:
+			var decoded any
+			if json.Unmarshal(v, &decoded) == nil {
+				texts = append(texts, decodedStrings(decoded)...)
+			}
+		default:
+			texts = append(texts, fmt.Sprint(v))
+		}
+	}
+	return texts
+}
+
+func decodedStrings(value any) []string {
+	switch v := value.(type) {
+	case string:
+		return []string{v}
+	case []any:
+		var out []string
+		for _, item := range v {
+			out = append(out, decodedStrings(item)...)
+		}
+		return out
+	case map[string]any:
+		var out []string
+		for key, item := range v {
+			out = append(out, key)
+			out = append(out, decodedStrings(item)...)
+		}
+		return out
+	default:
+		return nil
+	}
 }
 
 func secretSnippets(taskDir string) (map[string]string, error) {
@@ -162,6 +203,12 @@ func secretSnippets(taskDir string) (map[string]string, error) {
 			return err
 		}
 		for i, line := range strings.Split(string(raw), "\n") {
+			if rel == taskpack.SolutionFile {
+				if !strings.HasPrefix(line, "+") || strings.HasPrefix(line, "+++") {
+					continue
+				}
+				line = line[1:]
+			}
 			if line = strings.TrimSpace(line); len(line) >= 12 {
 				snippets[fmt.Sprintf("%s:%d", rel, i+1)] = line
 			}
