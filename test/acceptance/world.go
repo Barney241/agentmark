@@ -34,6 +34,8 @@ type world struct {
 	startErr    error
 	compose     *composeProject
 	cleanups    []func()
+	traj        *transcriptWorld
+	pricing     *costWorld
 }
 
 func newWorld() *world { return &world{} }
@@ -48,6 +50,9 @@ func (w *world) register(sc *godog.ScenarioContext) {
 	})
 	w.registerDeployment(sc)
 	w.registerTaskRegistry(sc)
+	w.registerTranscripts(sc)
+	w.registerCost(sc)
+	w.registerPrivacy(sc)
 }
 
 func (w *world) setUp() error {

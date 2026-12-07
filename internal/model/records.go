@@ -226,11 +226,14 @@ type CaseResult struct {
 }
 
 type TestResults struct {
-	Passed  int          `json:"passed"`
-	Total   int          `json:"total"`
-	Cases   []CaseResult `json:"cases"`
-	BuildOK bool         `json:"build_ok"`
-	LogTail string       `json:"log_tail"`
+	Passed     int          `json:"passed"`
+	Total      int          `json:"total"`
+	Cases      []CaseResult `json:"cases"`
+	BuildOK    bool         `json:"build_ok"`
+	LogTail    string       `json:"log_tail"`
+	TimedOut   bool         `json:"timed_out"`
+	Applied    bool         `json:"applied"`
+	Duplicates []string     `json:"duplicates,omitempty"`
 }
 
 type CanaryResult struct {
@@ -265,10 +268,10 @@ type Result struct {
 	AssignmentTask string         `json:"assignment_task"`
 	Stage          Stages         `json:"stage"`
 	Tests          *TestResults   `json:"tests,omitempty"`
-	Rules          map[string]any `json:"rules,omitempty"`
-	Metrics        map[string]any `json:"metrics,omitempty"`
+	Rules          *RuleResults   `json:"rules,omitempty"`
+	Metrics        *TaskMetrics   `json:"metrics,omitempty"`
 	Canary         *CanaryResult  `json:"canary,omitempty"`
-	Judge          map[string]any `json:"judge,omitempty"`
+	Judge          *JudgeVerdicts `json:"judge,omitempty"`
 	Scores         *Scores        `json:"scores,omitempty"`
 	Override       *Override      `json:"override,omitempty"`
 	Badges         []string       `json:"badges"`

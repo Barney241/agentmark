@@ -26,13 +26,13 @@ Each item states the question, what the spec assumes today, and the recommendati
 
 12. **Multitasking is report-only.** Spec today: overlap, idle gaps, interrupt latency are shown, not scored. **Recommend:** keep until there is data to weight it.
 
-13. **Price source.** Spec today: vendored snapshot `internal/cost/prices.json` regenerated per release, seeded by migration, edited by admin; no runtime fetch. **Recommend:** generate it from LiteLLM's `model_prices_and_context_window.json` (MIT), mapping fields to our buckets, with a Go test that fails when a model used in fixtures has no price.
+13. ~~**Price source.**~~ **Resolved (T2):** `go run ./internal/cost/genprices` builds `internal/cost/prices.json` from LiteLLM's `model_prices_and_context_window.json` (MIT) plus `internal/cost/price_overrides.json`, records `source_ref` per row and fails when a required model (Claude 5 family, current GPT/Codex) is missing. See architecture §12.
 
-14. **Fast-mode pricing.** Spec today: `fast_multiplier` per price row. Codex has no fast flag in transcripts we saw. **Recommend:** keep; verify Claude `speed: "fast"` pricing against the published list when seeding.
+14. ~~**Fast-mode pricing.**~~ **Resolved (T2):** `fast_multiplier` defaults to 1; the overrides file sets 2 for Opus 5.5, Opus 5, Fable 5.2 and Mythos 5.2 per Anthropic's pricing page. Codex has no fast flag.
 
-15. **Claude effort level is not in transcripts.** Only Codex `turn_context.effort` and Claude subagent `meta.json` hint at it. **Recommend:** `max_effort_tiny_diff` uses what exists; add Claude when a field appears.
+15. ~~**Claude effort level is not in transcripts.**~~ **Resolved (T2):** current Claude Code assistant lines carry a top-level `effort`, and subagent `meta.json` may too; the parser keeps the highest effort seen per agent, alongside Codex `turn_context.effort`.
 
-16. **Codex compaction marker.** Not confirmed on a real rollout. **Recommend:** T2 verifies on a long Codex session and records the exact type in the parser and §10.
+16. ~~**Codex compaction marker.**~~ **Resolved (T2):** the top-level `compacted` line marks a compaction; a leading `response_item` of type `compaction` is inherited history and `event_msg` `context_compacted` is a duplicate. See architecture §10.
 
 17. **No-build static frontend.** Spec today: HTML + ES modules + vendored PocketBase SDK + hand-written SVG charts, no SPA build. **Recommend:** keep; admin pages may share one small ES module, still no build step.
 
