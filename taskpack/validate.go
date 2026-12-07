@@ -72,6 +72,9 @@ func (t *Task) GoModuleMode() GoModuleMode {
 		mode.Env = append(mode.Env, "GOMODCACHE=/deps/"+GoModCacheDep, "GOFLAGS=-mod=mod")
 		return mode
 	}
+	if t.HasDockerfile() {
+		return mode
+	}
 	for _, runner := range t.Definition.Runners {
 		if runner.Kind != RunnerGo {
 			continue

@@ -48,5 +48,5 @@ func (p ImageProvider) Ensure(ctx context.Context, task *taskpack.Task) (string,
 }
 
 func buildContextExclusions() []string {
-	return append([]string{".git"}, taskpack.SecretPaths...)
+	return []string{".git", taskpack.SolutionFile, taskpack.OptimalFile, taskpack.RubricFile, taskpack.TrialsDir}
 }

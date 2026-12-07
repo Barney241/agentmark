@@ -168,3 +168,26 @@ func TestCalibrationAllowsUnknownKeys(t *testing.T) {
 		t.Fatalf("problems = %v calibration = %+v", task.Problems, task.Calibration)
 	}
 }
+
+func TestModuleRequirementsNeedVendorGomodcacheOrATaskImage(t *testing.T) {
+	dir := packtest.CopyExample(t, t.TempDir(), "hello-api")
+	gomod := filepath.Join(dir, taskpack.RepoDir, "go.mod")
+	raw, err := os.ReadFile(gomod)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(gomod, append(raw, []byte("\nrequire example.com/dep v1.0.0\n")...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	task := load(t, dir, taskpack.Options{})
+	if task.GoModuleMode().Problem == "" {
+		t.Fatal("module requirements without vendor/, gomodcache or a task image must be a problem")
+	}
+	if err := os.WriteFile(filepath.Join(dir, taskpack.DockerfileName), []byte("FROM golang:1.27-alpine\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	task = load(t, dir, taskpack.Options{})
+	if problem := task.GoModuleMode().Problem; problem != "" {
+		t.Fatalf("a task image may bake its own module cache: %s", problem)
+	}
+}
