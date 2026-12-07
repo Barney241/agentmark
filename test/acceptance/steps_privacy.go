@@ -31,10 +31,6 @@ func (w *world) registerPrivacy(sc *godog.ScenarioContext) {
 	sc.Step(`^a transcript printed the config file with "amd_…"$`, w.transcriptPrintsDeviceToken)
 	sc.Step(`^the payload contains "([^"]*)"$`, w.payloadContains)
 	sc.Step(`^config redact_extra \["([^"]*)"\]$`, w.redactExtra)
-	sc.Step(`^a crafted upload that contains "ghp_…" in plain text$`, pendingUntil("T3 implements the upload route"))
-	sc.Step(`^the server receives it$`, pendingUntil("T3 implements the upload route"))
-	sc.Step(`^the stored trajectory contains "\[REDACTED:github\]"$`, pendingUntil("T3 implements the upload route"))
-	sc.Step(`^a finding "client redaction bypassed" is recorded for the admin$`, pendingUntil("T3 implements the upload route"))
 }
 
 func (w *world) transcriptWithToolResult(text string) error {

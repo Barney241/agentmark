@@ -59,6 +59,7 @@ func (w *world) register(sc *godog.ScenarioContext) {
 	w.registerIdentity(sc)
 	w.registerSessions(sc)
 	w.registerMaterials(sc)
+	w.registerPrivacyLoop(sc)
 }
 
 func (w *world) setUp() error {
