@@ -94,6 +94,7 @@ Feature: Identity and one try
     Given 60 participants share one public IP
     When they all join "BRNO-7K2Q" within 2 minutes with correct emails
     Then every join succeeds
+    And their later device-authed calls are rate limited per device token, not per IP
 
   @later
   Scenario: Public session with GitHub

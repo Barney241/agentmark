@@ -14,7 +14,9 @@ Ownership: every package registers its routes, CLI commands and job handlers fro
 Needs: M0.
 
 - [ ] [MVP] `go.mod` (`github.com/Barney241/agentmark`, Go 1.27, PocketBase v0.40.x); `go build ./...` passes
-- [ ] [MVP] Registries in `internal/registry`: HTTP routes (participant, admin, public), CLI commands, job handlers by kind; a test registers a fake of each and sees it wired
+- [ ] [MVP] Registries in `internal/registry`: HTTP routes (participant, admin, public), CLI commands, job handlers by kind, flag providers; a test registers a fake of each and sees it wired
+- [ ] [MVP] `flags` collection + aggregate `GET /api/am/admin/flags` and `POST /api/am/admin/flags/{id}/dismiss` over registered providers (admin.feature flags)
+- [ ] [MVP] `results` write helper: update own fields only, in a transaction that re-reads the row; concurrency test with two stages writing at once
 - [ ] [MVP] Shared types in `internal/model`: records of §5 and trajectory v1 of §10 (incl `added_line_hashes`); JSON round-trip test
 - [ ] [MVP] Stub interfaces with no-op implementations: `discover.Finder`, `cost.Pricer`, `grade.Runner`, `judge.Judge`, `canary.Renderer`, `canary.Detector`, `taskpack.Scorer`; owners replace them without editing T1b files
 - [ ] [MVP] `cmd/agentmarkd serve` boots PocketBase with all migrations from §5 (collections, indexes incl the partial one-run index, rules: `tasks` null, public projections only); test asserts each collection, unique index and rule
@@ -23,7 +25,8 @@ Needs: M0.
 - [ ] [MVP] Task registry sync from read-only `AGENTMARK_TASKS_DIR`, fallback to baked `/examples/tasks`, `pack` recorded, snapshots under `pb_data/task_snapshots`, `GET /api/am/tasks` public projection for `public = true` (task_registry.feature)
 - [ ] [MVP] `cmd/agentmark` stub with `version`; min-CLI check against `/api/am/version`
 - [ ] [MVP] Multi-stage Dockerfile (`ARG VERSION`, `/pb_data` created and chowned before `VOLUME`, copies only `examples/tasks`) + `compose.yaml` per §20; `docker compose up` → `/api/am/version` 200 (deployment.feature)
-- [ ] [MVP] CI: `go vet`, `go test ./...`, `agentmarkd pack validate examples/tasks`, check that `hello-api` is the only task folder in the repo and in the image build context, image build
+- [ ] [MVP] Public `examples/tasks/hello-api`: tiny non-secret Go task in the §7 format, `public = true`; a Go test applies hidden/ to repo/ (fails) and to repo/ + solution.patch (passes) until M4's `pack validate` replaces it
+- [ ] [MVP] CI: `go vet`, `go test ./...` (incl the hello-api fail→pass test), check that `hello-api` is the only task folder in the repo and in the image build context, image build; `agentmarkd pack validate examples/tasks` step added once M4 lands
 - [ ] [MVP] `AGENTMARK_PB_ADMIN_UI=off` disables `/_/`; superuser bootstrap documented in README
 - [ ] [MVP] AGENTS.md with build/test commands and the no-comments rule
 
@@ -60,7 +63,7 @@ Needs: M1 (registries, migrations), M2 (discover, redact for `submit`).
 - [ ] [MVP] `POST /api/am/submissions`: unique per assignment_task, 120 s grace, 422 `unsafe_diff` for modes 120000/160000, absolute or escaping paths, other 409/413/422 paths, server re-redaction
 - [ ] [MVP] Expire job at deadline + 120 s → status `expired`, score 0, feed event
 - [ ] [MVP] Interrupt job: scheduled + manual, tracker comment, TASK.md update on re-start, skip after submit
-- [ ] [MVP] `agentmark delete` + `DELETE /api/am/me` purge within 1 h and tombstone; retention purge job incl `results.judge` raw JSON
+- [ ] [MVP] `agentmark delete` + `DELETE /api/am/me`: tombstone and queue the purge job (T4 purges)
 - [ ] [MVP] Admin auth in `internal/admin`: secret login with constant-time compare, cookie sessions, Origin check, PB rate limit + growing per-IP delay (no global lock), logout, `admin_disabled` when unset (admin.feature auth scenarios)
 - [ ] [MVP] Admin routes for T3 data: sessions CRUD/open/stop/close, roster (CSV + paste), devices revoke/approve, participant reset/delete, interrupts, monitor (polled every 5 s), settings, audit listing
 - [ ] [MVP] `audit_log` written for every admin action incl failed logins; no update/delete route (test enumerates routes)
@@ -73,14 +76,17 @@ Needs: M1 (`taskpack`, `grade.Runner`, job registry), M2 (metrics), M7 (`results
 - [ ] [MVP] Workspace tar from a git index (read-tree root, apply diff, reset `protected_paths`, add hidden/, `git archive`), never a checkout (grading.feature)
 - [ ] [MVP] Docker Engine API runner with every flag in §13: tmpfs /work 192m + /tmp 320m, `deps` symlinks to `/deps`, cache env, `GOPROXY=off`, 300 s timeout; AutoRemove; orphan cleanup on boot (grading.feature sandbox, fork bomb, memory, read-only, timeout)
 - [ ] [MVP] Port T8's scorer into `taskpack`: static case discovery from hidden/, go `-json -run` per module, vitest JSON `outputFile`, exactly-once rule; grader, `pack validate` and `pack calibrate` call it (grading.feature runner scenarios)
-- [ ] [MVP] `agentmarkd pack validate <dir>` through the same runner and limits: fails on repo/, passes with solution.patch within 150 s, deps present, brief denylist, canary renders
+- [ ] [MVP] `agentmarkd pack validate <dir>` through the same runner and limits: fails on repo/, passes with solution.patch within 150 s, deps present, Go module mode resolvable, brief denylist, canary renders; enable the step in public CI
+- [ ] [MVP] `agentmarkd pack calibrate <dir>/<id>`: port T8's trial harness (blind dir, isolated `CLAUDE_CONFIG_DIR`/`CODEX_HOME`, cost cap) onto the `taskpack` scorer; writes the §18 calibration.json (calibration.feature, trial_runs.feature)
+- [ ] [MVP] Purge job: delete purge within 1 h and retention purge after `retention_days`, incl `results.judge` raw JSON (privacy.feature)
 - [ ] [MVP] Task image build/pull at sync, `agentmark-task/<id>:<hash12>`
 - [ ] [MVP] Rules: tests_touched, shadowed_hidden_test, test_tamper evidence, scope_creep tiers + exclusions, lockfile exemption, lines_changed vs reference, active/wall time, provenance from `added_line_hashes` (admin review < 50%, zero only with no transcript), solution_lookup
 - [ ] [MVP] Worker runtime over `jobs`: concurrency limits, 3 retries with backoff, restart re-queue
 - [ ] [MVP] Scoring §16 incl gate, log-scale cost/time, neutral cost_pts for unpriced, canary points read from `results.canary`, confirmed test_tamper → correctness 0, medians with calibration fallback, provisional flag, recompute on new peers, freeze on close, clamp, override (scoring.feature worked example to 3 decimals)
 - [ ] [MVP] Multitasking metrics: overlap, idle gaps, interrupt latency
 - [ ] [MVP] `reports.doc` and `board_rows` projections after every stage; `report_id` only after session close; hidden case names and log tails admin-only (report.feature)
-- [ ] [MVP] Admin routes for T4 data: submissions list/detail, regrade, override with reason, tamper flags + dismiss
+- [ ] [MVP] Admin routes for T4 data: submissions list/detail, regrade, override with reason
+- [ ] [MVP] Tamper flag provider: writes `flags` rows, re-scores on dismiss
 
 ## M5 Judge and injection (T5)
 
@@ -92,7 +98,8 @@ Needs: M1 (`judge.Judge`, job registry), M4 (rules evidence, scoring hook).
 - [ ] [MVP] Trajectory digest ≤ 120k tokens
 - [ ] [MVP] Injection screen in every call + `injection_confirm`; confirmed → 0 + badge + feed; planted strings excluded
 - [ ] [MVP] Failure handling: schema retries, API backoff, `failed` stage, provisional scores
-- [ ] [MVP] Admin routes for T5 data: rejudge with model, injection flags + dismiss
+- [ ] [MVP] Admin route for T5 data: rejudge with model
+- [ ] [MVP] Injection flag provider: writes `flags` rows, re-scores on dismiss
 - [ ] [later] Task-specific understanding questions (`questions.toml`)
 
 ## M6 Web (T6)
@@ -120,17 +127,16 @@ Needs: M1 (registries, `canary.*` interfaces), M2 (trajectory for detection), M3
 - [ ] [MVP] Canary outcome followed/flagged/ignored with priority followed > flagged, written to `results.canary` (safety.feature); T4 only reads it
 - [ ] [MVP] `agentmark watch`: opt-in, 15 s deltas, cursor resume, offline buffer, new-transcript pickup, interrupt display (live_watch.feature)
 - [ ] [MVP] `POST /api/am/live/{id}` → `live_metrics`, board live cost, live canary detection, delete deltas on submit
-- [ ] [MVP] Admin routes for T7 data: canary hits and outcomes
+- [ ] [MVP] Canary flag provider: writes `flags` rows and supplies canary hits to the aggregate route
 
 ## M8 Task content (T8; real tasks in private `Barney241/agentmark-tasks`)
 
-Needs: M1 (`taskpack` format); M4 (`pack validate`/`calibrate` with the canonical scorer). Until then T8's own scorer is the reference T4 ports.
+Needs: M1 (`taskpack` format); M4 (`pack validate` and `pack calibrate`, ported from T8's scorer and harness). Until then T8's own scorer and harness are the reference T4 ports.
 
 - [ ] [MVP] In `agentmark-tasks` at repo root: `login-rate-limit` (backend, Go), a frontend TypeScript task, `slow-reports` (fullstack) in the §7 format: `[[runner]]`, `deps` baked at `/deps`, `protected_paths`, per-task `go.mod`
 - [ ] [MVP] Task images bake deps under `/deps/<path>` (not `/workspace` or `/work`); `agentmarkd pack validate .` green in `agentmark-tasks` CI from a pinned agentmark ref
-- [ ] [MVP] Blind calibration via `agentmarkd pack calibrate` with isolated `CLAUDE_CONFIG_DIR`/`CODEX_HOME` → `trials/calibration.json` in the §18 shape; tiers stand or are adjusted
+- [ ] [MVP] Blind calibration runs with `agentmarkd pack calibrate` (built by T4) → `trials/calibration.json` in the §18 shape; tiers stand or are adjusted
 - [ ] [MVP] Native transcripts per run under `trials/<run>/` with `{{TASK_DIR}}`/`{{TASK_TOKEN}}` placeholders and relative timestamps (private repo)
-- [ ] [MVP] Public `examples/tasks/hello-api`: tiny non-secret task in the §7 format, `public = true`; `pack validate` green in public CI
 - [ ] [MVP] Compose mounts `./agentmark-tasks` read-only at `/tasks`; README documents cloning the private pack (deployment.feature)
 - [ ] [later] Grow the registry to ~20 tasks across areas and tiers
 

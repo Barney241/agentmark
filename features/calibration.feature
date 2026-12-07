@@ -27,7 +27,10 @@ Feature: Difficulty calibration
       | rate | guided                     | tier   | verdict  |
       | 0.80 | no guided run              | easy   | ok       |
       | 0.50 | no guided run              | easy   | mismatch |
+      | 0.75 | no guided run              | easy   | ok       |
       | 0.50 | no guided run              | medium | ok       |
+      | 0.25 | no guided run              | medium | ok       |
+      | 0.75 | no guided run              | medium | mismatch |
       | 0.20 | a guided run passes        | hard   | ok       |
       | 0.20 | no guided run passes       | hard   | mismatch |
       | 0.00 | a guided run passes        | medium | mismatch |

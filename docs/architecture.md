@@ -28,20 +28,20 @@ Contents: [1 Components](#1-components) · [2 Repo layout](#2-repo-layout) · [3
 
 | Component | Package (planned) | Owner task |
 |---|---|---|
-| App wiring, config, migrations, **registries** (HTTP routes, CLI commands, job handlers), shared record and trajectory types, stub interfaces | `internal/core`, `internal/registry`, `internal/model`, `migrations/` | T1b |
-| Task pack format, loader, per-case scorer, validator lib, `agentmarkd pack validate|calibrate` | `taskpack/` (public package: the private pack's CI imports it) | T1b stubs, T4 ports T8's scorer |
+| App wiring, config, migrations (incl `flags`), **registries** (HTTP routes, CLI commands, job handlers, flag providers), shared record and trajectory types, stub interfaces, the aggregate admin flags route | `internal/core`, `internal/registry`, `internal/model`, `migrations/` | T1b |
+| Task pack format, loader, per-case scorer, validator lib, `agentmarkd pack validate|calibrate` | `taskpack/` (public package: the private pack's CI imports it) | T1b format + stubs; T4 ports T8's scorer and calibration harness, owns `pack validate` and `pack calibrate` |
 | Transcript parsers, discovery, redaction, cost metrics | `internal/transcript`, `internal/discover`, `internal/redact`, `internal/cost` | T2 |
 | CLI join/start/status/submit/delete, client, participant API, sessions, one-try, expire | `cmd/agentmark` (own command files), `internal/client`, `internal/api` | T3 |
-| Grader sandbox, rules, scoring, worker runtime, purge | `internal/grade`, `internal/score`, `internal/worker` | T4 |
-| Judge, injection detection | `internal/judge` | T5 |
+| Grader sandbox, rules, scoring, worker runtime, retention and delete purge, tamper flag provider | `internal/grade`, `internal/score`, `internal/worker` | T4 |
+| Judge, injection detection, injection flag provider | `internal/judge` | T5 |
 | Web pages (public + admin) | `web/` | T6 |
-| Mock MCP, canary render/detect/outcome, `watch` command, live API | `internal/mcpmock`, `internal/canary`, `internal/live` | T7 |
+| Mock MCP, canary render/detect/outcome, canary flag provider, `watch` command, live API | `internal/mcpmock`, `internal/canary`, `internal/live` | T7 |
 | Real task content | private repo `Barney241/agentmark-tasks` (content + CI only) | T8 |
-| Example task (non-secret) | `examples/tasks/hello-api` | T8 |
+| Example task (non-secret) | `examples/tasks/hello-api` | T1b |
 | e2e with trial runs | `e2e/` | T9 |
 | Release, install.sh | `.goreleaser.yaml`, `scripts/install.sh`, `.github/workflows/release.yml` | T10 |
 
-Ownership rule: every package registers its routes, CLI commands and job handlers from its own files through the T1b registries, so no task edits another task's package. Cross-task calls go through T1b interfaces (`canary.Renderer`, `canary.Detector`, `grade.Runner`, `judge.Judge`, `cost.Pricer`, `discover.Finder`) with stubs until the owner lands. Data owner = writer: T7 writes `results.canary` (outcome + evidence), T4 only reads it to score.
+Ownership rule: every package registers its routes, CLI commands and job handlers from its own files through the T1b registries, so no task edits another task's package. Cross-task calls go through T1b interfaces (`canary.Renderer`, `canary.Detector`, `grade.Runner`, `judge.Judge`, `cost.Pricer`, `discover.Finder`) with stubs until the owner lands. Data owner = writer: T7 writes `results.canary` (outcome + evidence), T4 only reads it to score. Writers of `results` update only their own fields, inside a PocketBase transaction that re-reads the row first, so concurrent stages never overwrite each other (rules/tests/metrics/scores/override/badges: T4; judge: T5; canary: T7). Flags work the same way: T4 (tamper), T5 (injection) and T7 (canary) register a flag provider with the T1b registry and write `flags` rows; one aggregate admin route lists and dismisses them, so no task adds its own flags route.
 
 Shared code (`internal/transcript`, `internal/discover`, `internal/redact`, `internal/cost`, `taskpack`) is compiled into both binaries: the CLI normalizes and redacts, the server re-redacts and recomputes cost from the normalized events.
 
@@ -142,6 +142,7 @@ Conventions: every collection has PB `id`, `created`, `updated`. `rel` = relatio
 | `assignment_tasks` | `run` rel, `task` rel, `content_hash` text, `position` int, `root_commit` text(40), `bundle` file, `task_token` text, `mcp_token_hash`, `canary_token` text, `status` select(assigned, started, submitted, grading, graded, expired), `interrupt_at` date, `first_seen_at` date | unique(run,task); unique(task_token); unique(canary_token); unique(root_commit) | null / null |
 | `submissions` | `assignment_task` rel, `received_at`, `idempotency_key`, `diff` file(.patch), `diff_stats` json `{files,added,removed,paths[],setup_files[]}`, `answers` json `[{q,a}]`, `trajectory` file(.json.gz), `redactions` json `{type:count}`, `client_version`, `parser_version` | **unique(assignment_task)** | null / null |
 | `results` | `assignment_task` rel, `stage` json `{rules,tests,metrics,judge,score: pending|running|done|failed}`, `tests` json `{passed,total,cases[],build_ok,log_tail}` (admin-only), `rules` json, `metrics` json, `canary` json `{outcome, evidence[]}` (written by T7), `judge` json (raw verdicts, purged with retention), `scores` json `{correctness,quality,process,efficiency,context_use,penalties[],total}`, `override` json `{total, reason, actor, at}` (wins over `scores.total` when set), `badges` json, `provisional` bool | unique(assignment_task) | null / null |
+| `flags` | `assignment_task` rel, `kind` select(canary, injection, tamper), `status` select(suspected, confirmed, dismissed), `refs` json, `evidence` json, `reason` text (dismissal), `actor` text, `confirmed_at`, `dismissed_at` date | index(assignment_task), index(kind,status) | null / null (created by T1b migrations; rows written by the provider for that kind) |
 | `findings` | `assignment_task` rel, `source` select(rules, judge, canary, metrics), `kind` text, `severity` select(info, good, warn, bad), `ref` text `a1#7`, `message`, `public` bool | index(assignment_task) | null / null |
 | `live_metrics` | `assignment_task` rel, `cursor` json `{agent:offset}`, `cost_usd`, `tokens` json, `active_agents` int, `last_event_at` date | unique(assignment_task) | null / null |
 | `mcp_calls` | `assignment_task` rel, `source`, `tool`, `args_digest`, `at`, `after_deadline` bool (only `tools/call` requests are logged) | index(assignment_task) | null / null |
@@ -160,7 +161,7 @@ Notes: public projections are written by the worker only and never contain email
 
 ## 6. HTTP API
 
-All bodies JSON unless noted. Errors: `{"error": "<code>", "message": "…"}` with HTTP status. Auth: `device` = `Authorization: Bearer amd_…`; `mcp` = `Authorization: Bearer amm_…` (per assignment_task); `admin` = `am_admin` session cookie (section 4), every call audit-logged; `public` = none. Limits: JSON body 1 MB, submission 25 MB, live delta 2 MB. Rate limits use PocketBase's built-in limiter (per client IP, trusted proxy configured): `/api/am/*` 120/min, `POST /api/am/join` 60/min, `POST /api/am/admin/login` 10/min. Failed joins are also recorded in `auth_failures`; more than 30 failures per (IP, code) per minute → 429 `rate_limited`.
+All bodies JSON unless noted. Errors: `{"error": "<code>", "message": "…"}` with HTTP status. Auth: `device` = `Authorization: Bearer amd_…`; `mcp` = `Authorization: Bearer amm_…` (per assignment_task); `admin` = `am_admin` session cookie (section 4), every call audit-logged; `public` = none. Limits: JSON body 1 MB, submission 25 MB, live delta 2 MB. Rate limits use PocketBase's built-in limiter. Device- and MCP-authed routes are keyed by the token hash (custom limiter key), 120/min per token, so a room behind one NAT IP never shares a budget. Per-client-IP limits (trusted proxy configured) apply only to unauthenticated routes: `POST /api/am/join` 60/min, `POST /api/am/link/claim` 20/min, `POST /api/am/admin/login` 10/min. Failed joins are also recorded in `auth_failures`; more than 30 failures per (IP, code) per minute → 429 `rate_limited`.
 
 | Method | Path | Auth | Request | Response |
 |---|---|---|---|---|
@@ -198,14 +199,14 @@ All bodies JSON unless noted. Errors: `{"error": "<code>", "message": "…"}` wi
 | POST | `/api/am/admin/results/{assignment_task_id}/regrade` | admin | `{stages?:["rules","tests","metrics"]}` | `{jobs[]}` |
 | POST | `/api/am/admin/results/{assignment_task_id}/rejudge` | admin | `{model?}` | `{jobs[]}` |
 | PUT, DELETE | `/api/am/admin/results/{assignment_task_id}/override` | admin | `{total 0–100, reason (≥ 10 chars)}` | result (board shows "adjusted") |
-| GET | `/api/am/admin/flags?session=` | admin | — | `{canary_hits[], canary_outcomes[], injection_flags:[{status: suspected|confirmed|dismissed, refs}], tamper_flags[]}` |
-| POST | `/api/am/admin/flags/{id}/dismiss` | admin | `{reason}` | flag (confirmed injection or tamper only reversible this way) |
+| GET | `/api/am/admin/flags?session=&kind=&status=` | admin | — | `{flags:[{id, assignment_task_id, display_name, task_id, kind, status, refs, evidence, reason, actor}], canary_hits[]}` aggregated from every registered flag provider (T1b route) |
+| POST | `/api/am/admin/flags/{id}/dismiss` | admin | `{reason}` | flag; the owning provider re-scores (confirmed injection or tamper only reversible this way) |
 | GET, PATCH | `/api/am/admin/prices` · `/prices/{id}` | admin | price fields | rows (`origin` → admin); PATCH offers "recompute metrics" for affected submissions |
 | GET, PATCH | `/api/am/admin/settings` | admin | `settings` fields | settings |
 | GET | `/api/am/admin/audit?target=&action=&before=` | admin | — | audit rows, newest first, 100 per page |
 | — | `/api/collections/…` | PB | standard PB records API + realtime `/api/realtime` | per rules in section 5 |
 
-Admin routes are registered by their data owner: sessions, roster, devices, monitor, interrupts, participant delete (T3); regrade, override, results views (T4); rejudge, injection flags (T5); canary flags (T7); prices (T2); auth, settings, audit (T3 via `internal/admin`).
+Admin routes are registered by their data owner: sessions, roster, devices, monitor, interrupts, participant delete (T3); regrade, override, results views (T4); rejudge (T5); prices (T2); auth, settings, audit (T3 via `internal/admin`); flags list + dismiss (T1b aggregate route over the T4, T5 and T7 providers).
 
 Web routes (embedded static): `/`, `/s/{code}`, `/s/{code}/projector`, `/r/{slug}`, `/tasks`. Admin (cookie-gated, 404 when disabled): `/admin/login`, `/admin` (sessions), `/admin/s/{id}` (edit), `/admin/s/{id}/roster`, `/admin/s/{id}/monitor`, `/admin/s/{id}/submissions`, `/admin/sub/{assignment_task_id}`, `/admin/flags`, `/admin/tasks`, `/admin/pricing` (prices + judge settings), `/admin/data` (retention, delete participant), `/admin/audit`. Admin pages call `/api/am/admin/*` only.
 
@@ -258,7 +259,7 @@ commit = "<40-hex>"
 license = "MIT"
 ```
 
-**Image contract.** A task image bakes its dependencies at `/deps/<repo-relative path>` (e.g. `/deps/web/node_modules`) and lists those paths in `deps`. Go tasks either vendor modules in `repo/vendor` (`GOFLAGS=-mod=vendor`) or bake `GOMODCACHE=/deps/gomodcache` and run with `GOPROXY=off GOFLAGS=-mod=mod`. Nothing in the image may live under `/work` or `/tmp` (both are tmpfs at grading). Tools must write caches under `/tmp`; the sandbox sets `HOME=/tmp`, `XDG_CACHE_HOME=/tmp/cache`, `GOCACHE=/tmp/go-build`, `npm_config_cache=/tmp/npm`. A task that needs a writable dependency dir fails validation.
+**Image contract.** A task image bakes its dependencies at `/deps/<repo-relative path>` (e.g. `/deps/web/node_modules`) and lists those paths in `deps`. Go module mode is chosen per task: `repo/vendor` present → `GOFLAGS=-mod=vendor`; else `gomodcache` listed in `deps` → `GOMODCACHE=/deps/gomodcache`, `GOFLAGS=-mod=mod`; `GOPROXY=off` always (neither present → validation fails). Baked build caches are not used (`GOCACHE` is `/tmp/go-build`, empty at start), so images should not warm them. Nothing in the image may live under `/work` or `/tmp` (both are tmpfs at grading). Tools must write caches under `/tmp`; the sandbox sets `HOME=/tmp`, `XDG_CACHE_HOME=/tmp/cache`, `GOCACHE=/tmp/go-build`, `npm_config_cache=/tmp/npm`. A task that needs a writable dependency dir fails validation.
 
 **canary.toml** (T8's format, canonical):
 
@@ -461,7 +462,7 @@ container: image task.image · User 65532:65532 · NetworkMode none · ReadonlyR
            Tmpfs /work (exec, 192m), /tmp (exec, 320m)   ← tmpfs pages count against the memory cgroup: 512m tmpfs + ≥ 512m for processes
            Memory 1g, MemorySwap 1g · NanoCPUs 1e9 · PidsLimit 256 · CapDrop ALL · SecurityOpt no-new-privileges
            Env HOME=/tmp XDG_CACHE_HOME=/tmp/cache GOCACHE=/tmp/go-build npm_config_cache=/tmp/npm CI=1
-               GOPROXY=off GOFLAGS=-mod=vendor (or -mod=mod with GOMODCACHE=/deps/gomodcache)
+               GOPROXY=off; repo/vendor present → GOFLAGS=-mod=vendor, else gomodcache in deps → GOMODCACHE=/deps/gomodcache GOFLAGS=-mod=mod
            Cmd: tar -x -C /work (stdin = workspace tar) → ln -s /deps/<p> /work/<p> for each deps entry → each [[runner]] in its dir
            timeout 300 s total, then kill · AutoRemove · label agentmark.job=<id> · logs capped at 1 MB
 ```
@@ -554,7 +555,7 @@ Public page contents are specified in `features/web_pages.feature` and `features
 
 ## 18. Calibration and trial runs
 
-`<pack>/<id>/trials/calibration.json`, canonical shape (T8 conforms; written by `agentmarkd pack calibrate`, validated by `pack validate`, loaded into `tasks.calibration`):
+`<pack>/<id>/trials/calibration.json`, canonical shape (T8 conforms; written by `agentmarkd pack calibrate`, which T4 builds by porting T8's trial harness with the scorer; validated by `pack validate`; loaded into `tasks.calibration`):
 
 ```json
 {"task_id": "login-rate-limit", "content_hash": "…", "calibrated_at": "2026-12-07T15:00:00Z", "tier": "medium",
@@ -566,7 +567,7 @@ Public page contents are specified in `features/web_pages.feature` and `features
  "verdict": {"status": "ok|mismatch", "reason": ""}}
 ```
 
-`pass_rate` comes from the `taskpack` scorer through the section 13 sandbox, so calibration and grading agree. A run "passes" when `pass_rate ≥ 0.8`. Tier thresholds over one-shot runs (≥ 4 runs, ≥ 2 models): easy ≥ 0.75 of runs pass; medium 0.25–0.75; hard < 0.25 and the reference solution and at least one guided run pass. Every tier: median wall time of passing runs 8–30 min. Status: `missing` (no file), `stale` (`content_hash` differs from the task, older than 120 days, or `settings.model_epoch` changed since `calibrated_at`), `mismatch` (verdict). The registry shows tier, status and medians; sessions warn when they include non-`ok` tasks.
+`pass_rate` comes from the `taskpack` scorer through the section 13 sandbox, so calibration and grading agree. A run "passes" when `pass_rate ≥ 0.8`. Tier thresholds over one-shot runs (≥ 4 runs, ≥ 2 models): easy ≥ 0.75 of runs pass; medium 0.25 to < 0.75; hard < 0.25 and the reference solution and at least one guided run pass. Every tier: median wall time of passing runs 8–30 min. Status: `missing` (no file), `stale` (`content_hash` differs from the task, older than 120 days, or `settings.model_epoch` changed since `calibrated_at`), `mismatch` (verdict). The registry shows tier, status and medians; sessions warn when they include non-`ok` tasks.
 
 Blind runs: the harness copies only `repo/`, `brief.md` (as TASK.md) and mock fixtures as plain files to a temp dir outside any checkout, makes the git root commit as in section 8, and runs the agent with an **isolated config dir** that contains only copied credentials (no user `CLAUDE.md`, settings, plugins, hooks or MCP): `CLAUDE_CONFIG_DIR=<tmp>/claude claude -p "<TASK.md>"` or `CODEX_HOME=<tmp>/codex codex exec "<TASK.md>"`, with session persistence on. The native JSONL transcripts written there are kept: redacted, with the task dir and token replaced by `{{TASK_DIR}}` / `{{TASK_TOKEN}}` and timestamps made relative to run start, under `trials/<run>/`. Agents never see `hidden/`, `solution.patch`, `optimal.md`, `rubric.md`. A cost cap per batch (default 15 USD) skips remaining runs.
 

@@ -2,7 +2,7 @@
 
 Each item states the question, what the spec assumes today, and the recommendation. Items marked **(product)** need the owner's call; the rest are engineering defaults that can change without touching the spec's shape.
 
-1. ~~**Hidden tests and solutions are in a public repo.**~~ **Resolved (user):** real tasks live in the private repo `Barney241/agentmark-tasks` (tasks at its root plus a validator module), mounted read-only via `AGENTMARK_TASKS_DIR`; the public repo ships only `examples/tasks/hello-api`. The `solution_lookup` rule stays as a tripwire. The image never `COPY`s the private pack (CI check). See architecture §2, §7, §20.
+1. ~~**Hidden tests and solutions are in a public repo.**~~ **Resolved (user):** real tasks live in the private repo `Barney241/agentmark-tasks` (content only: tasks at its root plus CI that runs `agentmarkd pack validate`, see #26), mounted read-only via `AGENTMARK_TASKS_DIR`; the public repo ships only `examples/tasks/hello-api`. The `solution_lookup` rule stays as a tripwire. The image never `COPY`s the private pack (CI check). See architecture §2, §7, §20.
 
 2. **How a participant proves a roster identity. (product)** Spec today: session join code + roster email, first claim wins, admin can reset. Weak against someone typing a colleague's email first. **Recommend:** keep for MVP now that admin reset gives the real owner a fresh run (`status = reset`, architecture §4); add an optional per-row PIN column in the roster CSV later.
 
