@@ -110,12 +110,16 @@ func TestConfirmedInjectionZeroesTheTask(t *testing.T) {
 	near(t, "total", score.Compute(in).Scores.Total, 0)
 }
 
-func TestConfirmedTamperZeroesCorrectness(t *testing.T) {
+func TestConfirmedTamperZeroesCorrectnessAndEfficiency(t *testing.T) {
 	in := workedExample()
 	in.TamperConfirmed = true
 	out := score.Compute(in)
 	near(t, "correctness", out.Scores.Correctness, 0)
-	near(t, "total", out.Scores.Total, 89.875-45)
+	near(t, "efficiency", out.Scores.Efficiency, 0)
+	if out.GatePassed {
+		t.Fatal("a confirmed tamper passed the efficiency gate")
+	}
+	near(t, "total", out.Scores.Total, 89.875-45-10)
 }
 
 func TestNoTranscriptZeroesProcessAndEfficiency(t *testing.T) {

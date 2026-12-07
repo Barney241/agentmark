@@ -295,6 +295,44 @@ func TestPeersProvideMediansAndRescoreEarlierSubmissions(t *testing.T) {
 	}
 }
 
+func TestConfirmedTamperAndInjectionAreNotPeers(t *testing.T) {
+	p := newPipeline(t)
+	var assignments []*pbcore.Record
+	for _, name := range []string{"Ada", "Bob", "Cyd", "Dee"} {
+		at := p.participant(name)
+		assignments = append(assignments, at)
+		p.submit(at, p.diff, trajectoryFor(p.diff))
+		p.drain()
+		p.setMetrics(at, 1.0, 600)
+	}
+	medians, err := score.PeerMedians(p.app, assignments[0].Id)
+	if err != nil || medians.Source != score.MediansPeers {
+		t.Fatalf("four clean submissions: medians %+v, %v", medians, err)
+	}
+	flags := map[*pbcore.Record]model.FlagKind{assignments[2]: model.FlagTamper, assignments[3]: model.FlagInjection}
+	for at, kind := range flags {
+		apptest.Save(t, p.app, "flags", map[string]any{"assignment_task": at.Id, "kind": string(kind), "status": string(model.FlagConfirmed)})
+	}
+	medians, err = score.PeerMedians(p.app, assignments[0].Id)
+	if err != nil || medians.Source == score.MediansPeers {
+		t.Fatalf("two clean submissions are too few peers, but medians came from %s: %v", medians.Source, err)
+	}
+	for at, kind := range flags {
+		flag, err := grade.FindFlag(p.app, at.Id, kind)
+		if err != nil {
+			t.Fatal(err)
+		}
+		flag.Set("status", string(model.FlagDismissed))
+		if err := p.app.Save(flag); err != nil {
+			t.Fatal(err)
+		}
+	}
+	medians, err = score.PeerMedians(p.app, assignments[0].Id)
+	if err != nil || medians.Source != score.MediansPeers {
+		t.Fatalf("dismissed flags should count as peers again: medians %+v, %v", medians, err)
+	}
+}
+
 func TestExpiredAssignmentScoresZeroWithoutASubmission(t *testing.T) {
 	p := newPipeline(t)
 	ada := p.participant("Ada")

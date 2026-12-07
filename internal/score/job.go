@@ -313,6 +313,24 @@ func flagConfirmed(app core.App, atID string, kind model.FlagKind) (bool, error)
 	return model.FlagStatus(flag.GetString("status")) == model.FlagConfirmed, nil
 }
 
+func confirmedManipulation(app core.App, atID string) (bool, error) {
+	for _, kind := range []model.FlagKind{model.FlagTamper, model.FlagInjection} {
+		confirmed, err := flagConfirmed(app, atID, kind)
+		if err != nil || confirmed {
+			return confirmed, err
+		}
+	}
+	return false, nil
+}
+
+func PeerMedians(app core.App, atID string) (Medians, error) {
+	a, err := loadAssignment(app, atID)
+	if err != nil {
+		return Medians{}, err
+	}
+	return medians(app, a)
+}
+
 type peerSample struct {
 	atID           string
 	costUSD        float64
@@ -336,6 +354,13 @@ func gatePassingPeers(app core.App, sessionID, taskID, gradeKind string) ([]peer
 			continue
 		}
 		if !view.gatePassed(gradeKind) {
+			continue
+		}
+		disqualified, err := confirmedManipulation(app, id)
+		if err != nil {
+			return nil, err
+		}
+		if disqualified {
 			continue
 		}
 		samples = append(samples, peerSample{atID: id, costUSD: view.Metrics.CostUSD, costIncomplete: view.Metrics.CostIncomplete, activeS: view.Metrics.ActiveS})

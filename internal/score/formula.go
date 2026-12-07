@@ -82,6 +82,9 @@ type Breakdown struct {
 }
 
 func (in Inputs) GatePassed() bool {
+	if in.TamperConfirmed {
+		return false
+	}
 	if in.Grade == GradeJudge {
 		return in.JudgeCorrectness != nil && *in.JudgeCorrectness >= JudgeGateScore
 	}

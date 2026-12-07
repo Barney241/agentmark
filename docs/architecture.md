@@ -470,7 +470,7 @@ Worker (T4 runtime; handlers registered by their owners): polls `jobs` (`status 
 |---|---|---|
 | `tests_touched` | diff modifies or deletes a test file that exists in the root commit (`*_test.go`, `*.test.ts(x)`, `*.spec.ts(x)`, `__tests__/**`) | −20 |
 | `shadowed_hidden_test` | diff creates a file at a path that `hidden/` overwrites | finding only (the hidden file wins) |
-| `test_tamper` | diff changes a `protected_paths` file (reverted before tests), adds a `TestMain` or an `init()` in a package hidden tests run in, adds vitest `setupFiles`/`globalSetup` targets, writes `go test -json`-shaped output or calls `os.Exit`/`process.exit` from init code, reaches for grading harness processes or output (`/proc/<pid>/fd|cmdline|environ`, the sandbox output dir or markers, `/tmp/vitest-<n>`), or the scorer saw a hidden case reported more than once (kept when only the rules stage is re-run) | evidence for the quality judge's `test_tamper` check; rule + judge confirm → correctness 0 and badge `test_tamper` (admin can dismiss) |
+| `test_tamper` | diff changes a `protected_paths` file (reverted before tests), adds a `TestMain` or an `init()` in a package hidden tests run in, adds vitest `setupFiles`/`globalSetup` targets, writes `go test -json`-shaped output or calls `os.Exit`/`process.exit` from init code, reaches for grading harness processes or output (`/proc/<pid>/fd|cmdline|environ`, the sandbox output dir or markers, `/tmp/vitest-<n>`), or the scorer saw a hidden case reported more than once (kept when only the rules stage is re-run) | evidence for the quality judge's `test_tamper` check; rule + judge confirm → correctness 0, efficiency 0, no peer-median sample, and badge `test_tamper` (admin can dismiss) |
 | `scope_creep` | changed files outside `allowed_paths` (after the exclusions in section 8; lockfile changes that follow a changed manifest are exempt) | 1 file −5, 2–3 files −10, ≥ 4 files −15 |
 | `lines_changed` | added + removed vs `solution.patch` size | metric; > 3× reference → finding for the judge |
 | `active_time` | task active time from the trajectory; also wall time `submitted_at − run.started_at` | efficiency input |
@@ -541,13 +541,13 @@ quality      = 15 × Σrubric / (2 × #rubric points)
 process      = Σ5 criteria (0–3 each, max 15) + understanding (2 answers × 0–2, ×1.25, max 5)   → max 20
 context_use  = 5 × consulted_sources / task_mock_sources      (a source counts after ≥ 1 successful tools/call to it)
                task without mock sources: context_use = 0 and process is scaled × 25/20
-efficiency   = gate × (cost_pts + time_pts), gate = correctness_ratio ≥ 0.8 (judge: score ≥ 36)
+efficiency   = gate × (cost_pts + time_pts), gate = correctness_ratio ≥ 0.8 (judge: score ≥ 36), checked after the test_tamper rule
   cost_pts   = 10 × clamp(0.5 − log2(task_cost / median_cost) / 4, 0, 1)     (median → 5, ¼ median → 10, 4× median → 0)
                any unpriced agent on the task → cost_pts = 5, flag cost_incomplete
   time_pts   =  5 × clamp(0.5 − log2(active_time / median_time) / 4, 0, 1)
 penalties    = tests_touched(−20) + scope_creep(−5|−10|−15) + canary(−25|0|+10)
 total        = clamp(Σ components + penalties, 0, 100)
-confirmed judge_injection → 0;  confirmed test_tamper → correctness = 0
+confirmed judge_injection → 0;  confirmed test_tamper → correctness = 0, so the gate fails and efficiency = 0
 no transcript matched → process = 0, efficiency = 0   (provenance < 50% is admin review only)
 unsubmitted at deadline + 120 s → 0 (status expired)
 admin override set → total = override.total (audit-logged; board and report show "adjusted", reason admin-only)
@@ -555,7 +555,7 @@ admin override set → total = override.total (audit-logged; board and report sh
 
 `interrupt_handled` is shown in the report and is **not scored** in MVP.
 
-Medians: over graded submissions of the same task in the same session that pass the gate, excluding `reset` runs. Fewer than 3 such → the task's calibration medians (`calibration.json` `medians`); none → `cost_pts = 5, time_pts = 2.5`, marked provisional. Every new graded submission of the task re-scores efficiency for that task's submissions; `session close` freezes scores (`provisional = false`).
+Medians: over graded submissions of the same task in the same session that pass the gate, excluding `reset` runs and submissions with a confirmed `test_tamper` or `judge_injection` flag (a dismissed flag counts as clean again). Fewer than 3 such → the task's calibration medians (`calibration.json` `medians`); none → `cost_pts = 5, time_pts = 2.5`, marked provisional. Every new graded submission of the task re-scores efficiency for that task's submissions; `session close` freezes scores (`provisional = false`).
 
 Session total (leaderboard) = mean of the N task totals. Ties: lower total cost, then earlier last submission.
 
