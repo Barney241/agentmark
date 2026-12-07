@@ -1,6 +1,12 @@
 package client
 
-import "testing"
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
 
 func TestClassifySeparatesAgentConfigAndEditorNoise(t *testing.T) {
 	cases := map[string]pathKind{
@@ -39,5 +45,41 @@ func TestParseNumstatReadsBinaryAndRegularEntries(t *testing.T) {
 	}
 	if changes[1].Path != "logo.png" || changes[1].Note != NoteBinary {
 		t.Errorf("binary change %+v", changes[1])
+	}
+}
+
+func TestBuildDiffIgnoresUserPrefixSettings(t *testing.T) {
+	global := filepath.Join(t.TempDir(), "gitconfig")
+	if err := os.WriteFile(global, []byte("[diff]\n\tnoprefix = true\n\tmnemonicPrefix = true\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", global)
+	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
+	dir := t.TempDir()
+	ctx := context.Background()
+	git := Git{Dir: dir}
+	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte("package main\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"init", "-q"}, {"add", "."}, {"-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "root"}} {
+		if _, err := git.Run(ctx, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	root, err := git.Run(ctx, "rev-parse", "HEAD")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "main.go"), []byte("package main\n\nfunc main() {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	diff, err := BuildDiff(ctx, dir, strings.TrimSpace(root))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"diff --git a/main.go b/main.go", "--- a/main.go", "+++ b/main.go"} {
+		if !strings.Contains(string(diff.Patch), want) {
+			t.Fatalf("patch lacks %q:\n%s", want, diff.Patch)
+		}
 	}
 }

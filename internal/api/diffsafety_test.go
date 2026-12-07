@@ -22,6 +22,10 @@ func TestCheckDiffSafetyRejectsUnsafeEntries(t *testing.T) {
 		"rename escape":      "diff --git a/ok b/ok\nsimilarity index 100%\nrename from ok\nrename to ../../ok\n",
 		"git dir":            diffAdding(".git/hooks/pre-commit", "100644", "curl evil"),
 		"windows drive":      "diff --git a/x b/x\n--- a/x\n+++ C:\\Windows\\x\n@@ -1 +1 @@\n-a\n+b\n",
+		"plain absolute":     "--- /dev/null\n+++ /etc/cron.d/x\n@@ -0,0 +1 @@\n+* * * * * root sh\n",
+		"plain escape":       "--- a/ok.go\t2026-12-07 10:00:00\n+++ b/../../escape.go\t2026-12-07 10:00:00\n@@ -1 +1 @@\n-a\n+b\n",
+		"section after hunk": diffAdding("ok.go", "100644", "package ok") + "--- /dev/null\n+++ b/../../escape.go\n@@ -0,0 +1 @@\n+x\n",
+		"mode after hunk":    diffAdding("ok.go", "100644", "package ok") + "diff --git a/l b/l\nnew file mode 120000\n--- /dev/null\n+++ b/l\n@@ -0,0 +1 @@\n+/etc\n",
 	}
 	for name, diff := range unsafe {
 		if CheckDiffSafety([]byte(diff)) == nil {
@@ -37,6 +41,8 @@ func TestCheckDiffSafetyAcceptsOrdinaryDiffs(t *testing.T) {
 		"hash ending in mode": "diff --git a/x b/x\nindex 1111111..abc120000\n--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n",
 		"content mentions":    "diff --git a/n.md b/n.md\n--- a/n.md\n+++ b/n.md\n@@ -1 +1 @@\n-a\n+new file mode 120000 and ../../etc/passwd\n",
 		"deleted file":        "diff --git a/old.go b/old.go\ndeleted file mode 100644\nindex e69de29..0000000\n--- a/old.go\n+++ /dev/null\n@@ -1 +0,0 @@\n-x\n",
+		"header-like body":    "diff --git a/n.md b/n.md\n--- a/n.md\n+++ b/n.md\n@@ -1,2 +1,2 @@\n--- /etc/passwd\n++++ /home/x/.bashrc\n unchanged\n",
+		"no newline marker":   "diff --git a/n b/n\n--- a/n\n+++ b/n\n@@ -1 +1 @@\n-a\n\\ No newline at end of file\n+b\n\\ No newline at end of file\n",
 		"dots in name":        diffAdding("docs/..notes", "100644", "x"),
 		"empty":               "",
 	}

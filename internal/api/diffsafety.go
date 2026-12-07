@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"fmt"
 	"path"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,40 +17,90 @@ var pathHeaders = []string{"--- ", "+++ ", "rename from ", "rename to ", "copy f
 
 var modeHeaders = []string{"new file mode ", "deleted file mode ", "old mode ", "new mode "}
 
+var hunkHeader = regexp.MustCompile(`^@@ -\d+(?:,(\d+))? \+\d+(?:,(\d+))? @@`)
+
+type hunkBody struct{ oldLeft, newLeft int }
+
+func (h *hunkBody) open() bool { return h.oldLeft > 0 || h.newLeft > 0 }
+
+func (h *hunkBody) start(line string) bool {
+	match := hunkHeader.FindStringSubmatch(line)
+	if match == nil {
+		return false
+	}
+	h.oldLeft, h.newLeft = hunkLength(match[1]), hunkLength(match[2])
+	return true
+}
+
+func hunkLength(value string) int {
+	if value == "" {
+		return 1
+	}
+	n, err := strconv.Atoi(value)
+	if err != nil {
+		return 0
+	}
+	return n
+}
+
+func (h *hunkBody) consume(line string) {
+	switch {
+	case strings.HasPrefix(line, "\\"):
+	case strings.HasPrefix(line, "-"):
+		h.oldLeft--
+	case strings.HasPrefix(line, "+"):
+		h.newLeft--
+	default:
+		h.oldLeft--
+		h.newLeft--
+	}
+}
+
 func CheckDiffSafety(diff []byte) error {
 	scanner := bufio.NewScanner(bytes.NewReader(diff))
 	scanner.Buffer(make([]byte, 0, 64*1024), 32<<20)
-	inHeader := false
+	var hunk hunkBody
 	for scanner.Scan() {
 		line := scanner.Text()
-		if strings.HasPrefix(line, "diff --git ") {
-			inHeader = true
-			for _, p := range gitHeaderPaths(strings.TrimPrefix(line, "diff --git ")) {
-				if err := checkPath(p); err != nil {
-					return err
-				}
-			}
+		if hunk.open() {
+			hunk.consume(line)
 			continue
 		}
-		if !inHeader {
+		if hunk.start(line) {
 			continue
 		}
-		if strings.HasPrefix(line, "@@") || strings.HasPrefix(line, "GIT binary patch") {
-			inHeader = false
-			continue
-		}
-		if mode, ok := headerMode(line); ok && slices.Contains(unsafeModes, mode) {
-			return fmt.Errorf("file mode %s is not allowed", mode)
-		}
-		for _, prefix := range pathHeaders {
-			if rest, ok := strings.CutPrefix(line, prefix); ok {
-				if err := checkPath(stripSide(unquote(strings.TrimSuffix(rest, "\t")))); err != nil {
-					return err
-				}
-			}
+		if err := checkHeaderLine(line); err != nil {
+			return err
 		}
 	}
 	return scanner.Err()
+}
+
+func checkHeaderLine(line string) error {
+	if rest, ok := strings.CutPrefix(line, "diff --git "); ok {
+		for _, p := range gitHeaderPaths(rest) {
+			if err := checkPath(p); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if mode, ok := headerMode(line); ok && slices.Contains(unsafeModes, mode) {
+		return fmt.Errorf("file mode %s is not allowed", mode)
+	}
+	for _, prefix := range pathHeaders {
+		if rest, ok := strings.CutPrefix(line, prefix); ok {
+			if err := checkPath(stripSide(unquote(headerName(rest)))); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func headerName(rest string) string {
+	name, _, _ := strings.Cut(rest, "\t")
+	return name
 }
 
 func headerMode(line string) (string, bool) {

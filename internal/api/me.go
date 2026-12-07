@@ -50,6 +50,9 @@ func Tombstone(app core.App, participantID string) (string, error) {
 		if err := markReportsDeleted(tx, participantID); err != nil {
 			return err
 		}
+		if err := removeBoardRows(tx, participant); err != nil {
+			return err
+		}
 		collection, err := tx.FindCollectionByNameOrId("jobs")
 		if err != nil {
 			return err
@@ -90,6 +93,25 @@ func markReportsDeleted(app core.App, participantID string) error {
 	return nil
 }
 
+func removeBoardRow(app core.App, run, participant *core.Record) error {
+	_, err := app.DB().NewQuery("DELETE FROM board_rows WHERE session = {:s} AND display_name = {:n}").
+		Bind(dbx.Params{"s": run.GetString("session"), "n": participant.GetString("display_name")}).Execute()
+	return err
+}
+
+func removeBoardRows(app core.App, participant *core.Record) error {
+	runs, err := app.FindRecordsByFilter("runs", "participant = {:p}", "", 0, 0, dbx.Params{"p": participant.Id})
+	if err != nil {
+		return err
+	}
+	for _, run := range runs {
+		if err := removeBoardRow(app, run, participant); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func ResetParticipant(app core.App, participantID string) (*core.Record, error) {
 	var participant *core.Record
 	err := app.RunInTransaction(func(tx core.App) error {
@@ -110,8 +132,7 @@ func ResetParticipant(app core.App, participantID string) (*core.Record, error) 
 			if err := tx.Save(run); err != nil {
 				return err
 			}
-			if _, err := tx.DB().NewQuery("DELETE FROM board_rows WHERE session = {:s} AND display_name = {:n}").
-				Bind(dbx.Params{"s": run.GetString("session"), "n": participant.GetString("display_name")}).Execute(); err != nil {
+			if err := removeBoardRow(tx, run, participant); err != nil {
 				return err
 			}
 		}

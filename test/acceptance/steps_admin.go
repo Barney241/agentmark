@@ -106,7 +106,7 @@ func (w *world) registerAdmin(sc *godog.ScenarioContext) {
 	sc.Step(`^a POST to "([^"]*)" arrives with Origin "([^"]*)"$`, w.crossSitePost)
 	sc.Step(`^it gets 403 "bad_origin"$`, w.badOrigin)
 	sc.Step(`^I click logout$`, w.clickLogout)
-	sc.Step(`^the admin session row is deleted, the cookie is cleared, and the old cookie value no longer works$`, w.logoutClears)
+	sc.Step(`^the admin session row is revoked \(kept so audit rows keep their admin_session link\), the cookie is cleared, and the old cookie value no longer works$`, w.logoutClears)
 	sc.Step(`^I create a session with join code auto-generated, n_tasks 3, time box 75, seed, tier mix, tag filter or track choice, and interrupts$`, w.adminCreatesFullSession)
 	sc.Step(`^it appears in the list as "draft"$`, w.sessionListedDraft)
 	sc.Step(`^I can open, stop \(pause joins and starts\) and close it$`, w.sessionLifecycle)
@@ -609,8 +609,17 @@ func (w *world) clickLogout() error {
 }
 
 func (w *world) logoutClears() error {
-	if _, err := w.app.FindRecordById("admin_sessions", w.loop().notes["admin-session"]); err == nil {
-		return fmt.Errorf("admin session row still exists")
+	sessionID := w.loop().notes["admin-session"]
+	session, err := w.app.FindRecordById("admin_sessions", sessionID)
+	if err != nil || !session.GetBool("revoked") {
+		return fmt.Errorf("admin session row is not revoked")
+	}
+	login, err := w.auditHas(admin.ActionLoginOK)
+	if err != nil {
+		return err
+	}
+	if login.GetString("admin_session") != sessionID {
+		return fmt.Errorf("login audit row lost its admin_session link")
 	}
 	if cleared := w.loop().notes["logout-cookie"]; !strings.Contains(cleared, "am_admin=;") || !strings.Contains(cleared, "Max-Age=0") {
 		return fmt.Errorf("cookie not cleared: %q", cleared)

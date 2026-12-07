@@ -122,6 +122,10 @@ func loadAssignmentContext(app core.App, assignmentID string) (assignmentContext
 	return c, err
 }
 
+func (c assignmentContext) withdrawn() bool {
+	return c.run.GetString("status") == string(model.RunReset) || c.participant.GetBool("deleted")
+}
+
 func isSubmitted(status string) bool {
 	switch model.AssignmentStatus(status) {
 	case model.AssignmentSubmitted, model.AssignmentGrading, model.AssignmentGraded:
@@ -135,7 +139,7 @@ func expireJob(_ context.Context, app core.App, job *core.Record) error {
 	if err != nil {
 		return err
 	}
-	if c.run.GetString("status") == string(model.RunReset) {
+	if c.withdrawn() {
 		return nil
 	}
 	due := c.run.GetDateTime("deadline").Time().Add(UploadGrace)
@@ -215,7 +219,7 @@ func interruptJob(_ context.Context, app core.App, job *core.Record) error {
 	if err != nil {
 		return err
 	}
-	if c.run.GetString("status") == string(model.RunReset) {
+	if c.withdrawn() {
 		return nil
 	}
 	var payload struct {

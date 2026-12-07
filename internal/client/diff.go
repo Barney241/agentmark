@@ -123,7 +123,7 @@ func BuildDiff(ctx context.Context, dir, root string) (Diff, error) {
 			return Diff{}, err
 		}
 	}
-	patch, err := git.Run(ctx, "diff", "--cached", "--no-renames", "--no-ext-diff", "--no-textconv", "--full-index", root)
+	patch, err := git.Run(ctx, "diff", "--cached", "--no-renames", "--no-ext-diff", "--no-textconv", "--full-index", "--no-color", "--src-prefix=a/", "--dst-prefix=b/", root)
 	if err != nil {
 		return Diff{}, err
 	}

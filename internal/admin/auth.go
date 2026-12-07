@@ -216,7 +216,8 @@ func logout(e *core.RequestEvent) error {
 		return e.InternalServerError("", err)
 	}
 	if session, err := e.App.FindRecordById("admin_sessions", sessionID); err == nil {
-		if err := e.App.Delete(session); err != nil {
+		session.Set("revoked", true)
+		if err := e.App.Save(session); err != nil {
 			return e.InternalServerError("", err)
 		}
 	}

@@ -46,7 +46,18 @@ func TestAuditLogCollectionRejectsWritesFromTheRecordsAPI(t *testing.T) {
 	if create.Code < 400 {
 		t.Errorf("create audit row answered %d", create.Code)
 	}
-	if kept, err := app.FindRecordById("audit_log", row.Id); err != nil || kept.GetString("action") != admin.ActionLoginOK {
+	logout := app.Do(http.MethodPost, admin.LogoutPath, "", headers)
+	if logout.Code != http.StatusNoContent {
+		t.Fatalf("logout: %d %s", logout.Code, logout.Body.String())
+	}
+	kept, err := app.FindRecordById("audit_log", row.Id)
+	if err != nil || kept.GetString("action") != admin.ActionLoginOK || kept.GetString("admin_session") != row.GetString("admin_session") || kept.GetString("admin_session") == "" {
 		t.Fatal("audit row changed")
+	}
+	if !kept.GetDateTime("updated").Equal(row.GetDateTime("updated")) {
+		t.Fatal("audit row was rewritten")
+	}
+	if again := app.Do(http.MethodGet, admin.MePath, "", headers); again.Code != http.StatusUnauthorized {
+		t.Fatalf("session still valid after logout: %d", again.Code)
 	}
 }
