@@ -150,6 +150,10 @@ func TestFakePackCommandIsRegistered(t *testing.T) {
 
 func TestFlagProviderExtrasAndDismissHook(t *testing.T) {
 	var dismissed string
+	if registered, ok := flagprov.Lookup(model.FlagCanary); ok {
+		flagprov.Unregister(model.FlagCanary)
+		t.Cleanup(func() { flagprov.Register(registered) })
+	}
 	flagprov.Register(flagprov.Provider{
 		Kind: model.FlagCanary,
 		Extras: func(context.Context, core.App, flagprov.Filter) (map[string]any, error) {

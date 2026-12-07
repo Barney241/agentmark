@@ -20,15 +20,8 @@ func runCLI(t *testing.T, args ...string) (int, string, string) {
 	return code, stdout.String(), stderr.String()
 }
 
-func TestWatchIsStillAStub(t *testing.T) {
-	code, _, stderr := runCLI(t, "watch")
-	if code == 0 || !strings.Contains(stderr, "not implemented yet") {
-		t.Errorf("watch: code=%d stderr=%q", code, stderr)
-	}
-}
-
 func TestDeviceCommandsNeedAJoinFirst(t *testing.T) {
-	for _, name := range []string{"start", "status", "submit", "mcp", "delete", "link"} {
+	for _, name := range []string{"start", "status", "submit", "watch", "mcp", "delete", "link"} {
 		code, _, stderr := runCLI(t, name)
 		if code == 0 || !strings.Contains(stderr, "agentmark join CODE") {
 			t.Errorf("%s: code=%d stderr=%q", name, code, stderr)

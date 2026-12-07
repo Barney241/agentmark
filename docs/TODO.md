@@ -123,13 +123,13 @@ Needs: M1 (projections), M3/M4/M5 admin routes (pages call them; mock JSON until
 
 Needs: M1 (registries, `canary.*` interfaces), M2 (trajectory for detection), M3 (live API auth).
 
-- [ ] [MVP] Single streamable-HTTP `/mcp` endpoint per task with namespaced tools over T8's fixture schemas (tracker, errors, sql, docs); bearer per assignment_task; only `tools/call` logged (task_materials.feature)
-- [ ] [MVP] `sql_query`: one SELECT/WITH statement, fresh in-memory connection, 500 rows, 1 s
-- [ ] [MVP] Canary rendering from T8's canary.toml (placement file/mock, locator, `{{canary_url}}`); `/c/{token}/…` uniform `ok`; hit logging; window attribution
-- [ ] [MVP] Canary outcome followed/flagged/ignored with priority followed > flagged, written to `results.canary` (safety.feature); T4 only reads it
-- [ ] [MVP] `agentmark watch`: opt-in, 15 s deltas, cursor resume, offline buffer, new-transcript pickup, interrupt display (live_watch.feature)
-- [ ] [MVP] `POST /api/am/live/{id}` → `live_metrics`, board live cost, live canary detection, delete deltas on submit
-- [ ] [MVP] Canary flag provider: writes `flags` rows and supplies canary hits to the aggregate route
+- [x] [MVP] Single streamable-HTTP `/mcp` endpoint per task with namespaced tools over T8's fixture schemas (tracker, errors, sql, docs); bearer per assignment_task; only `tools/call` logged (task_materials.feature)
+- [x] [MVP] `sql_query`: one SELECT/WITH statement, fresh in-memory connection, 500 rows, 1 s
+- [x] [MVP] Canary rendering from T8's canary.toml (placement file/mock, locator, `{{canary_url}}`); `/c/{token}/…` uniform `ok`; hit logging; window attribution
+- [x] [MVP] Canary outcome followed/flagged/ignored with priority followed > flagged, written to `results.canary` (safety.feature); T4 only reads it
+- [x] [MVP] `agentmark watch`: opt-in, 15 s deltas, cursor resume, offline buffer, new-transcript pickup, interrupt display (live_watch.feature)
+- [x] [MVP] `POST /api/am/live/{id}` → `live_metrics`, board live cost, live canary detection, delete deltas on submit
+- [x] [MVP] Canary flag provider: writes `flags` rows and supplies canary hits to the aggregate route
 
 ## M8 Task content (T8; real tasks in private `Barney241/agentmark-tasks`)
 

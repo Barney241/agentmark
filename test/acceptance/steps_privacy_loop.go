@@ -151,7 +151,7 @@ func (w *world) consentBeforeUpload() error {
 	if after := w.mutatingRequests(); after != before {
 		return fmt.Errorf("%d write requests left the machine before consent", after-before)
 	}
-	return pendingUntil("T7 ships agentmark watch with its own opt-in prompt")()
+	return w.watchAsksItsOwnConsent()
 }
 
 func (w *world) adaDeletesHerData() error {

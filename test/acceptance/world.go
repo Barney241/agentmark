@@ -41,6 +41,7 @@ type world struct {
 	scoring     scoringState
 	calibration calibrationState
 	grading     gradingState
+	mockState   *mocksWorld
 }
 
 func newWorld() *world { return &world{} }
@@ -53,6 +54,7 @@ func (w *world) register(sc *godog.ScenarioContext) {
 		w.tearDown()
 		return ctx, nil
 	})
+	w.registerLive(sc)
 	w.registerDeployment(sc)
 	w.registerGradingUpload(sc)
 	w.registerGrading(sc)
@@ -66,6 +68,8 @@ func (w *world) register(sc *godog.ScenarioContext) {
 	w.registerIdentity(sc)
 	w.registerSessions(sc)
 	w.registerMaterials(sc)
+	w.registerMCP(sc)
+	w.registerCanary(sc)
 	w.registerPrivacyLoop(sc)
 	w.registerWeb(sc)
 	w.registerScoring(sc)

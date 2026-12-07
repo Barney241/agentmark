@@ -12,6 +12,7 @@ import (
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
 
+	"github.com/Barney241/agentmark/internal/live"
 	"github.com/Barney241/agentmark/internal/model"
 )
 
@@ -446,6 +447,9 @@ func (s *seeder) rank(entries []*boardEntry) error {
 		entry.row.Set("rank", entry.rank)
 		if err := s.app.Save(entry.row); err != nil {
 			return fmt.Errorf("save board row %s: %w", entry.person.Name, err)
+		}
+		if err := live.RefreshBoard(s.app, entry.run.Id); err != nil {
+			return fmt.Errorf("live board row %s: %w", entry.person.Name, err)
 		}
 	}
 	return nil

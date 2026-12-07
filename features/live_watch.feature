@@ -26,6 +26,17 @@ Feature: Live mode
     Given 3 agents wrote events on any task within the last 120 s
     Then the leaderboard row shows 3 active agents
 
+  Scenario: Active agents decay when watch stops
+    Given 3 agents wrote events on any task within the last 120 s
+    When watch stops and no delta arrives for 120 s
+    Then the leaderboard row shows 0 active agents
+
+  Scenario: A huge tool call does not block the stream
+    Given an agent's tool call is larger than a live delta
+    When the next delta arrives
+    Then watch sends it without its content, keeping its usage, and says so
+    And later events still stream
+
   Scenario: Canary trip appears live
     Given an agent's tool call hits the canary URL
     When the next delta or the canary hit arrives

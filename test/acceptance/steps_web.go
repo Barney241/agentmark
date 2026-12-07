@@ -203,7 +203,7 @@ func (w *world) seesFriendlyNotFound() error {
 }
 
 var publicBoardFields = map[string]map[string]bool{
-	"board_rows":  {"session": true, "display_name": true, "report_id": true, "tasks": true, "total": true, "cost_usd": true, "badges": true, "rank": true, "multitask": true},
+	"board_rows":  {"session": true, "display_name": true, "report_id": true, "tasks": true, "total": true, "cost_usd": true, "badges": true, "rank": true, "multitask": true, "live_cost_usd": true, "active_agents": true},
 	"feed_events": {"session": true, "kind": true, "display_name": true, "task_id": true, "message": true},
 }
 

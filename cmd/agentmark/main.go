@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/Barney241/agentmark/internal/cliconfig"
-	"github.com/Barney241/agentmark/internal/registry"
 	"github.com/Barney241/agentmark/internal/registry/clicmd"
 )
 
@@ -92,8 +91,4 @@ func usage(w io.Writer) {
 	for _, cmd := range clicmd.All() {
 		fmt.Fprintf(w, "  %-8s %s\n", cmd.Name, cmd.Summary)
 	}
-}
-
-func notImplemented(context.Context, *clicmd.Env, []string) error {
-	return registry.ErrNotImplemented
 }
