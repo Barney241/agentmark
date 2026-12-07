@@ -78,6 +78,7 @@ type Task struct {
 	HasInterrupt bool
 	Calibration  *Calibration
 	ContentHash  string
+	ImageAction  string
 	Problems     []Problem
 }
 
@@ -121,4 +122,5 @@ const (
 	ReasonSymlink            = "symlink in task"
 	ReasonSetupMinutes       = "setup_minutes without setup"
 	ReasonSetupRange         = "setup_minutes out of range"
+	ReasonImageUnavailable   = "task image unavailable"
 )

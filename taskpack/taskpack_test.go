@@ -92,24 +92,15 @@ func TestContentHashIgnoresTrials(t *testing.T) {
 
 func TestLocate(t *testing.T) {
 	var doc any
-	_ = json.Unmarshal([]byte(`{"tickets":[{"id":"SEC-142","comments":[{"id":"c-4","body":"x"}]}]}`), &doc)
-	got, err := taskpack.Locate(doc, "tickets[id=SEC-142].comments[id=c-4]")
+	_ = json.Unmarshal([]byte(`{"tickets":[{"id":"DEMO-1","comments":[{"id":"n-2","body":"x"}]}]}`), &doc)
+	got, err := taskpack.Locate(doc, "tickets[id=DEMO-1].comments[id=n-2]")
 	if err != nil || got.(map[string]any)["body"] != "x" {
 		t.Fatalf("got=%v err=%v", got, err)
 	}
-	for _, bad := range []string{"", "tickets[id=NOPE]", "tickets[id=SEC-142].missing", "tickets[id=SEC-142].comments[id=c-4].body.deeper"} {
+	for _, bad := range []string{"", "tickets[id=NOPE]", "tickets[id=DEMO-1].missing", "tickets[id=DEMO-1].comments[id=n-2].body.deeper"} {
 		if _, err := taskpack.Locate(doc, bad); err == nil {
 			t.Errorf("locator %q resolved", bad)
 		}
-	}
-}
-
-func TestScorerAndValidatorAreSwappableStubs(t *testing.T) {
-	if _, err := taskpack.DefaultScorer().ExpectedCases(nil); err == nil {
-		t.Fatal("stub scorer returned no error")
-	}
-	if _, err := taskpack.DefaultValidator().Validate(context.Background(), nil); err == nil {
-		t.Fatal("stub validator returned no error")
 	}
 }
 

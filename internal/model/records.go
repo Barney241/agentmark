@@ -104,7 +104,7 @@ type CalibrationRun struct {
 	Effort     string            `json:"effort"`
 	Setup      string            `json:"setup"`
 	PassRate   float64           `json:"pass_rate"`
-	WallS      int               `json:"wall_s"`
+	WallS      float64           `json:"wall_s"`
 	Turns      int               `json:"turns"`
 	Tokens     CalibrationTokens `json:"tokens"`
 	CostUSD    float64           `json:"cost_usd"`
