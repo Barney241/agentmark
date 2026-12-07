@@ -83,7 +83,7 @@ func (r RunnerPlan) WorkDir() string {
 func (r RunnerPlan) Command() []string {
 	switch r.Runner.Kind {
 	case RunnerGo:
-		return []string{"go", "test", "-count=1", "-json", "-run", "^(" + strings.Join(r.GoTests, "|") + ")$", "./..."}
+		return append([]string{"go", "test", "-count=1", "-json", "-run", "^(" + strings.Join(r.GoTests, "|") + ")$"}, r.GoPackages()...)
 	case RunnerVitest:
 		args := []string{"npx", "vitest", "run", "--reporter=json", "--outputFile=" + r.ReportPath()}
 		for _, file := range r.Files {
@@ -92,6 +92,25 @@ func (r RunnerPlan) Command() []string {
 		return args
 	}
 	return nil
+}
+
+func (r RunnerPlan) GoPackages() []string {
+	var packages []string
+	for _, file := range r.Files {
+		if !strings.HasSuffix(file, "_test.go") {
+			continue
+		}
+		packages = appendUnique(packages, packagePattern(path.Dir(relativeTo(r.Runner.Dir, file))))
+	}
+	sort.Strings(packages)
+	return packages
+}
+
+func packagePattern(dir string) string {
+	if dir == "." {
+		return "."
+	}
+	return "./" + dir
 }
 
 func ReadHidden(hiddenDir string) ([]HiddenFile, error) {

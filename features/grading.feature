@@ -10,7 +10,7 @@ Feature: Grading sandbox and rules
     Then a container is created from "golang:1.27" with network none, read-only rootfs, tmpfs /work 192m and /tmp 320m, memory 1g, swap 1g, 1 cpu, pids 256, user 65532, all capabilities dropped and no-new-privileges
     And the workspace tar is streamed from a git index of the root-commit tree plus Ada's diff, protected_paths reset and hidden/ added
     And GOPROXY is off, GOFLAGS is "-mod=vendor" and HOME, GOCACHE and npm caches point under /tmp
-    And "go test -json -run '^(TestA|…|TestI)$' ./..." runs with the 9 names parsed from hidden/
+    And "go test -json -run '^(TestA|…|TestI)$' <packages>" runs with the 9 names parsed from hidden/ and only the packages that hold hidden test files
     And the container is removed afterwards
 
   Scenario: Baked dependencies are linked, not copied

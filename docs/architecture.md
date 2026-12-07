@@ -254,7 +254,7 @@ setup = "cd web && npm ci --offline"                 # optional: run by `agentma
 setup_minutes = 5                                    # 0–30, required with setup; the run's allowance is the max over its tasks
 
 [[runner]]
-kind = "go"          # go test -json -run '^(Name1|Name2)$' ./... in dir
+kind = "go"          # go test -json -run '^(Name1|Name2)$' <hidden test packages> in dir
 dir = "."
 [[runner]]
 kind = "vitest"      # npx vitest run --reporter=json --outputFile=/tmp/vitest-<n>.json <hidden files> in dir
@@ -482,7 +482,7 @@ Sandbox output: each runner's stdout and stderr go to `/tmp/.agentmark/out-<n>` 
 
 **Scorer** (`taskpack`, T8's algorithm, canonical, shared by grader, validator and calibration):
 - Expected cases come from `hidden/` statically: Go = `func TestX(t *testing.T)` declarations in hidden `*_test.go`, grouped by the nearest `go.mod`; vitest = `it(` / `test(` calls in hidden test files, grouped by the nearest `package.json`.
-- Go runner: `go test -json -run '^(TestA|TestB)$' ./...` in the module dir; a case passes when its top-level test reports exactly one `pass` action and no `fail`; subtests roll up into the parent.
+- Go runner: `go test -json -run '^(TestA|TestB)$' <packages>` in the module dir, where `<packages>` are the dirs that hold hidden `*_test.go` files (as T8's scorer does; `./...` would build every package of large repos, whose modules a task image need not bake); a case passes when its top-level test reports exactly one `pass` action and no `fail`; subtests roll up into the parent.
 - Vitest runner: `npx vitest run --reporter=json --outputFile=/tmp/vitest-<n>.json <hidden files>`; a case passes when its assertion result appears exactly once with status `passed`. A report with more cases than `hidden/` declares for that runner fails every case of the runner (the surplus is recorded as duplicates), so registering extra passing cases cannot cover failing ones. Hidden vitest files must therefore declare each case with a plain `it(`/`test(` call (no `.each`, `.skip`, `.todo` or `.concurrent`); `pack validate` catches a violation because the reference solution then fails.
 - Missing, duplicated or conflicting reports count as failed. `correctness_ratio = passed / expected`; build failure, `build_ok = false` or timeout → 0. Case names and log tails are stored admin-only.
 

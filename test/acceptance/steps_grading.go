@@ -57,7 +57,7 @@ func (w *world) registerGrading(sc *godog.ScenarioContext) {
 	sc.Step(`^a container is created from "([^"]*)" with network none, read-only rootfs, tmpfs /work 192m and /tmp 320m, memory 1g, swap 1g, 1 cpu, pids 256, user 65532, all capabilities dropped and no-new-privileges$`, g.lockedDownContainer)
 	sc.Step(`^the workspace tar is streamed from a git index of the root-commit tree plus Ada's diff, protected_paths reset and hidden/ added$`, g.workspaceFromIndex)
 	sc.Step(`^GOPROXY is off, GOFLAGS is "([^"]*)" and HOME, GOCACHE and npm caches point under /tmp$`, g.goEnvironment)
-	sc.Step(`^"go test -json -run '[^']*' \./\.\.\." runs with the (\d+) names parsed from hidden/$`, g.goTestCommand)
+	sc.Step(`^"go test -json -run '[^']*' <packages>" runs with the (\d+) names parsed from hidden/ and only the packages that hold hidden test files$`, g.goTestCommand)
 	sc.Step(`^the container is removed afterwards$`, g.containerAutoRemoved)
 
 	sc.Step(`^task "([^"]*)" with deps \["([^"]*)"\] baked at "([^"]*)" in its image$`, w.bakedDepsTask)
@@ -306,7 +306,11 @@ func (g *gradingState) goTestCommand(n int) error {
 	for i := range names {
 		names[i] = testName(i)
 	}
-	want := fmt.Sprintf("'go' 'test' '-count=1' '-json' '-run' '^(%s)$' './...'", strings.Join(names, "|"))
+	packages := quotedPackages(g.plan)
+	if packages == "" || strings.Contains(g.script, "./...") {
+		return fmt.Errorf("go runner must test the hidden test packages only:\n%s", g.script)
+	}
+	want := fmt.Sprintf("'go' 'test' '-count=1' '-json' '-run' '^(%s)$' %s", strings.Join(names, "|"), packages)
 	if !strings.Contains(g.script, want) {
 		return fmt.Errorf("script lacks %s:\n%s", want, g.script)
 	}
@@ -982,4 +986,14 @@ func (g *gradingState) diffWithMismatchedHeaders(trick string) error {
 	}
 	notes := "diff --git a/notes.txt b/notes.txt\nnew file mode 100644\n--- /dev/null\n+++ b/notes.txt\n@@ -0,0 +1 @@\n+hello\n"
 	return g.buildWorkspace(notes + plainSectionAddingInit)
+}
+
+func quotedPackages(plan taskpack.Plan) string {
+	var quoted []string
+	for _, runner := range plan.Runners {
+		for _, pkg := range runner.GoPackages() {
+			quoted = append(quoted, "'"+pkg+"'")
+		}
+	}
+	return strings.Join(quoted, " ")
 }

@@ -49,3 +49,20 @@ func TestVitestCasesWithinHiddenCountAreScored(t *testing.T) {
 		t.Fatalf("expected 3 passed 1, got %d/%d", outcome.Passed, outcome.Expected)
 	}
 }
+
+func TestGoRunnerTestsOnlyTheHiddenTestPackages(t *testing.T) {
+	runner := taskpack.RunnerPlan{
+		Index:   1,
+		Runner:  taskpack.Runner{Kind: taskpack.RunnerGo, Dir: "svc"},
+		Files:   []string{"svc/hidden_test.go", "svc/internal/auth/limit_test.go", "svc/internal/auth/fixture.json", "svc/internal/auth/more_test.go"},
+		GoTests: []string{"TestA"},
+	}
+	got := fmt.Sprint(runner.GoPackages())
+	if got != "[. ./internal/auth]" {
+		t.Fatalf("packages %s", got)
+	}
+	command := fmt.Sprint(runner.Command())
+	if command != "[go test -count=1 -json -run ^(TestA)$ . ./internal/auth]" {
+		t.Fatalf("command %s", command)
+	}
+}
