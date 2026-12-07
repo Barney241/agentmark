@@ -189,7 +189,7 @@ func (p *pipeline) setMetrics(at *pbcore.Record, cost, activeS float64) {
 
 func (p *pipeline) boardRow(at *pbcore.Record) *pbcore.Record {
 	p.t.Helper()
-	row, err := p.app.FindRecordById("board_rows", score.BoardRowID(at.GetString("run")))
+	row, err := p.app.FindRecordById("board_rows", score.BoardRowID(p.participantOf(at)))
 	if err != nil {
 		p.t.Fatalf("board row: %v", err)
 	}
@@ -479,7 +479,7 @@ func TestPurgeRemovesDeletedParticipantsAndExpiredSessionData(t *testing.T) {
 	if count, _ := p.app.CountRecords("submissions", dbx.HashExp{"assignment_task": ada.Id}); count != 0 {
 		t.Fatal("deleted participant's submission remains")
 	}
-	if _, err := p.app.FindRecordById("board_rows", score.BoardRowID(ada.GetString("run"))); err == nil {
+	if _, err := p.app.FindRecordById("board_rows", score.BoardRowID(p.participantOf(ada))); err == nil {
 		t.Fatal("deleted participant's board row remains")
 	}
 	if count, _ := p.app.CountRecords("reports", dbx.HashExp{"run": ada.GetString("run")}); count != 0 {
@@ -508,7 +508,7 @@ func TestPurgeRemovesDeletedParticipantsAndExpiredSessionData(t *testing.T) {
 	if after := p.result(bob); after.Scores == nil || !reflect.DeepEqual(*after.Scores, *before.Scores) {
 		t.Fatalf("scores must stay frozen after retention: before %+v after %+v", before.Scores, after.Scores)
 	}
-	if _, err := p.app.FindRecordById("board_rows", score.BoardRowID(bob.GetString("run"))); err != nil {
+	if _, err := p.app.FindRecordById("board_rows", score.BoardRowID(p.participantOf(bob))); err != nil {
 		t.Fatal("board row must survive retention")
 	}
 }
@@ -656,4 +656,13 @@ func TestReportCarriesActivityLanesAndCostPerAgent(t *testing.T) {
 	if strings.Contains(row.GetString("multitask"), "lanes") {
 		t.Fatalf("board row multitask carries lanes: %s", row.GetString("multitask"))
 	}
+}
+
+func (p *pipeline) participantOf(at *pbcore.Record) string {
+	p.t.Helper()
+	run, err := p.app.FindRecordById("runs", at.GetString("run"))
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	return run.GetString("participant")
 }

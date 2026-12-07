@@ -109,8 +109,8 @@ func activityLane(task ReportTask) ActivityLane {
 	return lane
 }
 
-func BoardRowID(runID string) string {
-	sum := sha256.Sum256([]byte("board:" + runID))
+func BoardRowID(participantID string) string {
+	sum := sha256.Sum256([]byte("board:" + participantID))
 	return hex.EncodeToString(sum[:])[:boardRowIDLength]
 }
 
@@ -136,8 +136,11 @@ func ProjectRun(app core.App, runID string) error {
 		if err != nil {
 			return err
 		}
-		if run.GetString("status") == string(model.RunReset) || participant.GetBool("deleted") {
-			return removeBoardRow(tx, runID)
+		if participant.GetBool("deleted") {
+			return removeBoardRow(tx, participant.Id)
+		}
+		if run.GetString("status") == string(model.RunReset) {
+			return removeResetRunRow(tx, run, participant.Id)
 		}
 		tasks, err := reportTasks(tx, run)
 		if err != nil {
@@ -150,7 +153,7 @@ func ProjectRun(app core.App, runID string) error {
 		if err := rankSession(tx, session.Id); err != nil {
 			return err
 		}
-		row, err := tx.FindRecordById("board_rows", BoardRowID(runID))
+		row, err := tx.FindRecordById("board_rows", BoardRowID(participant.Id))
 		if err != nil {
 			return err
 		}
@@ -159,7 +162,7 @@ func ProjectRun(app core.App, runID string) error {
 		if err != nil {
 			return err
 		}
-		doc.Charts.QualityVsCost, err = qualityVsCost(tx, session.Id, runID, doc)
+		doc.Charts.QualityVsCost, err = qualityVsCost(tx, session.Id, participant.Id, doc)
 		if err != nil {
 			return err
 		}
@@ -390,7 +393,7 @@ func boardTasks(doc ReportDoc) []model.BoardTask {
 }
 
 func upsertBoardRow(app core.App, run, session, participant *core.Record, doc ReportDoc) error {
-	id := BoardRowID(run.Id)
+	id := BoardRowID(participant.Id)
 	row, err := optional(app.FindRecordById("board_rows", id))
 	if err != nil {
 		return err
@@ -418,12 +421,20 @@ func upsertBoardRow(app core.App, run, session, participant *core.Record, doc Re
 	return app.Save(row)
 }
 
-func removeBoardRow(app core.App, runID string) error {
-	row, err := optional(app.FindRecordById("board_rows", BoardRowID(runID)))
+func removeBoardRow(app core.App, participantID string) error {
+	row, err := optional(app.FindRecordById("board_rows", BoardRowID(participantID)))
 	if err != nil || row == nil {
 		return err
 	}
 	return app.Delete(row)
+}
+
+func removeResetRunRow(app core.App, run *core.Record, participantID string) error {
+	active, err := app.CountRecords("runs", dbx.HashExp{"participant": participantID}, dbx.NewExp("status != {:reset}", dbx.Params{"reset": string(model.RunReset)}))
+	if err != nil || active > 0 {
+		return err
+	}
+	return removeBoardRow(app, participantID)
 }
 
 type rankedRow struct {
@@ -438,13 +449,13 @@ func rankSession(app core.App, sessionID string) error {
 	if err != nil {
 		return err
 	}
-	runs, err := app.FindRecordsByFilter("runs", "session = {:session}", "", 0, 0, dbx.Params{"session": sessionID})
+	runs, err := app.FindRecordsByFilter("runs", "session = {:session} && status != {:reset}", "", 0, 0, dbx.Params{"session": sessionID, "reset": string(model.RunReset)})
 	if err != nil {
 		return err
 	}
 	runByRow := map[string]string{}
 	for _, run := range runs {
-		runByRow[BoardRowID(run.Id)] = run.Id
+		runByRow[BoardRowID(run.GetString("participant"))] = run.Id
 	}
 	ranked := make([]rankedRow, 0, len(rows))
 	for _, row := range rows {
@@ -509,13 +520,13 @@ func countBoardRows(app core.App, sessionID string) (int, error) {
 	return int(total), err
 }
 
-func qualityVsCost(app core.App, sessionID, runID string, doc ReportDoc) (QualityVsCost, error) {
+func qualityVsCost(app core.App, sessionID, participantID string, doc ReportDoc) (QualityVsCost, error) {
 	out := QualityVsCost{You: [2]float64{round2(doc.costUSD()), Round1(doc.Total)}, Peers: [][2]float64{}}
 	rows, err := app.FindRecordsByFilter("board_rows", "session = {:session}", "rank", 0, 0, dbx.Params{"session": sessionID})
 	if err != nil {
 		return out, err
 	}
-	self := BoardRowID(runID)
+	self := BoardRowID(participantID)
 	for _, row := range rows {
 		if row.Id != self {
 			out.Peers = append(out.Peers, [2]float64{row.GetFloat("cost_usd"), row.GetFloat("total")})
@@ -560,7 +571,7 @@ func saveReport(app core.App, run *core.Record, doc ReportDoc) error {
 			return fmt.Errorf("link report to run: %w", err)
 		}
 		if doc.Status == model.ReportFinal {
-			row, err := app.FindRecordById("board_rows", BoardRowID(run.Id))
+			row, err := app.FindRecordById("board_rows", BoardRowID(run.GetString("participant")))
 			if err == nil {
 				row.Set("report_id", report.Id)
 				return app.Save(row)
