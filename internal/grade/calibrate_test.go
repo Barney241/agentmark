@@ -114,6 +114,9 @@ func TestWorkRootMustNotInheritAgentInstructions(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(parent, "CLAUDE.md"), []byte("be sloppy"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := grade.CheckWorkRoot("/dev/shm/agentmark-trials", t.TempDir()); err == nil || !strings.Contains(err.Error(), "private /dev/shm") {
+		t.Fatalf("a work root under /dev/shm must be refused: %v", err)
+	}
 	if err := grade.CheckWorkRoot(filepath.Join(parent, "trials"), t.TempDir()); err == nil || !strings.Contains(err.Error(), "CLAUDE.md") {
 		t.Fatalf("work root under a CLAUDE.md was accepted: %v", err)
 	}

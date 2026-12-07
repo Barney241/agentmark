@@ -92,10 +92,17 @@ func StageTrial(ctx context.Context, task *taskpack.Task, workRoot, runID string
 
 var agentInstructionFiles = []string{"CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "GEMINI.md", ".claude", ".codex", ".cursor"}
 
+var AgentSandboxPrivateDirs = []string{"/dev/shm"}
+
 func CheckWorkRoot(workRoot, taskDir string) error {
 	absolute, err := filepath.Abs(workRoot)
 	if err != nil {
 		return err
+	}
+	for _, private := range AgentSandboxPrivateDirs {
+		if isWithin(absolute, private) {
+			return fmt.Errorf("%w: agent sandboxes mount a private %s, so the agent could not see %s", ErrUnsafeWorkRoot, private, absolute)
+		}
 	}
 	for current := absolute; ; current = filepath.Dir(current) {
 		for _, name := range agentInstructionFiles {
