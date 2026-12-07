@@ -7,6 +7,7 @@ type relation struct {
 	target  string
 	multi   bool
 	cascade bool
+	hidden  bool
 }
 
 type index struct {

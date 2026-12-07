@@ -60,6 +60,10 @@ func LoadTask(ctx context.Context, dir string, opts Options) (*Task, error) {
 		task.addProblem(ReasonInvalidDefinition, err.Error())
 		return task, nil
 	}
+	if link := firstSymlink(dir); link != "" {
+		task.addProblem(ReasonSymlink, link)
+		return task, nil
+	}
 	hash, err := ContentHash(dir)
 	if err != nil {
 		task.addProblem(ReasonUnreadableFiles, err.Error())
@@ -242,4 +246,19 @@ func dirHasFiles(dir string) bool {
 		return nil
 	})
 	return found
+}
+
+func firstSymlink(dir string) string {
+	var found string
+	_ = filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || found != "" {
+			return err
+		}
+		if d.Type()&fs.ModeSymlink != 0 {
+			found, _ = filepath.Rel(dir, path)
+			return filepath.SkipAll
+		}
+		return nil
+	})
+	return filepath.ToSlash(found)
 }

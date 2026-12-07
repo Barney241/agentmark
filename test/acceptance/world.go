@@ -64,6 +64,7 @@ func (w *world) setUp() error {
 		"AGENTMARK_TASKS_DIR":    w.packDir,
 		"AGENTMARK_EXAMPLES_DIR": w.examplesDir,
 		"DOCKER_HOST":            "unix:///nonexistent/docker.sock",
+		"AGENTMARK_ADMIN_SECRET": apptest.TestAdminSecret,
 	}
 	for _, dir := range []string{w.packDir, w.examplesDir, w.dataDir} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {

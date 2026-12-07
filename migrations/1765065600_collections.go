@@ -39,6 +39,7 @@ func createCollections(app core.App) error {
 				CollectionId:  target.Id,
 				MaxSelect:     maxSelect,
 				CascadeDelete: rel.cascade,
+				Hidden:        rel.hidden,
 			})
 		}
 		for _, idx := range spec.indexes {

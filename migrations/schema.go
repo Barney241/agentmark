@@ -192,7 +192,7 @@ func schema() []collectionSpec {
 		{
 			name:      "reports",
 			fields:    append(timestamps(), jsonField("doc"), choice("status", "live", "partial", "final"), boolean("deleted")),
-			relations: []relation{{field: "run", target: "runs", cascade: true}},
+			relations: []relation{{field: "run", target: "runs", cascade: true, hidden: true}},
 			viewRule:  rule(reportViewRule),
 		},
 		{

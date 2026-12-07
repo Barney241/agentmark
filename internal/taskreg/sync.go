@@ -4,10 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/pocketbase/dbx"
@@ -64,13 +66,17 @@ func ResolveSource(app core.App, cfg config.Config) Source {
 	return Source{Dir: cfg.ExamplesDir, Pack: ExamplesPack}
 }
 
+var syncMu sync.Mutex
+
 func Sync(ctx context.Context, app core.App) (Result, error) {
+	syncMu.Lock()
+	defer syncMu.Unlock()
 	cfg := config.From(app.Store())
 	source := ResolveSource(app, cfg)
 	result := Result{Pack: source.Pack, Added: []string{}, Updated: []string{}, Unchanged: []string{}, Deactivated: []string{}, Rejected: []Rejection{}, ImageBuilds: []string{}}
 	tasks, err := taskpack.LoadPack(ctx, source.Dir, taskpack.Options{Images: Images})
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return result, err
+	if err != nil {
+		return result, fmt.Errorf("task source %q (pack %s): %w", source.Dir, source.Pack, err)
 	}
 	collection, err := app.FindCollectionByNameOrId(tasksCollection)
 	if err != nil {
@@ -91,6 +97,7 @@ func Sync(ctx context.Context, app core.App) (Result, error) {
 				if err := app.Save(existing); err != nil {
 					return result, err
 				}
+				result.Deactivated = append(result.Deactivated, task.ID())
 			}
 			continue
 		}
@@ -117,7 +124,7 @@ func Sync(ctx context.Context, app core.App) (Result, error) {
 	if err != nil {
 		return result, err
 	}
-	result.Deactivated = deactivated
+	result.Deactivated = append(result.Deactivated, deactivated...)
 	logx.Info(app, "tasks synced", "pack", source.Pack, "added", len(result.Added), "updated", len(result.Updated),
 		"unchanged", len(result.Unchanged), "deactivated", len(result.Deactivated), "rejected", len(result.Rejected))
 	return result, nil

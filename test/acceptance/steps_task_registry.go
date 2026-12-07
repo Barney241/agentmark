@@ -161,14 +161,16 @@ func secretSnippets(taskDir string) (map[string]string, error) {
 		if err != nil {
 			return err
 		}
-		for _, line := range strings.Split(string(raw), "\n") {
-			if line = strings.TrimSpace(line); len(line) > 30 {
-				snippets[rel] = line
-				break
+		for i, line := range strings.Split(string(raw), "\n") {
+			if line = strings.TrimSpace(line); len(line) >= 12 {
+				snippets[fmt.Sprintf("%s:%d", rel, i+1)] = line
 			}
 		}
 		return nil
 	})
+	if err == nil && len(snippets) == 0 {
+		err = fmt.Errorf("no secret text found under %s", taskDir)
+	}
 	return snippets, err
 }
 
@@ -523,21 +525,7 @@ func (w *world) newHashSnapshotStale() error {
 }
 
 func onlyTaskFolder(want string) error {
-	root := packtest.RepoRoot()
-	var found []string
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() && (d.Name() == ".git" || d.Name() == "node_modules") {
-			return filepath.SkipDir
-		}
-		if d.Name() == taskpack.DefinitionFile {
-			rel, _ := filepath.Rel(root, filepath.Dir(path))
-			found = append(found, filepath.ToSlash(rel))
-		}
-		return nil
-	})
+	found, err := packtest.TaskFolders(packtest.RepoRoot())
 	if err != nil {
 		return err
 	}

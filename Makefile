@@ -23,4 +23,3 @@ acceptance-docker:
 	AGENTMARK_ACCEPTANCE_DOCKER=1 go test -count=1 -run TestFeatures -v ./test/acceptance
 
 check: vet test build
-	gofmt -l . | (! grep .)

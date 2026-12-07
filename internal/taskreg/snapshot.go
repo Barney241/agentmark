@@ -30,7 +30,13 @@ func snapshot(dataDir string, task *taskpack.Task) error {
 	if err := copyTree(task.Dir, staging); err != nil {
 		return err
 	}
-	return os.Rename(staging, target)
+	if err := os.Rename(staging, target); err != nil {
+		if _, statErr := os.Stat(target); statErr == nil {
+			return nil
+		}
+		return err
+	}
+	return nil
 }
 
 func copyTree(src, dst string) error {

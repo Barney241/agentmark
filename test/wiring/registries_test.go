@@ -184,6 +184,10 @@ func TestFlagProviderExtrasAndDismissHook(t *testing.T) {
 	if dismissed != flag.Id {
 		t.Fatalf("provider dismiss hook saw %q", dismissed)
 	}
+	rec = app.Do(http.MethodPost, "/api/am/admin/flags/"+flag.Id+"/dismiss", `{"reason":"second try"}`, nil)
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("second dismiss: %d %s", rec.Code, rec.Body.String())
+	}
 	audit, err := app.FindFirstRecordByData("audit_log", "action", "flag.dismiss")
 	if err != nil || audit.GetString("actor") != "Ops" {
 		t.Fatalf("audit entry: %v %v", audit, err)

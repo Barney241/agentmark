@@ -38,7 +38,7 @@ Add a feature by implementing its package, registering routes/jobs/commands/prov
 ```sh
 go test ./...
 make build
-AGENTMARK_PUBLIC_URL=http://localhost:8090 ./bin/agentmarkd serve
+AGENTMARK_PUBLIC_URL=http://localhost:8090 AGENTMARK_TASKS_DIR=./agentmark-tasks AGENTMARK_EXAMPLES_DIR=./examples/tasks ./bin/agentmarkd serve
 docker compose up -d
 ```
 
@@ -49,7 +49,7 @@ Acceptance specs: `make acceptance` runs every feature file and prints passed/sk
 ## Before opening a PR
 
 ```sh
-gofmt -l .
+gofmt -l .        # must print nothing
 go vet ./...
 go test ./...
 make acceptance-docker

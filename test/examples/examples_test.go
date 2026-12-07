@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Barney241/agentmark/internal/packtest"
 	"github.com/Barney241/agentmark/taskpack"
 )
 
@@ -60,20 +61,7 @@ func TestHiddenTestsFailOnRepoAndPassWithSolution(t *testing.T) {
 }
 
 func TestOnlyExampleTaskFolderIsHelloAPI(t *testing.T) {
-	var found []string
-	err := filepath.WalkDir(repoRoot, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() && (d.Name() == ".git" || d.Name() == "node_modules") {
-			return filepath.SkipDir
-		}
-		if !d.IsDir() && d.Name() == taskpack.DefinitionFile {
-			rel, _ := filepath.Rel(repoRoot, filepath.Dir(path))
-			found = append(found, filepath.ToSlash(rel))
-		}
-		return nil
-	})
+	found, err := packtest.TaskFolders(repoRoot)
 	if err != nil {
 		t.Fatal(err)
 	}

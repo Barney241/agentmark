@@ -22,6 +22,8 @@ type App struct {
 	Handler http.Handler
 }
 
+const TestAdminSecret = "apptest-admin-secret-0123456789"
+
 func Config(t testing.TB, env map[string]string) config.Config {
 	t.Helper()
 	defaults := map[string]string{
@@ -29,6 +31,7 @@ func Config(t testing.TB, env map[string]string) config.Config {
 		"AGENTMARK_TASKS_DIR":    t.TempDir(),
 		"AGENTMARK_EXAMPLES_DIR": t.TempDir(),
 		"DOCKER_HOST":            "unix:///nonexistent/docker.sock",
+		"AGENTMARK_ADMIN_SECRET": TestAdminSecret,
 	}
 	for key, value := range env {
 		defaults[key] = value

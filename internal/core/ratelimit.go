@@ -25,6 +25,7 @@ type tokenLimiter struct {
 	period time.Duration
 	now    func() time.Time
 	seen   map[[sha256.Size]byte]*window
+	swept  time.Time
 }
 
 func TokenLimiter(limit int, period time.Duration) routes.Handler {
@@ -52,7 +53,10 @@ func (l *tokenLimiter) allow(key [sha256.Size]byte) bool {
 	now := l.now()
 	current, ok := l.seen[key]
 	if !ok || now.Sub(current.start) >= l.period {
-		l.evictExpired(now)
+		if now.Sub(l.swept) >= l.period {
+			l.evictExpired(now)
+			l.swept = now
+		}
 		l.seen[key] = &window{start: now, count: 1}
 		return true
 	}

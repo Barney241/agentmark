@@ -3,9 +3,14 @@ package packtest
 import (
 	"io/fs"
 	"os"
+	"os/exec"
+	"path"
 	"path/filepath"
+	"sort"
 	"strings"
 	"testing"
+
+	"github.com/Barney241/agentmark/taskpack"
 )
 
 const ExampleTaskID = "hello-api"
@@ -133,4 +138,41 @@ func Breakages() []Breakage {
 			Replace(t, d, "task.toml", "[[runner]]\nkind = \"go\"\ndir = \".\"\n", "")
 		}},
 	}
+}
+
+func TaskFolders(root string) ([]string, error) {
+	files, err := repoFiles(root)
+	if err != nil {
+		return nil, err
+	}
+	var folders []string
+	for _, file := range files {
+		if path.Base(file) == taskpack.DefinitionFile {
+			folders = append(folders, path.Dir(file))
+		}
+	}
+	sort.Strings(folders)
+	return folders, nil
+}
+
+func repoFiles(root string) ([]string, error) {
+	if _, err := os.Stat(filepath.Join(root, ".git")); err == nil {
+		out, err := exec.Command("git", "-C", root, "ls-files", "--cached", "--others", "--exclude-standard").Output()
+		if err != nil {
+			return nil, err
+		}
+		return strings.Fields(string(out)), nil
+	}
+	var files []string
+	err := filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !d.IsDir() {
+			rel, _ := filepath.Rel(root, p)
+			files = append(files, filepath.ToSlash(rel))
+		}
+		return nil
+	})
+	return files, err
 }

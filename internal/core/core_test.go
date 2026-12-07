@@ -1,13 +1,16 @@
 package core_test
 
 import (
+	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/pocketbase/pocketbase/apis"
 	pbcore "github.com/pocketbase/pocketbase/core"
 
+	"github.com/Barney241/agentmark/internal/config"
 	"github.com/Barney241/agentmark/internal/core"
 
 	"github.com/Barney241/agentmark/internal/apptest"
@@ -70,5 +73,37 @@ func TestVersionEndpoint(t *testing.T) {
 	rec := app.Do(http.MethodGet, "/api/am/version", "", nil)
 	if rec.Code != http.StatusOK || rec.Body.String() == "" {
 		t.Fatalf("version: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestAdminRoutesAreHiddenWhenAdminIsDisabled(t *testing.T) {
+	disabled := apptest.New(t, apptest.Config(t, map[string]string{"AGENTMARK_ADMIN_SECRET": ""}))
+	for _, target := range []string{"/api/am/admin/flags", "/api/am/admin/tasks/sync"} {
+		method := http.MethodGet
+		if strings.HasSuffix(target, "sync") {
+			method = http.MethodPost
+		}
+		rec := disabled.Do(method, target, "", nil)
+		if rec.Code != http.StatusNotFound || !strings.Contains(rec.Body.String(), "admin_disabled") {
+			t.Errorf("%s with admin disabled = %d %s", target, rec.Code, rec.Body.String())
+		}
+	}
+	enabled := apptest.New(t, apptest.Config(t, nil))
+	if rec := enabled.Do(http.MethodGet, "/api/am/admin/flags", "", nil); rec.Code != http.StatusNotImplemented {
+		t.Errorf("admin enabled without a guard = %d", rec.Code)
+	}
+}
+
+func TestPublicURLIsRequiredWheneverServeRuns(t *testing.T) {
+	empty := func(string) string { return "" }
+	for _, args := range [][]string{{"serve"}, {"--dir", t.TempDir(), "serve"}, {"serve", "--http", "0.0.0.0:8090"}} {
+		if _, err := core.NewServer("test", empty, args); !errors.Is(err, config.ErrPublicURLRequired) {
+			t.Errorf("args %v: err = %v", args, err)
+		}
+	}
+	for _, args := range [][]string{{"--version"}, {"pack", "validate"}, {"superuser", "upsert", "a@b.c", "pw"}} {
+		if _, err := core.NewServer("test", empty, args); err != nil {
+			t.Errorf("args %v: err = %v", args, err)
+		}
 	}
 }

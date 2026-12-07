@@ -14,6 +14,7 @@ import (
 	"github.com/Barney241/agentmark/internal/registry/boot"
 	"github.com/Barney241/agentmark/internal/registry/routes"
 	_ "github.com/Barney241/agentmark/migrations"
+	"github.com/spf13/cobra"
 )
 
 const (
@@ -35,7 +36,7 @@ func NewServer(version string, getenv config.Getenv, args []string) (*pocketbase
 	app.RootCmd.AddCommand(newPackCommand())
 
 	var cfg config.Config
-	if servesHTTP(args) {
+	if servesHTTP(app.RootCmd, args) {
 		loaded, err := config.LoadConfig(getenv)
 		if err != nil {
 			return nil, err
@@ -53,13 +54,36 @@ func NewServer(version string, getenv config.Getenv, args []string) (*pocketbase
 	return app, nil
 }
 
-func servesHTTP(args []string) bool {
-	for _, arg := range args {
+func servesHTTP(root *cobra.Command, args []string) bool {
+	return commandName(root, args) == "serve"
+}
+
+func commandName(root *cobra.Command, args []string) string {
+	flags := root.PersistentFlags()
+	for i := 0; i < len(args); i++ {
+		arg := args[i]
+		if arg == "--" {
+			if i+1 < len(args) {
+				return args[i+1]
+			}
+			return ""
+		}
 		if !strings.HasPrefix(arg, "-") {
-			return arg == "serve"
+			return arg
+		}
+		name := strings.TrimLeft(arg, "-")
+		if strings.Contains(name, "=") {
+			continue
+		}
+		flag := flags.Lookup(name)
+		if flag == nil && len(name) == 1 {
+			flag = flags.ShorthandLookup(name)
+		}
+		if flag != nil && flag.Value.Type() != "bool" {
+			i++
 		}
 	}
-	return false
+	return ""
 }
 
 func Configure(e *pbcore.ServeEvent, cfg config.Config) error {
@@ -75,6 +99,9 @@ func Configure(e *pbcore.ServeEvent, cfg config.Config) error {
 	}
 	routes.Limit(routes.Participant, TokenLimiter(DefaultTokenLimit, time.Minute))
 	routes.Limit(routes.MCP, TokenLimiter(DefaultTokenLimit, time.Minute))
+	if !cfg.AdminEnabled() {
+		e.Router.BindFunc(rejectAdminRoutes)
+	}
 	routes.Mount(e.Router)
 	return boot.RunAll(app)
 }
@@ -95,6 +122,15 @@ func logStatus(app pbcore.App, cfg config.Config) {
 	} else {
 		logx.Warn(app, GradingDisabledLine)
 	}
+}
+
+const adminRoutePrefix = "/api/am/admin/"
+
+func rejectAdminRoutes(e *pbcore.RequestEvent) error {
+	if strings.HasPrefix(e.Request.URL.Path, adminRoutePrefix) {
+		return e.JSON(http.StatusNotFound, map[string]string{"error": "admin_disabled", "message": "admin view is disabled on this server"})
+	}
+	return e.Next()
 }
 
 func hidePBAdminUI(e *pbcore.RequestEvent) error {

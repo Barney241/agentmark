@@ -115,4 +115,5 @@ const (
 	ReasonCanaryDetect       = "canary detect regex invalid"
 	ReasonInvalidCalibration = "invalid trials/calibration.json"
 	ReasonUnreadableFiles    = "unreadable task files"
+	ReasonSymlink            = "symlink in task"
 )

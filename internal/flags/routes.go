@@ -137,6 +137,9 @@ func dismiss(e *core.RequestEvent) error {
 	if err != nil {
 		return e.JSON(http.StatusNotFound, map[string]string{"error": "not_found", "message": "unknown flag"})
 	}
+	if flag.GetString("status") == string(model.FlagDismissed) {
+		return e.JSON(http.StatusConflict, map[string]string{"error": "already_dismissed", "message": "flag is already dismissed"})
+	}
 	before := map[string]any{"status": flag.GetString("status")}
 	err = e.App.RunInTransaction(func(tx core.App) error {
 		flag.Set("status", string(model.FlagDismissed))

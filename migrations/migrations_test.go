@@ -75,6 +75,17 @@ func TestEveryCollectionIndexAndRule(t *testing.T) {
 	}
 }
 
+func TestReportRunIsHidden(t *testing.T) {
+	app := apptest.New(t, apptest.Config(t, nil))
+	reports, err := app.FindCollectionByNameOrId("reports")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if field := reports.Fields.GetByName("run"); field == nil || !field.GetHidden() {
+		t.Fatalf("reports.run must be hidden, got %+v", field)
+	}
+}
+
 func TestOneRunIndexIgnoresResetRuns(t *testing.T) {
 	app := apptest.New(t, apptest.Config(t, nil))
 	session := save(t, app, "sessions", map[string]any{"code": "TEST-0001", "n_tasks": 1})

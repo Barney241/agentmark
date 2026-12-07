@@ -133,3 +133,14 @@ func TestUnreadableFileRejectsOnlyThatTask(t *testing.T) {
 		t.Fatalf("tasks = %+v", tasks)
 	}
 }
+
+func TestSymlinkRejectsTask(t *testing.T) {
+	dir := packtest.CopyExample(t, t.TempDir(), "hello-api")
+	if err := os.Symlink("/etc/hostname", filepath.Join(dir, "hidden", "leak_test.go")); err != nil {
+		t.Fatal(err)
+	}
+	task := load(t, dir, taskpack.Options{})
+	if !slices.Equal(reasons(task), []string{"symlink in task"}) || task.Problems[0].Detail != "hidden/leak_test.go" {
+		t.Fatalf("problems = %v", task.Problems)
+	}
+}

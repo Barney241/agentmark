@@ -27,7 +27,7 @@ This works on a fresh clone with no secrets: the admin view and the judge stay d
 - **Task pack:** clone the private pack with `git clone https://github.com/Barney241/agentmark-tasks ./agentmark-tasks` before `docker compose up`. Without it only the public example `hello-api` loads. If compose already ran without the clone, Docker created an empty `agentmark-tasks/` (root-owned on Linux); `rmdir agentmark-tasks` removes it so the clone can go there. After a `git pull` in the pack, trigger `POST /api/am/admin/tasks/sync`.
 - **Superuser:** `docker compose exec agentmarkd agentmarkd superuser upsert <email> <password> --dir /pb_data`. Until a superuser exists PocketBase prints a one-time installer link to the logs. Set `AGENTMARK_PB_ADMIN_UI=off` to remove the `/_/` UI.
 - **Docker socket:** compose mounts `/var/run/docker.sock` and adds the docker group (`DOCKER_GID`, default 999; check `stat -c %g /var/run/docker.sock`) so agentmarkd can run graders. This grants root-equivalent access to the host. It is a workshop-only setup: run it on a dedicated VM, never on a shared machine.
-- **Without compose:** `make build`, then `AGENTMARK_PUBLIC_URL=http://localhost:8090 ./bin/agentmarkd serve`.
+- **Without compose:** `make build`, then `AGENTMARK_PUBLIC_URL=http://localhost:8090 AGENTMARK_TASKS_DIR=./agentmark-tasks AGENTMARK_EXAMPLES_DIR=./examples/tasks ./bin/agentmarkd serve`. If neither task directory exists, the server refuses to start rather than deactivating tasks.
 
 Contributor rules, layout and pre-PR checks: [AGENTS.md](AGENTS.md).
 
