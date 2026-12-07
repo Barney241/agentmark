@@ -1,0 +1,90 @@
+package grade_test
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"github.com/Barney241/agentmark/internal/grade"
+	"github.com/Barney241/agentmark/internal/packtest"
+	"github.com/Barney241/agentmark/taskpack"
+)
+
+const dockerTestsEnv = "AGENTMARK_ACCEPTANCE_DOCKER"
+
+func requireDocker(t *testing.T) *grade.Docker {
+	t.Helper()
+	if os.Getenv(dockerTestsEnv) != "1" {
+		t.Skipf("set %s=1 to run sandbox tests", dockerTestsEnv)
+	}
+	docker, err := grade.NewDocker("unix:///var/run/docker.sock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := docker.Ping(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	return docker
+}
+
+func exampleTask(t *testing.T, docker *grade.Docker) *taskpack.Task {
+	t.Helper()
+	ctx := context.Background()
+	task, err := taskpack.LoadTask(ctx, filepath.Join(packtest.ExamplesDir(), packtest.ExampleTaskID), taskpack.Options{Images: grade.ImageProvider{Docker: docker}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !task.Valid() {
+		t.Fatalf("example task invalid: %v", task.Problems)
+	}
+	return task
+}
+
+func gradeExample(t *testing.T, diff []byte) grade.Graded {
+	t.Helper()
+	docker := requireDocker(t)
+	task := exampleTask(t, docker)
+	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Minute)
+	defer cancel()
+	origin, err := grade.OriginFromDir(ctx, filepath.Join(task.Dir, taskpack.RepoDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer origin.Close()
+	graded, err := grade.Grade(ctx, grade.Sandbox{Docker: docker}, grade.Attempt{JobID: "test-" + t.Name(), Task: task, Origin: origin, Diff: diff})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return graded
+}
+
+func TestSandboxStarterRepoFailsHiddenTests(t *testing.T) {
+	graded := gradeExample(t, nil)
+	outcome := graded.Outcome
+	if outcome.Expected == 0 || outcome.Passed == outcome.Expected {
+		t.Fatalf("starter repo outcome %+v, log:\n%s", outcome, graded.Run.LogTail)
+	}
+}
+
+func TestSandboxSolutionPassesHiddenTests(t *testing.T) {
+	diff, err := os.ReadFile(filepath.Join(packtest.ExamplesDir(), packtest.ExampleTaskID, taskpack.SolutionFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	graded := gradeExample(t, diff)
+	if !graded.Outcome.AllPassed() {
+		t.Fatalf("solution outcome %+v, log:\n%s", graded.Outcome, graded.Run.LogTail)
+	}
+	if graded.Run.Elapsed > grade.SolutionTimeLimit {
+		t.Fatalf("solution took %s", graded.Run.Elapsed)
+	}
+}
+
+func TestSandboxDiffThatDoesNotApplySkipsTheRun(t *testing.T) {
+	graded := gradeExample(t, []byte("diff --git a/missing.go b/missing.go\n--- a/missing.go\n+++ b/missing.go\n@@ -1 +1 @@\n-a\n+b\n"))
+	if graded.Ran() || graded.Outcome.CorrectnessRatio() != 0 {
+		t.Fatalf("expected no run, got %+v", graded.Outcome)
+	}
+}
