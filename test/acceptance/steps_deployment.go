@@ -116,7 +116,7 @@ func (w *world) startsWithoutDocker(line string) error {
 	if line != core.GradingDisabledLine || !strings.Contains(out.String(), line) {
 		return fmt.Errorf("logs lack %q:\n%s", line, out.String())
 	}
-	return fmt.Errorf("%w: T4 keeps tests stages pending without docker", godog.ErrPending)
+	return w.testsStageWaitsForDocker()
 }
 
 func (w *world) unsetPublicURL() error {

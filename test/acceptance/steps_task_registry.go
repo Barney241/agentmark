@@ -72,7 +72,7 @@ func (w *world) registerTaskRegistry(sc *godog.ScenarioContext) {
 	sc.Step(`^the organizer ran "git pull" in the agentmark-tasks checkout$`, w.organizerPulled)
 	sc.Step(`^the admin triggers task sync$`, w.adminTriggersSync)
 	sc.Step(`^changed tasks get a new content hash, a new snapshot under pb_data/task_snapshots and stale calibration$`, w.newHashSnapshotStale)
-	sc.Step(`^assignments already made keep grading against the snapshot of the hash they were assigned$`, pendingUntil("T4 grades from task snapshots"))
+	sc.Step(`^assignments already made keep grading against the snapshot of the hash they were assigned$`, w.assignmentsGradeFromTheirSnapshot)
 
 	sc.Step(`^CI scans the public agentmark repo$`, func() error { return nil })
 	sc.Step(`^the only task folder is "([^"]*)"$`, onlyTaskFolder)
@@ -223,7 +223,7 @@ func secretSnippets(taskDir string) (map[string]string, error) {
 
 func (w *world) brokenTask(problem string) error {
 	if problem == "a deps path is missing from the image" {
-		return fmt.Errorf("%w: image inspection lands with T4", godog.ErrPending)
+		return w.taskWithDepsMissingFromImage()
 	}
 	for _, breakage := range packtest.Breakages() {
 		if breakage.Problem == problem {

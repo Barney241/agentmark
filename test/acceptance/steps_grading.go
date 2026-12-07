@@ -12,13 +12,20 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/cucumber/godog"
+	"github.com/pocketbase/dbx"
+	pbcore "github.com/pocketbase/pocketbase/core"
+	"github.com/pocketbase/pocketbase/tools/filesystem"
 
+	"github.com/Barney241/agentmark/internal/apptest"
 	"github.com/Barney241/agentmark/internal/grade"
 	"github.com/Barney241/agentmark/internal/model"
 	"github.com/Barney241/agentmark/internal/packtest"
 	"github.com/Barney241/agentmark/internal/score"
+	"github.com/Barney241/agentmark/internal/taskreg"
+	"github.com/Barney241/agentmark/internal/worker"
 	"github.com/Barney241/agentmark/taskpack"
 )
 
@@ -794,6 +801,112 @@ func (g *gradingState) validationPassed() error {
 		return fmt.Errorf("starter repo passes every hidden case")
 	case report.Solution == nil || !report.Solution.AllPassed() || report.Elapsed > grade.SolutionTimeLimit:
 		return fmt.Errorf("solution %+v in %s", report.Solution, report.Elapsed)
+	}
+	return nil
+}
+
+type imageWithoutDeps struct{}
+
+func (imageWithoutDeps) HasPath(context.Context, string, string) (bool, error) { return false, nil }
+
+func (w *world) taskWithDepsMissingFromImage() error {
+	previous := taskreg.Images
+	taskreg.Images = imageWithoutDeps{}
+	w.cleanups = append(w.cleanups, func() { taskreg.Images = previous })
+	return w.withT(func(t *testingT) {
+		dir := packtest.CopyExample(t, w.packDir, brokenTaskID)
+		definition := filepath.Join(dir, taskpack.DefinitionFile)
+		raw, err := os.ReadFile(definition)
+		if err != nil {
+			t.Fatal(err)
+		}
+		packtest.Write(t, dir, taskpack.DefinitionFile, strings.Replace(string(raw), "deps = []", `deps = ["node_modules"]`, 1))
+		w.taskID = brokenTaskID
+	})
+}
+
+func (w *world) assignment(taskID, contentHash string) (*pbcore.Record, error) {
+	task, err := w.app.FindFirstRecordByData("tasks", "task_id", taskID)
+	if err != nil {
+		return nil, err
+	}
+	if contentHash == "" {
+		contentHash = task.GetString("content_hash")
+	}
+	var at *pbcore.Record
+	err = w.withT(func(t *testingT) {
+		session := apptest.Save(t, w.app, "sessions", map[string]any{"code": "ACC-GRADE", "title": "Grading", "status": "open", "n_tasks": 1})
+		participant := apptest.Save(t, w.app, "participants", map[string]any{"session": session.Id, "email": "ada@example.com", "display_name": "Ada"})
+		run := apptest.Save(t, w.app, "runs", map[string]any{"session": session.Id, "participant": participant.Id, "status": "running", "started_at": time.Now().UTC()})
+		at = apptest.Save(t, w.app, "assignment_tasks", map[string]any{
+			"run": run.Id, "task": task.Id, "content_hash": contentHash, "position": 1, "status": "submitted",
+			"task_token": "amt_acceptance", "canary_token": "can_acceptance",
+		})
+	})
+	return at, err
+}
+
+func (w *world) assignmentsGradeFromTheirSnapshot() error {
+	at, err := w.assignment(w.taskID, w.lastHash)
+	if err != nil {
+		return err
+	}
+	material, err := grade.LoadMaterial(w.app, at.Id)
+	if !errors.Is(err, grade.ErrNoSubmission) {
+		return fmt.Errorf("load material: %v", err)
+	}
+	want := taskreg.SnapshotDir(w.app.DataDir(), w.taskID, w.lastHash)
+	if material.Task.Dir != want || material.Task.ContentHash != w.lastHash {
+		return fmt.Errorf("graded from %s (%s), want the assigned snapshot %s", material.Task.Dir, taskpack.ShortHash(material.Task.ContentHash), want)
+	}
+	if _, err := os.Stat(filepath.Join(want, taskpack.RepoDir, "doc.go")); !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("assigned snapshot contains the pulled change: %v", err)
+	}
+	return nil
+}
+
+func (w *world) testsStageWaitsForDocker() error {
+	at, err := w.assignment(packtest.ExampleTaskID, "")
+	if err != nil {
+		return err
+	}
+	solution, err := os.ReadFile(filepath.Join(packtest.ExamplesDir(), packtest.ExampleTaskID, taskpack.SolutionFile))
+	if err != nil {
+		return err
+	}
+	collection, err := w.app.FindCollectionByNameOrId("submissions")
+	if err != nil {
+		return err
+	}
+	submission := pbcore.NewRecord(collection)
+	submission.Set("assignment_task", at.Id)
+	submission.Set("received_at", time.Now().UTC())
+	diff, err := filesystem.NewFileFromBytes(solution, "diff.patch")
+	if err != nil {
+		return err
+	}
+	submission.Set("diff", diff)
+	if err := w.app.Save(submission); err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	if err := worker.For(w.app).Drain(ctx); err != nil {
+		return err
+	}
+	stages, err := worker.Stage(w.app, at.Id)
+	if err != nil {
+		return err
+	}
+	if stages.Rules != model.StageDone || stages.Tests != model.StagePending {
+		return fmt.Errorf("stages %+v, want rules done and tests pending", stages)
+	}
+	job, err := w.app.FindFirstRecordByFilter("jobs", "kind = 'tests' && assignment_task = {:at}", dbx.Params{"at": at.Id})
+	if err != nil {
+		return err
+	}
+	if job.GetString("status") != string(model.JobQueued) || job.GetInt("attempts") != 0 {
+		return fmt.Errorf("tests job %s after %d attempts, want queued without spending a retry", job.GetString("status"), job.GetInt("attempts"))
 	}
 	return nil
 }

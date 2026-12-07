@@ -444,7 +444,7 @@ live delta ─▶ canary detection (T7) ─▶ live_metrics ─▶ board_rows(li
 deadline + 120 s ─▶ expire ─▶ score(0) ─▶ board_rows
 ```
 
-Worker (T4 runtime; handlers registered by their owners): polls `jobs` (`status = queued and run_after <= now`), concurrency `settings.workers_tests` (default 2) and `settings.workers_judge` (default 4), retries 3× with backoff 10 s, 60 s, 300 s, then `failed` + admin-visible finding; jobs left `running` at boot are re-queued and orphan containers (label `agentmark.job`) removed. Each stage writes `results.stage` and republishes the report, so the page fills in as stages land.
+Worker (T4 runtime; handlers registered by their owners): polls `jobs` (`status = queued and run_after <= now`), concurrency `settings.workers_tests` (default 2) and `settings.workers_judge` (default 4), retries 3× with backoff 10 s, 60 s, 300 s, then `failed` + admin-visible finding; a handler whose dependency was never configured (the tests stage when agentmarkd booted without a docker socket) waits instead: the job is re-queued every 5 min without spending a retry and its stage stays `pending`. Stages without a registered handler are skipped by the pipeline (scores stay `provisional`). Jobs left `running` at boot are re-queued and orphan containers (label `agentmark.job`) removed. Each stage writes `results.stage` and republishes the report, so the page fills in as stages land.
 
 **Upload safety** (on receipt, before any job): the diff is parsed, every header line outside hunk bodies (git or plain unified sections; hunk bodies are skipped by their `@@` line counts) is checked; a file mode `120000` (symlink) or `160000` (submodule), an absolute path, or a path that escapes the repo after cleaning (`..`) → 422 `unsafe_diff`, nothing stored.
 
