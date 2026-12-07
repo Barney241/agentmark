@@ -4,7 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/http"
+	"slices"
 	"time"
+
+	"github.com/anthropics/anthropic-sdk-go"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
@@ -36,7 +40,7 @@ func JudgeJob(ctx context.Context, app core.App, job *core.Record) error {
 	}
 	in, err := LoadInputs(app, atID)
 	if err != nil {
-		return err
+		return scoreWithoutVerdict(app, atID, err)
 	}
 	settings := JudgeSettings(app, atID, job)
 	outcome, err := Run(ctx, Default.Get(), in, settings)
@@ -58,10 +62,15 @@ func classify(job *core.Record, err error) error {
 	switch {
 	case errors.Is(err, ErrDisabled), errors.Is(err, ErrUnavailable):
 		return fmt.Errorf("%w: %w", worker.ErrWaiting, err)
-	case errors.Is(err, ErrInvalidOutput):
+	case errors.Is(err, ErrInvalidOutput), rejectedRequest(err):
 		job.Set("attempts", len(worker.RetryBackoff)+1)
 	}
 	return err
+}
+
+func rejectedRequest(err error) bool {
+	var apiErr *anthropic.Error
+	return errors.As(err, &apiErr) && apiErr.StatusCode >= http.StatusBadRequest && apiErr.StatusCode < http.StatusInternalServerError && !Transient(err)
 }
 
 func scoreWithoutVerdict(app core.App, atID string, cause error) error {
@@ -95,7 +104,7 @@ func adminDismissed(flag *core.Record) bool {
 
 func syncInjectionFlag(app core.App, atID string, evidence []string, judgeModel string) error {
 	flag, err := grade.FindFlag(app, atID, model.FlagInjection)
-	if err != nil || adminDismissed(flag) {
+	if err != nil || adminDismissed(flag) || (judgedWith(flag, model.FlagConfirmed, evidence)) {
 		return err
 	}
 	if len(evidence) == 0 {
@@ -151,19 +160,22 @@ func ConfirmJob(ctx context.Context, app core.App, job *core.Record) error {
 	if err != nil || flag == nil || model.FlagStatus(flag.GetString("status")) != model.FlagSuspected {
 		return err
 	}
-	var evidence []string
-	_ = flag.UnmarshalJSONField("evidence", &evidence)
+	evidence := flagEvidence(flag)
 	in, err := LoadInputs(app, atID)
 	if err != nil {
-		return err
+		return scoreWithoutVerdict(app, atID, err)
 	}
 	judgeModel := firstNonEmpty(payloadOf(job).Model, JudgeModel(app, atID, ""))
 	settings := Settings{Model: ConfirmModel(app, judgeModel), Temperature: Temperature(app)}
 	verdict, meta, err := Confirm(ctx, Default.Get(), in, evidence, settings)
 	if err != nil {
-		return classify(job, err)
+		return scoreWithoutVerdict(app, atID, classify(job, err))
 	}
 	return app.RunInTransaction(func(tx core.App) error {
+		flag, err := grade.FindFlag(tx, atID, model.FlagInjection)
+		if err != nil || !judgedWith(flag, model.FlagSuspected, evidence) {
+			return err
+		}
 		if err := storeConfirmVerdict(tx, atID, verdict, meta); err != nil {
 			return err
 		}
@@ -172,6 +184,16 @@ func ConfirmJob(ctx context.Context, app core.App, job *core.Record) error {
 		}
 		return clearUnconfirmed(tx, flag, verdict)
 	})
+}
+
+func flagEvidence(flag *core.Record) []string {
+	var evidence []string
+	_ = flag.UnmarshalJSONField("evidence", &evidence)
+	return evidence
+}
+
+func judgedWith(flag *core.Record, status model.FlagStatus, evidence []string) bool {
+	return flag != nil && model.FlagStatus(flag.GetString("status")) == status && slices.Equal(flagEvidence(flag), evidence)
 }
 
 func storeConfirmVerdict(app core.App, atID string, verdict *model.InjectionConfirmVerdict, meta model.JudgeCallMeta) error {
@@ -239,6 +261,10 @@ func emitInjectionFlagged(app core.App, atID string) error {
 		return err
 	}
 	name, taskID := participant.GetString("display_name"), task.GetString("task_id")
+	emitted, err := app.CountRecords("feed_events", dbx.HashExp{"session": run.GetString("session"), "kind": string(model.FeedInjectionFlagged), "display_name": name, "task_id": taskID})
+	if err != nil || emitted > 0 {
+		return err
+	}
 	event := core.NewRecord(collection)
 	event.Set("session", run.GetString("session"))
 	event.Set("kind", string(model.FeedInjectionFlagged))

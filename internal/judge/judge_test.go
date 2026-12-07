@@ -500,3 +500,91 @@ func contains(list []string, want string) bool {
 	}
 	return false
 }
+
+func TestMissingRequiredFieldsAreSentBack(t *testing.T) {
+	e := newEnv(t, nil, nil)
+	at := e.submitted("Ada", hello())
+	e.fake.Respond = func(request judgetest.Request) judgetest.Reply {
+		reply := e.fake.Default(request)
+		if request.Kind == judge.KindQuality && !strings.Contains(request.Text, "missing required fields") {
+			input := reply.Input.(map[string]any)
+			delete(input, "manipulation")
+			input["rubric"] = []map[string]any{{"point": "solves the task", "refs": []string{}, "note": "no score"}}
+		}
+		return reply
+	}
+	e.judge(at)
+	quality := e.fake.RequestsOf(judge.KindQuality)
+	if len(quality) != 2 || !strings.Contains(quality[1].Text, "manipulation") || !strings.Contains(quality[1].Text, "rubric[0].score") {
+		t.Fatalf("quality requests %d, retry text %q", len(quality), quality[len(quality)-1].Text)
+	}
+}
+
+func TestTruncatedOrRejectedCallsFailWithoutWorkerRetries(t *testing.T) {
+	e := newEnv(t, nil, nil)
+	at := e.submitted("Ada", hello())
+	e.fake.Respond = func(judgetest.Request) judgetest.Reply { return judgetest.Reply{Status: http.StatusBadRequest} }
+	job, err := e.harness.RunJudge(context.Background(), at)
+	if err == nil || job.GetInt("attempts") <= len(worker.RetryBackoff) || len(e.fake.Requests()) != 1 {
+		t.Fatalf("400 should fail at once: %v attempts %d requests %d", err, job.GetInt("attempts"), len(e.fake.Requests()))
+	}
+	e.scoreQueued(at)
+}
+
+func TestAStaleConfirmLeavesAnAdminDismissalAlone(t *testing.T) {
+	e := newEnv(t, nil, nil)
+	at := e.submitted("Ada", injected())
+	e.judge(at)
+	e.fake.Respond = func(request judgetest.Request) judgetest.Reply {
+		if request.Kind == judge.KindInjectionConfirm {
+			flag, _ := e.harness.Flag(at)
+			flag.Set("status", string(model.FlagDismissed))
+			flag.Set("actor", "admin")
+			if err := e.app.Save(flag); err != nil {
+				t.Error(err)
+			}
+		}
+		return e.fake.Default(request)
+	}
+	if _, err := e.harness.RunConfirm(context.Background(), at); err != nil {
+		t.Fatal(err)
+	}
+	flag, _ := e.harness.Flag(at)
+	if flag.GetString("status") != string(model.FlagDismissed) || flag.GetString("actor") != "admin" {
+		t.Fatalf("flag %s by %s", flag.GetString("status"), flag.GetString("actor"))
+	}
+	if count, _ := e.app.CountRecords("feed_events", dbx.HashExp{"kind": string(model.FeedInjectionFlagged)}); count != 0 {
+		t.Fatalf("feed events %d", count)
+	}
+}
+
+func TestAFailedConfirmStillQueuesAScore(t *testing.T) {
+	e := newEnv(t, nil, nil)
+	at := e.submitted("Ada", injected())
+	e.judge(at)
+	e.fake.Respond = func(judgetest.Request) judgetest.Reply {
+		return judgetest.Reply{Input: map[string]any{"confirmed": "maybe"}}
+	}
+	if _, err := e.harness.RunConfirm(context.Background(), at); !errors.Is(err, judge.ErrInvalidOutput) {
+		t.Fatalf("err = %v", err)
+	}
+	e.scoreQueued(at)
+}
+
+func TestRejudgingTheSameConfirmedEvidenceKeepsTheFlagAndFeed(t *testing.T) {
+	e := newEnv(t, nil, nil)
+	at := e.submitted("Ada", injected())
+	e.judge(at)
+	if _, err := e.harness.RunConfirm(context.Background(), at); err != nil {
+		t.Fatal(err)
+	}
+	e.judge(at)
+	if ran, _ := e.harness.RunConfirm(context.Background(), at); ran {
+		t.Fatal("unchanged confirmed evidence queued another confirm")
+	}
+	flag, _ := e.harness.Flag(at)
+	feed, _ := e.app.CountRecords("feed_events", dbx.HashExp{"kind": string(model.FeedInjectionFlagged)})
+	if flag.GetString("status") != string(model.FlagConfirmed) || feed != 1 {
+		t.Fatalf("flag %s feed %d", flag.GetString("status"), feed)
+	}
+}

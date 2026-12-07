@@ -64,6 +64,7 @@ func rejudge(e *core.RequestEvent) error {
 			return err
 		}
 		judgeJob.Set("payload", jobPayload{Model: body.Model})
+		judgeJob.Set("attempts", 0)
 		if err := tx.Save(judgeJob); err != nil {
 			return err
 		}

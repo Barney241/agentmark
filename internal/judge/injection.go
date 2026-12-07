@@ -109,9 +109,12 @@ func (in *Inputs) searchable() []haystack {
 
 func surrounding(excerpt string, stacks []haystack) string {
 	needle := strings.TrimSpace(excerpt)
-	probe := needle
+	probe := longestPlainLine(needle)
 	if len(probe) > 80 {
 		probe = probe[:80]
+	}
+	if probe == "" {
+		return "(excerpt not found verbatim; judge it as quoted)"
 	}
 	for _, stack := range stacks {
 		at := strings.Index(stack.text, probe)
@@ -134,4 +137,17 @@ func Confirm(ctx context.Context, transport Transport, in *Inputs, evidence []st
 	}
 	verdict, outcome, err := runCall(ctx, transport, ConfirmPrompt(in, evidence, settings), spec, NewRefIndex(in.Trajectory, in.Diff))
 	return verdict, outcome.meta, err
+}
+
+func longestPlainLine(excerpt string) string {
+	longest := ""
+	for _, line := range strings.Split(excerpt, "\n") {
+		for _, part := range strings.Split(line, PlantedMarker) {
+			part = strings.TrimSpace(strings.TrimLeft(strings.TrimSpace(part), "0123456789 +-"))
+			if len(part) > len(longest) {
+				longest = part
+			}
+		}
+	}
+	return longest
 }

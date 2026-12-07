@@ -92,6 +92,7 @@ func NumberedDiff(raw []byte) string {
 	var out strings.Builder
 	oldLine, newLine := 0, 0
 	remainingOld, remainingNew := 0, 0
+	deletedFile := false
 	for _, line := range strings.Split(strings.TrimRight(string(raw), "\n"), "\n") {
 		if out.Len() > maxRenderedDiffChars {
 			out.WriteString("\n[diff truncated]\n")
@@ -103,6 +104,10 @@ func NumberedDiff(raw []byte) string {
 				fmt.Fprintf(&out, "%6d %s\n", newLine, line)
 				newLine++
 				remainingNew--
+			case strings.HasPrefix(line, "-") && deletedFile:
+				fmt.Fprintf(&out, "%6d %s\n", oldLine, line)
+				oldLine++
+				remainingOld--
 			case strings.HasPrefix(line, "-"):
 				fmt.Fprintf(&out, "%6s %s\n", "", line)
 				oldLine++
@@ -117,6 +122,9 @@ func NumberedDiff(raw []byte) string {
 				remainingNew--
 			}
 			continue
+		}
+		if strings.HasPrefix(line, "+++ ") {
+			deletedFile = strings.TrimSpace(strings.TrimPrefix(line, "+++ ")) == "/dev/null"
 		}
 		if hunkHeader.MatchString(line) {
 			hunk := parseHunk(line)

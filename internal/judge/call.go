@@ -78,9 +78,12 @@ func runCall[T any](ctx context.Context, transport Transport, prompt Prompt, spe
 			return nil, outcome, err
 		}
 		addUsage(&outcome.meta, message.Usage)
+		if message.StopReason == anthropic.StopReasonMaxTokens {
+			return nil, outcome, fmt.Errorf("%w: %s call hit max_tokens %d", ErrInvalidOutput, spec.kind, prompt.MaxTokens)
+		}
 		block := toolUse(message)
 		verdict := new(T)
-		problems := decodeVerdict(block, verdict, spec.validate)
+		problems := decodeVerdict(block, verdict, spec.properties, spec.required, spec.validate)
 		if len(problems) == 0 {
 			slots := spec.refs(verdict)
 			if bad := slots.invalid(index); len(bad) > 0 && !refsRetried {
@@ -115,9 +118,12 @@ func toolUse(message *anthropic.Message) *anthropic.ContentBlockUnion {
 	return nil
 }
 
-func decodeVerdict[T any](block *anthropic.ContentBlockUnion, verdict *T, validate func(*T) []string) []string {
+func decodeVerdict[T any](block *anthropic.ContentBlockUnion, verdict *T, properties object, required []string, validate func(*T) []string) []string {
 	if block == nil {
 		return []string{"no " + ToolName + " call in the response"}
+	}
+	if missing := missingFields("", block.Input, properties, required); len(missing) > 0 {
+		return []string{"missing required fields: " + strings.Join(missing, ", ")}
 	}
 	decoder := json.NewDecoder(bytes.NewReader(block.Input))
 	decoder.DisallowUnknownFields()
@@ -136,4 +142,44 @@ func feedback(message *anthropic.Message, block *anthropic.ContentBlockUnion, te
 		return []anthropic.MessageParam{anthropic.NewAssistantMessage(anthropic.NewTextBlock("(no verdict recorded)")), reply}
 	}
 	return []anthropic.MessageParam{message.ToParam(), reply}
+}
+
+func missingFields(path string, raw json.RawMessage, properties object, required []string) []string {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(raw, &fields) != nil {
+		return nil
+	}
+	var missing []string
+	for _, key := range required {
+		value, ok := fields[key]
+		if !ok || string(value) == "null" {
+			missing = append(missing, path+key)
+		}
+	}
+	for key, value := range fields {
+		schema, _ := properties[key].(object)
+		missing = append(missing, missingNested(path+key, value, schema)...)
+	}
+	return missing
+}
+
+func missingNested(path string, raw json.RawMessage, schema object) []string {
+	switch schema["type"] {
+	case "object":
+		properties, _ := schema["properties"].(object)
+		required, _ := schema["required"].([]string)
+		return missingFields(path+".", raw, properties, required)
+	case "array":
+		items, _ := schema["items"].(object)
+		var elements []json.RawMessage
+		if items == nil || json.Unmarshal(raw, &elements) != nil {
+			return nil
+		}
+		var missing []string
+		for i, element := range elements {
+			missing = append(missing, missingNested(fmt.Sprintf("%s[%d]", path, i), element, items)...)
+		}
+		return missing
+	}
+	return nil
 }
