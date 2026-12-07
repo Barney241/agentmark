@@ -228,8 +228,10 @@ func (w *Worker) claim(p *pool, limit int) ([]*core.Record, error) {
 	return claimed, nil
 }
 
+const notAlreadyRunning = " AND (assignment_task = '' OR NOT EXISTS (SELECT 1 FROM jobs AS sibling WHERE sibling.kind = jobs.kind AND sibling.assignment_task = jobs.assignment_task AND sibling.status = {:running}))"
+
 func (w *Worker) claimOne(job *core.Record) (bool, error) {
-	result, err := w.app.DB().NewQuery("UPDATE jobs SET status = {:running}, attempts = attempts + 1, updated = {:now} WHERE id = {:id} AND status = {:queued}").
+	result, err := w.app.DB().NewQuery("UPDATE jobs SET status = {:running}, attempts = attempts + 1, updated = {:now} WHERE id = {:id} AND status = {:queued}" + notAlreadyRunning).
 		Bind(dbx.Params{"running": string(model.JobRunning), "queued": string(model.JobQueued), "id": job.Id, "now": types.NowDateTime().String()}).
 		Execute()
 	if err != nil {

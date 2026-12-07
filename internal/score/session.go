@@ -64,37 +64,31 @@ func FreezeSession(app core.App, sessionID string) error {
 	return nil
 }
 
-func emitGraded(app core.App, atID string, total float64) error {
-	return emitAssignmentEvent(app, atID, model.FeedGraded, func(name, taskID string) string {
-		return fmt.Sprintf("%s scored %.1f on %s", name, Round1(total), taskID)
-	})
-}
-
-func emitExpired(app core.App, atID string) error {
-	return emitAssignmentEvent(app, atID, model.FeedExpired, func(name, taskID string) string {
-		return fmt.Sprintf("%s did not submit %s in time", name, taskID)
-	})
-}
-
-func emitAssignmentEvent(app core.App, atID string, kind model.FeedKind, message func(name, taskID string) string) error {
-	a, err := loadAssignment(app, atID)
-	if err != nil {
-		return err
+func emitFirstScoreEvent(app core.App, a *assignment, total float64) error {
+	switch {
+	case a.submission != nil:
+		return emitAssignmentEvent(app, a, model.FeedGraded, func(name, taskID string) string {
+			return fmt.Sprintf("%s scored %.1f on %s", name, Round1(total), taskID)
+		})
+	case model.AssignmentStatus(a.at.GetString("status")) == model.AssignmentExpired:
+		return emitAssignmentEvent(app, a, model.FeedExpired, func(name, taskID string) string {
+			return fmt.Sprintf("%s did not submit %s in time", name, taskID)
+		})
 	}
+	return nil
+}
+
+func emitAssignmentEvent(app core.App, a *assignment, kind model.FeedKind, message func(name, taskID string) string) error {
 	participant, err := app.FindRecordById("participants", a.run.GetString("participant"))
 	if err != nil {
-		return err
-	}
-	name := participant.GetString("display_name")
-	taskID := a.task.GetString("task_id")
-	existing, err := app.CountRecords("feed_events", dbx.HashExp{"session": a.session.Id, "kind": string(kind), "display_name": name, "task_id": taskID})
-	if err != nil || existing > 0 {
 		return err
 	}
 	collection, err := app.FindCollectionByNameOrId("feed_events")
 	if err != nil {
 		return err
 	}
+	name := participant.GetString("display_name")
+	taskID := a.task.GetString("task_id")
 	event := core.NewRecord(collection)
 	event.Set("session", a.session.Id)
 	event.Set("kind", string(kind))

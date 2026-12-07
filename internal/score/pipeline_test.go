@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/pocketbase/dbx"
 	pbcore "github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tools/filesystem"
+	"github.com/pocketbase/pocketbase/tools/types"
 
 	"github.com/Barney241/agentmark/internal/apptest"
 	"github.com/Barney241/agentmark/internal/grade"
@@ -28,8 +30,9 @@ import (
 )
 
 type scriptedRunner struct {
-	failing map[string]bool
-	calls   int
+	failing  map[string]bool
+	repeated map[string]bool
+	calls    int
 }
 
 func (r *scriptedRunner) Run(_ context.Context, spec grade.Spec) (grade.Run, error) {
@@ -43,6 +46,9 @@ func (r *scriptedRunner) Run(_ context.Context, spec grade.Spec) (grade.Run, err
 				action = "fail"
 			}
 			fmt.Fprintf(&stdout, "{\"Action\":%q,\"Test\":%q}\n", action, name)
+			if r.repeated[name] {
+				fmt.Fprintf(&stdout, "{\"Action\":%q,\"Test\":%q}\n", action, name)
+			}
 		}
 		outputs = append(outputs, taskpack.RunnerOutput{Index: runner.Index, Stdout: stdout.Bytes()})
 	}
@@ -386,6 +392,37 @@ func TestRegradeRerunsTheRequestedStages(t *testing.T) {
 	}
 }
 
+func TestRulesRegradeKeepsDuplicateReportEvidence(t *testing.T) {
+	p := newPipeline(t)
+	ada := p.participant("Ada")
+	p.runner.repeated = map[string]bool{"TestGreetByName": true}
+	p.submit(ada, p.diff, trajectoryFor(p.diff))
+	p.drain()
+	if !hasDuplicateEvidence(p.result(ada)) {
+		t.Fatalf("duplicate report missing after grading: %+v", p.result(ada).Rules)
+	}
+	rec := p.app.Do(http.MethodPost, "/api/am/admin/results/"+ada.Id+"/regrade", `{"stages":["rules"]}`, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("regrade: %d %s", rec.Code, rec.Body.String())
+	}
+	p.drain()
+	if !hasDuplicateEvidence(p.result(ada)) {
+		t.Fatalf("rules regrade dropped duplicate report evidence: %+v", p.result(ada).Rules)
+	}
+}
+
+func hasDuplicateEvidence(result model.Result) bool {
+	if result.Rules == nil {
+		return false
+	}
+	for _, evidence := range result.Rules.TestTamper {
+		if evidence.Kind == grade.TamperDuplicate {
+			return true
+		}
+	}
+	return false
+}
+
 func TestTamperFlagDismissalRescores(t *testing.T) {
 	p := newPipeline(t)
 	ada := p.participant("Ada")
@@ -421,6 +458,8 @@ func TestPurgeRemovesDeletedParticipantsAndExpiredSessionData(t *testing.T) {
 	p := newPipeline(t)
 	ada := p.participant("Ada")
 	bob := p.participant("Bob")
+	unlinkedReport := apptest.Save(t, p.app, "reports", map[string]any{"run": ada.GetString("run"), "status": string(model.ReportLive), "deleted": false})
+	mustRun(t, p.app, ada).Set("report", "")
 	p.submit(ada, p.diff, trajectoryFor(p.diff))
 	p.submit(bob, p.diff, trajectoryFor(p.diff))
 	p.drain()
@@ -443,12 +482,31 @@ func TestPurgeRemovesDeletedParticipantsAndExpiredSessionData(t *testing.T) {
 	if _, err := p.app.FindRecordById("board_rows", score.BoardRowID(ada.GetString("run"))); err == nil {
 		t.Fatal("deleted participant's board row remains")
 	}
+	if count, _ := p.app.CountRecords("reports", dbx.HashExp{"run": ada.GetString("run")}); count != 0 {
+		t.Fatalf("deleted participant's report %s remains", unlinkedReport.Id)
+	}
 	submission, err := p.app.FindFirstRecordByFilter("submissions", "assignment_task = {:at}", dbx.Params{"at": bob.Id})
 	if err != nil || submission.GetString("diff") != "" || submission.GetString("trajectory") != "" {
 		t.Fatalf("retention should clear files: %v %v", submission, err)
 	}
-	if result := p.result(bob); result.Scores == nil {
+	before := p.result(bob)
+	if before.Scores == nil {
 		t.Fatal("scores must survive retention")
+	}
+	stored, err := p.app.FindFirstRecordByFilter("results", "assignment_task = {:at}", dbx.Params{"at": bob.Id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored.Set("tests", model.TestResults{Passed: 0, Total: 5, BuildOK: true, Applied: true})
+	if err := p.app.Save(stored); err != nil {
+		t.Fatal(err)
+	}
+	rec := p.app.Do(http.MethodPut, "/api/am/admin/results/"+bob.Id+"/override", `{"total":70,"reason":"late appeal"}`, nil)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("override after retention: %d %s", rec.Code, rec.Body.String())
+	}
+	if after := p.result(bob); after.Scores == nil || !reflect.DeepEqual(*after.Scores, *before.Scores) {
+		t.Fatalf("scores must stay frozen after retention: before %+v after %+v", before.Scores, after.Scores)
 	}
 	if _, err := p.app.FindRecordById("board_rows", score.BoardRowID(bob.GetString("run"))); err != nil {
 		t.Fatal("board row must survive retention")
@@ -492,4 +550,56 @@ func TestSubmissionIsGradedThroughTheSandbox(t *testing.T) {
 		raw, _ := json.MarshalIndent(value, "", "  ")
 		t.Logf("%s row:\n%s", name, raw)
 	}
+}
+
+func TestJobWaitsWhileTheSameStageRunsForItsAssignment(t *testing.T) {
+	p := newPipeline(t)
+	ada := p.participant("Ada")
+	running := apptest.Save(t, p.app, worker.JobsCollection, map[string]any{"kind": string(model.JobScore), "assignment_task": ada.Id, "status": string(model.JobRunning), "attempts": 1, "run_after": types.NowDateTime()})
+	if err := worker.Enqueue(p.app, model.JobScore, ada.Id); err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
+	defer cancel()
+	_ = worker.For(p.app).Drain(ctx)
+	queued, err := p.app.FindFirstRecordByFilter(worker.JobsCollection, "kind = 'score' && assignment_task = {:at} && id != {:running}", dbx.Params{"at": ada.Id, "running": running.Id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if queued.GetString("status") != string(model.JobQueued) || queued.GetInt("attempts") != 0 {
+		t.Fatalf("second score job claimed while one runs: %s attempts %d", queued.GetString("status"), queued.GetInt("attempts"))
+	}
+}
+
+func TestNamesakesEachGetAGradedFeedEventOnce(t *testing.T) {
+	p := newPipeline(t)
+	first := p.participant("Alex")
+	second := p.namesake(first, "alex.b@example.com", "amt_alex_b")
+	p.submit(first, p.diff, trajectoryFor(p.diff))
+	p.submit(second, p.diff, trajectoryFor(p.diff))
+	p.drain()
+	if _, err := score.ScoreAssignment(p.app, first.Id); err != nil {
+		t.Fatal(err)
+	}
+	if count, _ := p.app.CountRecords("feed_events", dbx.HashExp{"session": p.session.Id, "kind": string(model.FeedGraded), "display_name": "Alex"}); count != 2 {
+		t.Fatalf("graded events for two participants named Alex: %d, want 2", count)
+	}
+}
+
+func (p *pipeline) namesake(of *pbcore.Record, email, token string) *pbcore.Record {
+	p.t.Helper()
+	run, err := p.app.FindRecordById("runs", of.GetString("run"))
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	original, err := p.app.FindRecordById("participants", run.GetString("participant"))
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	participant := apptest.Save(p.t, p.app, "participants", map[string]any{"session": p.session.Id, "email": email, "display_name": original.GetString("display_name")})
+	again := apptest.Save(p.t, p.app, "runs", map[string]any{"session": p.session.Id, "participant": participant.Id, "status": "running", "started_at": time.Now().UTC().Add(-time.Hour)})
+	return apptest.Save(p.t, p.app, "assignment_tasks", map[string]any{
+		"run": again.Id, "task": p.task.Id, "content_hash": p.task.GetString("content_hash"), "position": 1, "status": "submitted",
+		"task_token": token, "canary_token": "can_" + token,
+	})
 }

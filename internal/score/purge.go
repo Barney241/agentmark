@@ -91,23 +91,26 @@ func purgeParticipant(app core.App, participant *core.Record) error {
 }
 
 func deleteReport(app core.App, run *core.Record) error {
-	reportID := run.GetString("report")
-	if reportID == "" {
-		return nil
+	if run.GetString("report") != "" {
+		run.Set("report", "")
+		if err := app.Save(run); err != nil {
+			return err
+		}
 	}
-	report, err := optional(app.FindRecordById("reports", reportID))
-	if err != nil || report == nil {
+	reports, err := app.FindRecordsByFilter("reports", "run = {:run}", "", 0, 0, dbx.Params{"run": run.Id})
+	if err != nil {
 		return err
 	}
-	report.Set("deleted", true)
-	if err := app.Save(report); err != nil {
-		return err
+	for _, report := range reports {
+		report.Set("deleted", true)
+		if err := app.Save(report); err != nil {
+			return err
+		}
+		if err := app.Delete(report); err != nil {
+			return err
+		}
 	}
-	run.Set("report", "")
-	if err := app.Save(run); err != nil {
-		return err
-	}
-	return app.Delete(report)
+	return nil
 }
 
 func deleteWhere(app core.App, collection string, where dbx.Expression) error {
@@ -142,14 +145,21 @@ func ClosedAt(session *core.Record) time.Time {
 	return session.GetDateTime("updated").Time()
 }
 
+func RetentionPassed(app core.App, session *core.Record, now time.Time) bool {
+	status := model.SessionStatus(session.GetString("status"))
+	if status != model.SessionClosed && status != model.SessionArchived {
+		return false
+	}
+	return !now.Before(ClosedAt(session).AddDate(0, 0, retentionDays(app, session)))
+}
+
 func purgeExpiredSessions(app core.App, now time.Time) error {
 	sessions, err := app.FindRecordsByFilter("sessions", "status = 'closed' || status = 'archived'", "", 0, 0)
 	if err != nil {
 		return err
 	}
 	for _, session := range sessions {
-		due := ClosedAt(session).AddDate(0, 0, retentionDays(app, session))
-		if now.Before(due) {
+		if !RetentionPassed(app, session, now) {
 			continue
 		}
 		if err := app.RunInTransaction(func(tx core.App) error { return purgeSessionData(tx, session.Id) }); err != nil {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"time"
 
 	"github.com/pocketbase/dbx"
 	"github.com/pocketbase/pocketbase/core"
@@ -32,16 +33,6 @@ func Job(_ context.Context, app core.App, job *core.Record) error {
 	scored, err := ScoreAssignment(app, atID)
 	if err != nil {
 		return err
-	}
-	switch {
-	case scored.Submitted:
-		if err := emitGraded(app, atID, scored.Breakdown.Scores.Total); err != nil {
-			return err
-		}
-	case model.AssignmentStatus(scored.at.GetString("status")) == model.AssignmentExpired:
-		if err := emitExpired(app, atID); err != nil {
-			return err
-		}
 	}
 	if scored.sessionClosed() {
 		return nil
@@ -184,6 +175,9 @@ func ScoreAssignment(app core.App, atID string) (Scored, error) {
 		return Scored{}, err
 	}
 	view := viewResult(a.result)
+	if view.Scores != nil && RetentionPassed(app, a.session, time.Now().UTC()) {
+		return Scored{Breakdown: Breakdown{Scores: *view.Scores}, Badges: view.Badges, Submitted: a.submission != nil, at: a.at, session: a.session}, nil
+	}
 	in, err := gatherInputs(app, a, view)
 	if err != nil {
 		return Scored{}, err
@@ -207,6 +201,11 @@ func ScoreAssignment(app core.App, atID string) (Scored, error) {
 			"provisional": scored.Provisional,
 		}); err != nil {
 			return err
+		}
+		if view.Scores == nil {
+			if err := emitFirstScoreEvent(tx, a, breakdown.Scores.Total); err != nil {
+				return err
+			}
 		}
 		if in.Submitted && model.AssignmentStatus(a.at.GetString("status")) != model.AssignmentGraded {
 			a.at.Set("status", string(model.AssignmentGraded))
