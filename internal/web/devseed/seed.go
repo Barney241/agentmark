@@ -301,6 +301,7 @@ func (s *seeder) participantRun(session *core.Record, index int, p person, start
 		return nil, err
 	}
 	row.Set("session", session.Id)
+	row.Set("run", run.Id)
 	row.Set("display_name", p.Name)
 	row.Set("tasks", boardTasks(s.tasks, p))
 	row.Set("total", round1(entry.total))
