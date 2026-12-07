@@ -1,0 +1,46 @@
+{
+  "required": [
+    "claude-opus-5-5",
+    "claude-sonnet-5-5",
+    "claude-haiku-5-5",
+    "claude-fable-5-2",
+    "gpt-6.2-sol",
+    "gpt-6.1-sol",
+    "gpt-6-sol",
+    "gpt-5.3-codex"
+  ],
+  "rows": [
+    {
+      "model": "claude-opus-5-5",
+      "fast_multiplier": 2,
+      "source_ref": "fast_multiplier from platform.claude.com/docs/en/about-claude/pricing fast mode table ($8/$40 vs $4/$20), checked 2026-12-07"
+    },
+    {
+      "model": "claude-opus-5",
+      "fast_multiplier": 2,
+      "source_ref": "fast_multiplier from platform.claude.com/docs/en/about-claude/pricing fast mode table ($10/$50 vs $5/$25), checked 2026-12-07"
+    },
+    {
+      "model": "claude-fable-5-2",
+      "fast_multiplier": 2,
+      "source_ref": "fast_multiplier from platform.claude.com/docs/en/about-claude/pricing fast mode table ($16/$80 vs $8/$40), checked 2026-12-07"
+    },
+    {
+      "model": "claude-mythos-5-2",
+      "fast_multiplier": 2,
+      "source_ref": "fast_multiplier from platform.claude.com/docs/en/about-claude/pricing fast mode table ($16/$80 vs $8/$40), checked 2026-12-07"
+    },
+    {
+      "model": "default",
+      "provider": "agentmark",
+      "input": 2,
+      "output": 10,
+      "cache_write_5m": 2.5,
+      "cache_write_1h": 4,
+      "cache_read": 0.1,
+      "fast_multiplier": 1,
+      "context_window": 1000000,
+      "source_ref": "agentmark default row: claude-sonnet-5-5 list price, used for unknown models flagged unpriced_model"
+    }
+  ]
+}
