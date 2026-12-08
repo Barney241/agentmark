@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -36,7 +37,11 @@ func runDoctor(ctx context.Context, env *clicmd.Env, args []string) error {
 func doctorList(ctx context.Context, env *clicmd.Env) toolList {
 	notJoined := toolList{heading: "Not joined yet: checking git and the tools agentmark tasks usually need.", requirements: toolchain.NotJoined()}
 	c, err := authedClient(env)
+	if errors.Is(err, client.ErrNotJoined) {
+		return notJoined
+	}
 	if err != nil {
+		notJoined.heading = fmt.Sprintf("Could not use your agentmark config (%v); checking the tools agentmark tasks usually need.", err)
 		return notJoined
 	}
 	state, err := c.Session(ctx)

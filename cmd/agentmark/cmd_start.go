@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/Barney241/agentmark/internal/cliconfig"
 	"github.com/Barney241/agentmark/internal/client"
 	"github.com/Barney241/agentmark/internal/registry/clicmd"
 )
@@ -68,12 +69,23 @@ func runStart(ctx context.Context, env *clicmd.Env, args []string) error {
 	if err != nil {
 		return err
 	}
+	rememberSessionDir(env, sessionDir)
 	startGuide := newStartGuide(time.Now(), result, sessionDir)
 	if err := startGuide.save(); err != nil {
 		fmt.Fprintln(env.Stderr, "warning: could not write "+startHereFile+":", err)
 	}
 	fmt.Fprint(env.Stdout, startGuide.terminal())
 	return nil
+}
+
+func rememberSessionDir(env *clicmd.Env, sessionDir string) {
+	if env.Config.SessionDir == sessionDir {
+		return
+	}
+	env.Config.SessionDir = sessionDir
+	if err := cliconfig.Save(env.ConfigPath, env.Config); err != nil {
+		fmt.Fprintln(env.Stderr, "warning: could not remember the session folder:", err)
+	}
 }
 
 func warnAboutTools(env *clicmd.Env, check toolCheck) {

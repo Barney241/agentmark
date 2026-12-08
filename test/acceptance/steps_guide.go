@@ -36,6 +36,8 @@ func (w *world) registerGuide(sc *godog.ScenarioContext) {
 	sc.Step(`^Ada ran "agentmark start" in "~/work"$`, w.adaStartsInWork)
 	sc.Step(`^Ada runs "agentmark status" in her session folder$`, w.statusInSessionFolder)
 	sc.Step(`^the last line starts with "([^"]*)" and names "([^"]*)"$`, w.lastLineNames)
+	sc.Step(`^Ada runs "agentmark status" from a different folder$`, w.statusFromElsewhere)
+	sc.Step(`^the last line names her first task folder by its full path$`, w.lastLineNamesFullTaskPath)
 	sc.Step(`^anyone opens Ada's report$`, w.opensAdasReport)
 	sc.Step(`^the page has a "What to do now" panel with how to work and hand in$`, w.reportHasPanel)
 	sc.Step(`^her report's progress lists her 3 task folders as not submitted, with the deadline$`, w.progressListsTasks)
@@ -262,6 +264,23 @@ func (w *world) lastLineNames(prefix, folder string) error {
 		return fmt.Errorf("status exit %d, last line %q", result.code, last)
 	}
 	return nil
+}
+
+func (w *world) statusFromElsewhere() error {
+	elsewhere := filepath.Join(w.root, "elsewhere")
+	if err := os.MkdirAll(elsewhere, 0o755); err != nil {
+		return err
+	}
+	_, err := w.runCLI(w.person("Ada"), elsewhere, "", "status")
+	return err
+}
+
+func (w *world) lastLineNamesFullTaskPath() error {
+	dir, err := w.taskDirOf(w.person("Ada"), interruptTask)
+	if err != nil {
+		return err
+	}
+	return w.lastLineNames("Next: open "+dir+" ", "1-login-rate-limit")
 }
 
 func (w *world) saysWaitForOrganizer() error {

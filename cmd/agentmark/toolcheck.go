@@ -68,7 +68,7 @@ func (c toolCheck) writeFixes(w io.Writer) {
 	}
 	fmt.Fprintf(w, "\nHow to fix on %s:\n", platformName(c.system.Platform))
 	for _, problem := range problems {
-		hint := toolchain.HintFor(problem.Requirement)
+		hint := toolchain.HintOn(problem.Requirement, c.system.Arch)
 		fmt.Fprintf(w, "  %s (%s):\n", hint.Name, hint.Wanted)
 		for _, step := range hint.For(c.system.Platform) {
 			fmt.Fprintln(w, "    "+step.Text)

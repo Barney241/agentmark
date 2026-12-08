@@ -10,7 +10,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Barney241/agentmark/internal/cliconfig"
 	"github.com/Barney241/agentmark/internal/client"
+	"github.com/Barney241/agentmark/internal/registry/clicmd"
 	"github.com/Barney241/agentmark/internal/toolchain"
 )
 
@@ -181,5 +183,38 @@ func TestSubmitSaysWhatIsLeft(t *testing.T) {
 	}
 	if got := afterSubmit(statusWith(done), folderOf); got != "That was your last task. Next: all your tasks are handed in. Your report: https://am.example/r/abc" {
 		t.Errorf("last task: %q", got)
+	}
+	timeUp := statusWith(done, open)
+	timeUp.Deadline = timeUp.ServerNow
+	if got := afterSubmit(timeUp, folderOf); got != "Next: time is up. Your report: https://am.example/r/abc" {
+		t.Errorf("time up: %q", got)
+	}
+}
+
+func TestNextStepsUseTheFolderStartRemembered(t *testing.T) {
+	sessionDir := filepath.Join(t.TempDir(), "elsewhere", "agentmark-BRNO-7K2Q")
+	if err := os.MkdirAll(filepath.Join(sessionDir, "2-login-rate-limit"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	task := client.StatusTask{Position: 2, TaskID: "login-rate-limit"}
+	cwd := t.TempDir()
+	remembered := folderFinder(context.Background(), cwd, &cliconfig.Config{SessionCode: "BRNO-7K2Q", SessionDir: sessionDir})
+	if got := remembered(task); got != filepath.Join(sessionDir, "2-login-rate-limit") {
+		t.Errorf("remembered folder: %q", got)
+	}
+	otherSession := folderFinder(context.Background(), cwd, &cliconfig.Config{SessionCode: "LYON-2X4P", SessionDir: sessionDir})
+	if got := otherSession(task); got != filepath.Join("agentmark-LYON-2X4P", "2-login-rate-limit") {
+		t.Errorf("a folder from another session must be ignored: %q", got)
+	}
+}
+
+func TestDoctorSurfacesConfigErrorsOtherThanNotJoined(t *testing.T) {
+	notJoined := doctorList(context.Background(), &clicmd.Env{Config: &cliconfig.Config{}})
+	if !strings.HasPrefix(notJoined.heading, "Not joined yet") {
+		t.Errorf("not joined heading: %q", notJoined.heading)
+	}
+	noServer := doctorList(context.Background(), &clicmd.Env{Config: &cliconfig.Config{DeviceToken: "token"}})
+	if !strings.Contains(noServer.heading, "Could not use your agentmark config (no server configured") {
+		t.Errorf("config error heading: %q", noServer.heading)
 	}
 }

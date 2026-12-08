@@ -85,7 +85,7 @@ func runSubmit(ctx context.Context, env *clicmd.Env, args []string) error {
 	if err != nil {
 		return err
 	}
-	target, local, err := resolveSubmitTarget(ctx, ask, status, cwd, opts.taskID)
+	target, local, err := resolveSubmitTarget(ctx, ask, status, cwd, opts.taskID, folderFinder(ctx, cwd, env.Config))
 	if err != nil {
 		return err
 	}
@@ -136,12 +136,12 @@ func runSubmit(ctx context.Context, env *clicmd.Env, args []string) error {
 	fmt.Fprintln(env.Stdout, "Submitted. Your report:")
 	fmt.Fprintln(env.Stdout, result.ReportURL)
 	if after, err := c.Status(ctx); err == nil {
-		fmt.Fprintln(env.Stdout, afterSubmit(after, folderFinder(ctx, cwd, env.Config.SessionCode)))
+		fmt.Fprintln(env.Stdout, afterSubmit(after, folderFinder(ctx, cwd, env.Config)))
 	}
 	return nil
 }
 
-func resolveSubmitTarget(ctx context.Context, ask *prompter, status client.Status, cwd, taskID string) (client.StatusTask, client.LocalTask, error) {
+func resolveSubmitTarget(ctx context.Context, ask *prompter, status client.Status, cwd, taskID string, find taskFinder) (client.StatusTask, client.LocalTask, error) {
 	var target client.StatusTask
 	if local, ok := client.FindLocalTask(ctx, cwd); ok && taskID == "" {
 		task, found := status.Task(local.Meta.AssignmentTaskID)
@@ -162,7 +162,7 @@ func resolveSubmitTarget(ctx context.Context, ask *prompter, status client.Statu
 	}
 	dir, ok := client.LocateTaskDir(ctx, cwd, target)
 	if !ok {
-		return target, client.LocalTask{}, fmt.Errorf("cannot find the folder %s from here: cd into agentmark-<CODE>/%s and run `agentmark submit` there", client.TaskDirName(target.Position, target.TaskID), client.TaskDirName(target.Position, target.TaskID))
+		return target, client.LocalTask{}, fmt.Errorf("cannot find the folder %s from here: cd into %s and run `agentmark submit` there", client.TaskDirName(target.Position, target.TaskID), find(target))
 	}
 	local, ok := client.FindLocalTask(ctx, dir)
 	if !ok {

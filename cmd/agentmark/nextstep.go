@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 
+	"github.com/Barney241/agentmark/internal/cliconfig"
 	"github.com/Barney241/agentmark/internal/client"
 )
 
@@ -12,13 +14,33 @@ const notStartedYet = "you have not started yet: run `agentmark start` when the 
 
 type taskFinder func(task client.StatusTask) string
 
-func folderFinder(ctx context.Context, cwd, code string) taskFinder {
+func folderFinder(ctx context.Context, cwd string, cfg *cliconfig.Config) taskFinder {
+	sessionDir := storedSessionDir(cfg)
 	return func(task client.StatusTask) string {
+		name := client.TaskDirName(task.Position, task.TaskID)
+		if stored := filepath.Join(sessionDir, name); sessionDir != "" && isDir(stored) {
+			return stored
+		}
 		if dir, ok := client.LocateTaskDir(ctx, cwd, task); ok {
 			return dir
 		}
-		return filepath.Join(client.SessionDir("", code), client.TaskDirName(task.Position, task.TaskID))
+		if sessionDir != "" {
+			return filepath.Join(sessionDir, name)
+		}
+		return filepath.Join(client.SessionDir("", cfg.SessionCode), name)
 	}
+}
+
+func storedSessionDir(cfg *cliconfig.Config) string {
+	if cfg.SessionDir == "" || filepath.Base(cfg.SessionDir) != client.SessionDir("", cfg.SessionCode) {
+		return ""
+	}
+	return cfg.SessionDir
+}
+
+func isDir(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.IsDir()
 }
 
 func nextAction(status client.Status, find taskFinder) string {
@@ -64,6 +86,9 @@ func afterSubmit(status client.Status, find taskFinder) string {
 	open := status.Open()
 	if len(open) == 0 {
 		return "That was your last task. " + finishedLine(status, open)
+	}
+	if status.Remaining() == 0 {
+		return finishedLine(status, open)
 	}
 	left := fmt.Sprintf("%d tasks left", len(open))
 	if len(open) == 1 {

@@ -38,6 +38,11 @@ Feature: Tools check and next steps
     When Ada runs "agentmark status" in her session folder
     Then the last line starts with "Next: open" and names "1-login-rate-limit"
 
+  Scenario: Status from another folder names the folder start used
+    Given Ada ran "agentmark start" in "~/work"
+    When Ada runs "agentmark status" from a different folder
+    Then the last line names her first task folder by its full path
+
   Scenario: Start before the session opens says to wait
     Given the session is "draft"
     When Ada runs "agentmark start"

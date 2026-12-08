@@ -36,7 +36,7 @@ func runStatus(ctx context.Context, env *clicmd.Env, _ []string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintln(env.Stdout, nextAction(status, folderFinder(ctx, cwd, env.Config.SessionCode)))
+	fmt.Fprintln(env.Stdout, nextAction(status, folderFinder(ctx, cwd, env.Config)))
 	return nil
 }
 
