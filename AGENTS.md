@@ -54,6 +54,12 @@ Web pages: `go run -tags dev ./cmd/agentmarkd dev seed` writes demo data; serve 
 
 Acceptance specs: `make acceptance` runs every feature file and prints passed/skipped/pending/undefined/failed counts per feature. Undefined and pending scenarios do not fail the run; failed ones do. Docker scenarios run only with `AGENTMARK_ACCEPTANCE_DOCKER=1` (`make acceptance-docker`); set `AGENTMARK_ACCEPTANCE_VERBOSE=1` to see godog's step output and snippets for undefined steps. Return `godog.ErrPending` with the owning task when a step depends on work that has not landed.
 
+End-to-end: `make e2e` replays every fixture under `e2e/fixtures` through a real `agentmarkd`, the docker sandbox and the CLI (join, start, submit) with the judge replayed from the recording, and fails if a score drifts by more than 0.1. `make e2e-check` verifies the fixture manifests, golden trajectories and the personal-data scan without docker. `make e2e-record TASK=<id>` records a fresh fixture with `claude` and the real judge (needs `ANTHROPIC_API_KEY_FILE`). Architecture §18 has the format.
+
+## Sandboxed agents and git
+
+Agent sandboxes can leave a zero-byte, read-only `.git/config.lock` behind when a git command that writes config (`git push -u`, `git branch --set-upstream-to`, `git remote add`) is denied mid-write. Every later config write then fails with `could not lock config file`. Run git commands that write `.git/config` outside the sandbox. If the lock already exists, check that no git process is running, delete it, and retry.
+
 ## Before opening a PR
 
 ```sh

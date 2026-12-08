@@ -77,6 +77,20 @@ func TestFrozenScoresFollowLaterOverridesAndDismissals(t *testing.T) {
 	}
 }
 
+func TestClosingASessionFreezesScoresWhenSomeoneNeverSubmitted(t *testing.T) {
+	p := newPipeline(t)
+	ada := p.participant("Ada")
+	p.participant("Bob")
+	p.submit(ada, p.diff, trajectoryFor(p.diff))
+	p.drain()
+	if err := score.FreezeSession(p.app, p.session.Id); err != nil {
+		t.Fatalf("freeze with a run that has no submissions: %v", err)
+	}
+	if p.result(ada).Provisional {
+		t.Fatal("Ada's score is still provisional after the session closed")
+	}
+}
+
 func TestConcurrentFirstScoresEmitOneFeedEvent(t *testing.T) {
 	p := newPipeline(t)
 	ada := p.participant("Ada")

@@ -439,7 +439,7 @@ func lastSubmission(app core.App, runID string) (time.Time, error) {
 	var out struct {
 		Last string `db:"last"`
 	}
-	err := app.DB().Select("MAX(submissions.received_at) AS last").From("submissions").
+	err := app.DB().Select("COALESCE(MAX(submissions.received_at), '') AS last").From("submissions").
 		InnerJoin("assignment_tasks", dbx.NewExp("assignment_tasks.id = submissions.assignment_task")).
 		Where(dbx.HashExp{"assignment_tasks.run": runID}).
 		One(&out)

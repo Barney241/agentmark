@@ -46,7 +46,7 @@ jobs:
           AGENTMARK_ACCEPTANCE_DOCKER: "1"
           AGENTMARK_ACCEPTANCE_SUMMARY: ${{ runner.temp }}/acceptance.md
         run: |
-          go test -count=1 -run TestFeatures -v ./test/acceptance
+          go test -count=1 -timeout 30m -run TestFeatures -v ./test/acceptance
           cat "$AGENTMARK_ACCEPTANCE_SUMMARY" >> "$GITHUB_STEP_SUMMARY"
 
   e2e:
