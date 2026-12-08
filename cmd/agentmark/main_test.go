@@ -73,7 +73,7 @@ func TestVersionCommandChecksMinimumCLI(t *testing.T) {
 	if code, _, stderr := runCLI(t, "--server", server.URL, "version"); code == 0 || !strings.Contains(stderr, "agentmark 0.2.9 is too old for this server; rerun the install command") {
 		t.Fatalf("old CLI: code=%d stderr=%q", code, stderr)
 	}
-	for _, args := range [][]string{{"--server", server.URL, "status"}, {"--server", server.URL, "start"}, {"join", "--server", server.URL, "--email", "ada@example.com", "BRNO-7K2Q"}} {
+	for _, args := range [][]string{{"--server", server.URL, "status"}, {"--server", server.URL, "start"}, {"--server", server.URL, "watch"}, {"join", "--server", server.URL, "--email", "ada@example.com", "BRNO-7K2Q"}} {
 		if code, _, stderr := runCLI(t, args...); code == 0 || !strings.Contains(stderr, "agentmark 0.2.9 is too old for this server; rerun the install command") {
 			t.Fatalf("%v: code=%d stderr=%q", args, code, stderr)
 		}
