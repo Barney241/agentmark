@@ -38,6 +38,9 @@ func sessionRequirementsRoute(e *core.RequestEvent) error {
 	if err != nil {
 		return fail(e, http.StatusNotFound, ErrUnknownCode, unknownSessionMessage)
 	}
+	if sessionEnded(session) {
+		return fail(e, http.StatusGone, ErrSessionClosed, "this session is closed")
+	}
 	requirements, err := SessionRequirements(e.App, session)
 	if err != nil {
 		return e.InternalServerError("", err)

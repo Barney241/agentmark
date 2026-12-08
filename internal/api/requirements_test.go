@@ -77,7 +77,7 @@ func sorted(values []string) []string {
 	return out
 }
 
-func TestRequirementsEndpointIsPublicAndNamesOnlyTools(t *testing.T) {
+func TestRequirementsAreServedForDraftSessionsSoAttendeesCanPrepareEarly(t *testing.T) {
 	app, _ := seedTasks(t)
 	setRequires(t, app, "auth-a", "go>=1.27")
 	apptest.Save(t, app, "sessions", map[string]any{
@@ -109,5 +109,21 @@ func TestRequirementsEndpointIsPublicAndNamesOnlyTools(t *testing.T) {
 	}
 	if defaults := app.Do(http.MethodGet, "/api/am/requirements", "", nil); defaults.Code != http.StatusOK || !strings.Contains(defaults.Body.String(), `"node"`) {
 		t.Fatalf("defaults answered %d %s", defaults.Code, defaults.Body.String())
+	}
+}
+
+func TestRequirementsAreGoneOnceTheSessionCloses(t *testing.T) {
+	app, _ := seedTasks(t)
+	for code, status := range map[string]string{"OPEN-0001": "open", "DONE-0001": "closed", "ARCH-0001": "archived"} {
+		apptest.Save(t, app, "sessions", map[string]any{"code": code, "status": status, "n_tasks": 1, "seed": "s"})
+	}
+	if open := app.Do(http.MethodGet, "/api/am/requirements/OPEN-0001", "", nil); open.Code != http.StatusOK {
+		t.Fatalf("open session answered %d", open.Code)
+	}
+	for _, code := range []string{"DONE-0001", "ARCH-0001"} {
+		rec := app.Do(http.MethodGet, "/api/am/requirements/"+code, "", nil)
+		if rec.Code != http.StatusGone || !strings.Contains(rec.Body.String(), api.ErrSessionClosed) {
+			t.Fatalf("%s answered %d %s", code, rec.Code, rec.Body.String())
+		}
 	}
 }

@@ -155,16 +155,21 @@ function renderRequirements() {
   replace(requirementList, requirements.hints.map(requirementItem));
 }
 
+const SESSION_GONE = 410;
+
 async function fetchRequirements(code) {
+  let retry = false;
   if (code) {
     try {
       return { body: await getJSON(`/api/am/requirements/${encodeURIComponent(code)}`), forSession: true };
-    } catch {}
+    } catch (error) {
+      retry = error.status !== SESSION_GONE;
+    }
   }
   try {
-    return { body: await getJSON("/api/am/requirements"), forSession: false };
+    return { body: await getJSON("/api/am/requirements"), forSession: false, retry };
   } catch {
-    return null;
+    return { body: null, retry: true };
   }
 }
 
@@ -173,7 +178,9 @@ async function loadRequirements(code) {
   requirements.key = code;
   const request = ++requirements.request;
   const loaded = await fetchRequirements(code);
-  if (request !== requirements.request || !loaded) return;
+  if (request !== requirements.request) return;
+  if (loaded.retry) requirements.key = null;
+  if (!loaded.body) return;
   requirements.hints = loaded.body.requirements || [];
   requirements.forSession = loaded.forSession;
   renderRequirements();
