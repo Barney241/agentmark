@@ -51,6 +51,25 @@ func TestParseRosterKeepsValidRowsAndExplainsRejects(t *testing.T) {
 	}
 }
 
+func TestParseRosterReadsNameOnlyRows(t *testing.T) {
+	entries, result := ParseRoster(",  Grace   Hopper ,fe\nalan@example.com,Alan\n,grace hopper\n,\n," + strings.Repeat("g", 41) + "\n")
+	want := []rosterEntry{
+		{line: 1, displayName: "Grace Hopper", track: "fe"},
+		{line: 2, email: "alan@example.com", displayName: "Alan"},
+	}
+	if len(entries) != len(want) || entries[0] != want[0] || entries[1] != want[1] {
+		t.Fatalf("entries %+v", entries)
+	}
+	if len(result.Rejected) != 3 || result.Rejected[0] != (Rejected{Line: 3, Reason: ReasonDuplicateName}) ||
+		result.Rejected[1] != (Rejected{Line: 4, Reason: ReasonMissingEmail}) || !strings.HasPrefix(result.Rejected[2].Reason, ReasonInvalidName) {
+		t.Fatalf("rejected %+v", result.Rejected)
+	}
+	names, _ := ParseRoster("display_name\nAda Lovelace\nBob,be\n")
+	if len(names) != 2 || names[0] != (rosterEntry{line: 2, displayName: "Ada Lovelace"}) || names[1] != (rosterEntry{line: 3, displayName: "Bob", track: "be"}) {
+		t.Fatalf("names-only roster %+v", names)
+	}
+}
+
 func TestParseRosterWithoutHeaderKeepsFirstLine(t *testing.T) {
 	entries, result := ParseRoster("ada@example.com,Ada\n")
 	if len(entries) != 1 || len(result.Rejected) != 0 || entries[0].line != 1 {

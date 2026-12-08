@@ -20,7 +20,7 @@ func ptr(s string) *string { return &s }
 
 var expected = map[string]expectation{
 	"sessions":         {unique: []string{"code"}},
-	"participants":     {unique: []string{"session,email", "session,github_id WHERE github_id != ''"}},
+	"participants":     {unique: []string{"session,email WHERE email != ''", "session,github_id WHERE github_id != ''", "session,name_key WHERE name_key != '' AND deleted = FALSE"}},
 	"devices":          {unique: []string{"token_hash"}},
 	"link_codes":       {unique: []string{"code_hash"}},
 	"auth_failures":    {},
@@ -111,6 +111,44 @@ func TestOneRunIndexIgnoresResetRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	save(t, app, "runs", map[string]any{"session": session.Id, "participant": participant.Id, "status": "running"})
+}
+
+func TestParticipantsMayShareAnEmptyEmailButNotALiveName(t *testing.T) {
+	app := apptest.New(t, apptest.Config(t, nil))
+	session := save(t, app, "sessions", map[string]any{"code": "TEST-0001", "n_tasks": 1})
+	save(t, app, "participants", map[string]any{"session": session.Id, "display_name": "Ada", "name_key": "ada"})
+	save(t, app, "participants", map[string]any{"session": session.Id, "display_name": "Bob", "name_key": "bob"})
+	if err := saveErr(app, "participants", map[string]any{"session": session.Id, "display_name": "ADA", "name_key": "ada"}); err == nil {
+		t.Fatal("a second live participant with the same name key was accepted")
+	}
+	save(t, app, "participants", map[string]any{"session": session.Id, "email": "ada@example.com", "display_name": "Ada", "name_key": "ada", "deleted": true})
+	if err := saveErr(app, "participants", map[string]any{"session": session.Id, "email": "ada@example.com"}); err == nil {
+		t.Fatal("a second participant with the same email was accepted")
+	}
+}
+
+func TestNameKeysAreBackfilledFromDisplayNames(t *testing.T) {
+	app := apptest.New(t, apptest.Config(t, nil))
+	session := save(t, app, "sessions", map[string]any{"code": "TEST-0001", "n_tasks": 1})
+	first := save(t, app, "participants", map[string]any{"session": session.Id, "email": "a@example.com", "display_name": "  Ada   Lovelace "})
+	twin := save(t, app, "participants", map[string]any{"session": session.Id, "email": "b@example.com", "display_name": "ada lovelace"})
+	if _, err := app.DB().NewQuery("DELETE FROM _migrations WHERE file LIKE '%_participant_name_key.go'").Execute(); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.RunAllMigrations(); err != nil {
+		t.Fatal(err)
+	}
+	keys := map[string]string{}
+	for _, id := range []string{first.Id, twin.Id} {
+		record, err := app.FindRecordById("participants", id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		keys[id] = record.GetString("name_key")
+	}
+	if keys[first.Id] != "ada lovelace" || keys[twin.Id] != "" {
+		t.Fatalf("backfilled keys = %v, want the first row keyed and its twin left empty", keys)
+	}
 }
 
 func TestBoardRowsWithoutARunAreDroppedForTheProjectionToRebuild(t *testing.T) {

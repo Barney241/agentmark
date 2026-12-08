@@ -23,6 +23,8 @@ const (
 	ReasonMissingEmail   = "missing email"
 	ReasonDeletedRow     = "row was deleted"
 	ReasonDuplicateEmail = "duplicate email"
+	ReasonDuplicateName  = "duplicate name"
+	ReasonInvalidName    = "invalid name"
 	ReasonBadCSV         = "unreadable csv line"
 	ReasonUnknownTrack   = "unknown track"
 )
@@ -126,39 +128,15 @@ func importRoster(e *core.RequestEvent) error {
 	}
 	tracks := api.TrackKeys(session)
 	err = e.App.RunInTransaction(func(tx core.App) error {
-		handles := handlesIn(tx, session.Id)
+		run := rosterImport{tx: tx, sessionID: session.Id, participants: collection, handles: handlesIn(tx, session.Id), result: &result}
 		for _, entry := range entries {
 			if entry.track != "" && !slices.Contains(tracks, entry.track) {
-				result.Rejected = append(result.Rejected, Rejected{Line: entry.line, Reason: unknownTrackReason(entry.track, tracks)})
+				run.reject(entry, unknownTrackReason(entry.track, tracks))
 				continue
 			}
-			existing, err := tx.FindFirstRecordByFilter("participants", "session = {:s} && email = {:e}", dbx.Params{"s": session.Id, "e": entry.email})
-			if err == nil {
-				if existing.GetBool("deleted") {
-					result.Rejected = append(result.Rejected, Rejected{Line: entry.line, Reason: ReasonDeletedRow})
-					continue
-				}
-				if entry.displayName != "" {
-					existing.Set("display_name", entry.displayName)
-				}
-				if entry.track != "" {
-					existing.Set("track", entry.track)
-				}
-				if err := tx.Save(existing); err != nil {
-					return err
-				}
-				result.Updated++
-				continue
-			}
-			row := core.NewRecord(collection)
-			row.Set("session", session.Id)
-			row.Set("email", entry.email)
-			row.Set("display_name", cmp.Or(entry.displayName, handles.next()))
-			row.Set("track", entry.track)
-			if err := tx.Save(row); err != nil {
+			if err := run.apply(entry); err != nil {
 				return err
 			}
-			result.Added++
 		}
 		return nil
 	})
@@ -170,6 +148,85 @@ func importRoster(e *core.RequestEvent) error {
 		return e.InternalServerError("", err)
 	}
 	return e.JSON(http.StatusOK, result)
+}
+
+type rosterImport struct {
+	tx           core.App
+	sessionID    string
+	participants *core.Collection
+	handles      handlePool
+	result       *ImportResult
+}
+
+func (r rosterImport) reject(entry rosterEntry, reason string) {
+	r.result.Rejected = append(r.result.Rejected, Rejected{Line: entry.line, Reason: reason})
+}
+
+func (r rosterImport) apply(entry rosterEntry) error {
+	if entry.email == "" {
+		return r.applyName(entry)
+	}
+	return r.applyEmail(entry)
+}
+
+func (r rosterImport) applyEmail(entry rosterEntry) error {
+	existing, err := r.tx.FindFirstRecordByFilter("participants", "session = {:s} && email = {:e}", dbx.Params{"s": r.sessionID, "e": entry.email})
+	if err != nil {
+		return r.add(entry, cmp.Or(entry.displayName, r.handles.next()))
+	}
+	if existing.GetBool("deleted") {
+		r.reject(entry, ReasonDeletedRow)
+		return nil
+	}
+	name := cmp.Or(entry.displayName, existing.GetString("display_name"))
+	if api.NameInUse(r.tx, r.sessionID, name, existing.Id) {
+		r.reject(entry, ReasonDuplicateName)
+		return nil
+	}
+	existing.Set("display_name", name)
+	existing.Set("name_key", api.NameKey(name))
+	return r.update(existing, entry)
+}
+
+func (r rosterImport) applyName(entry rosterEntry) error {
+	existing, err := api.ParticipantByName(r.tx, r.sessionID, entry.displayName)
+	switch {
+	case err != nil:
+		return r.add(entry, entry.displayName)
+	case existing.GetBool("deleted"):
+		r.reject(entry, ReasonDeletedRow)
+		return nil
+	}
+	return r.update(existing, entry)
+}
+
+func (r rosterImport) add(entry rosterEntry, name string) error {
+	if api.NameInUse(r.tx, r.sessionID, name, "") {
+		r.reject(entry, ReasonDuplicateName)
+		return nil
+	}
+	row := core.NewRecord(r.participants)
+	row.Set("session", r.sessionID)
+	row.Set("email", entry.email)
+	row.Set("display_name", name)
+	row.Set("name_key", api.NameKey(name))
+	row.Set("track", entry.track)
+	if err := r.tx.Save(row); err != nil {
+		return err
+	}
+	r.result.Added++
+	return nil
+}
+
+func (r rosterImport) update(existing *core.Record, entry rosterEntry) error {
+	if entry.track != "" {
+		existing.Set("track", entry.track)
+	}
+	if err := r.tx.Save(existing); err != nil {
+		return err
+	}
+	r.result.Updated++
+	return nil
 }
 
 func unknownTrackReason(track string, tracks []string) string {
@@ -215,45 +272,104 @@ func rosterText(e *core.RequestEvent) (string, error) {
 	return in.Paste, nil
 }
 
+type rosterParser struct {
+	namesOnly bool
+	emails    map[string]bool
+	names     map[string]bool
+	entries   []rosterEntry
+	result    ImportResult
+}
+
 func ParseRoster(text string) ([]rosterEntry, ImportResult) {
-	result := ImportResult{Rejected: []Rejected{}}
-	var entries []rosterEntry
-	seen := map[string]bool{}
+	parser := rosterParser{emails: map[string]bool{}, names: map[string]bool{}, result: ImportResult{Rejected: []Rejected{}}}
 	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
 	for i, line := range lines {
-		number := i + 1
-		if strings.TrimSpace(line) == "" {
-			continue
+		if strings.TrimSpace(line) != "" {
+			parser.parseLine(i+1, line)
 		}
-		reader := csv.NewReader(strings.NewReader(line))
-		reader.FieldsPerRecord = -1
-		reader.TrimLeadingSpace = true
-		fields, err := reader.Read()
-		if err != nil {
-			result.Rejected = append(result.Rejected, Rejected{Line: number, Reason: ReasonBadCSV})
-			continue
-		}
-		if number == 1 && strings.EqualFold(strings.TrimSpace(fields[0]), "email") {
-			continue
-		}
-		email := api.NormalizeEmail(fields[0])
-		if !strings.Contains(email, "@") || strings.ContainsAny(email, " \t") {
-			result.Rejected = append(result.Rejected, Rejected{Line: number, Reason: ReasonMissingEmail})
-			continue
-		}
-		if seen[email] {
-			result.Rejected = append(result.Rejected, Rejected{Line: number, Reason: ReasonDuplicateEmail})
-			continue
-		}
-		seen[email] = true
-		entry := rosterEntry{line: number, email: email}
-		if len(fields) > 1 && strings.TrimSpace(fields[1]) != "" {
-			entry.displayName = truncate(strings.TrimSpace(fields[1]), maxActorNameLength)
-		}
-		if len(fields) > 2 {
-			entry.track = strings.TrimSpace(fields[2])
-		}
-		entries = append(entries, entry)
 	}
-	return entries, result
+	return parser.entries, parser.result
+}
+
+func (p *rosterParser) parseLine(number int, line string) {
+	reader := csv.NewReader(strings.NewReader(line))
+	reader.FieldsPerRecord = -1
+	reader.TrimLeadingSpace = true
+	fields, err := reader.Read()
+	if err != nil {
+		p.reject(number, ReasonBadCSV)
+		return
+	}
+	if number == 1 && p.readHeader(fields[0]) {
+		return
+	}
+	if p.namesOnly {
+		fields = append([]string{""}, fields...)
+	}
+	entry, reason := rosterEntryOf(number, fields)
+	if reason == "" {
+		reason = p.duplicateReason(entry)
+	}
+	if reason != "" {
+		p.reject(number, reason)
+		return
+	}
+	p.entries = append(p.entries, entry)
+}
+
+func (p *rosterParser) readHeader(first string) bool {
+	switch strings.ToLower(strings.TrimSpace(first)) {
+	case "email":
+		return true
+	case "name", "display_name":
+		p.namesOnly = true
+		return true
+	}
+	return false
+}
+
+func (p *rosterParser) reject(line int, reason string) {
+	p.result.Rejected = append(p.result.Rejected, Rejected{Line: line, Reason: reason})
+}
+
+func (p *rosterParser) duplicateReason(entry rosterEntry) string {
+	nameKey := api.NameKey(entry.displayName)
+	switch {
+	case entry.email != "" && p.emails[entry.email]:
+		return ReasonDuplicateEmail
+	case nameKey != "" && p.names[nameKey]:
+		return ReasonDuplicateName
+	}
+	p.emails[entry.email] = entry.email != ""
+	p.names[nameKey] = nameKey != ""
+	return ""
+}
+
+func rosterEntryOf(line int, fields []string) (rosterEntry, string) {
+	entry := rosterEntry{line: line, email: api.NormalizeEmail(fields[0])}
+	if len(fields) > 1 && strings.TrimSpace(fields[1]) != "" {
+		entry.displayName = truncate(strings.TrimSpace(fields[1]), maxActorNameLength)
+	}
+	if len(fields) > 2 {
+		entry.track = strings.TrimSpace(fields[2])
+	}
+	if entry.email == "" {
+		return namedEntry(entry)
+	}
+	if !strings.Contains(entry.email, "@") || strings.ContainsAny(entry.email, " \t") {
+		return entry, ReasonMissingEmail
+	}
+	return entry, ""
+}
+
+func namedEntry(entry rosterEntry) (rosterEntry, string) {
+	if entry.displayName == "" {
+		return entry, ReasonMissingEmail
+	}
+	name, err := api.CleanName(entry.displayName)
+	if err != nil {
+		return entry, ReasonInvalidName + ": " + err.Error()
+	}
+	entry.displayName = name
+	return entry, ""
 }

@@ -54,7 +54,7 @@ function deleteCard(sessions) {
     if (!sessionSel.value) return personSel.replaceChildren(h("option", { value: "" }, "Choose a session first"));
     try {
       people = listOf(await get(`/sessions/${sessionSel.value}/roster`), "participants", "roster").filter((p) => !p.deleted);
-      personSel.replaceChildren(h("option", { value: "" }, people.length ? "Choose a participant" : "Nobody on this roster"), ...people.map((p) => h("option", { value: p.id }, `${p.display_name || p.email} · ${p.email}`)));
+      personSel.replaceChildren(h("option", { value: "" }, people.length ? "Choose a participant" : "Nobody on this roster"), ...people.map((p) => h("option", { value: p.id }, [p.display_name, p.email].filter(Boolean).join(" · "))));
       personSel.disabled = !people.length;
     } catch (err) {
       notify(errorMessage(err), "bad");
