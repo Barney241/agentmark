@@ -18,6 +18,7 @@ import (
 	"github.com/Barney241/agentmark/internal/config"
 	"github.com/Barney241/agentmark/internal/logx"
 	"github.com/Barney241/agentmark/internal/registry/boot"
+	"github.com/Barney241/agentmark/internal/toolchain"
 	"github.com/Barney241/agentmark/taskpack"
 )
 
@@ -190,6 +191,7 @@ func fill(record *core.Record, task *taskpack.Task, pack string, now time.Time, 
 	record.Set("test_cmd", def.TestCmd)
 	record.Set("setup", def.Setup)
 	record.Set("setup_minutes", def.SetupMinutes)
+	record.Set("requires", toolchain.Strings(task.Requirements))
 	record.Set("image", def.Image)
 	record.Set("source", def.Source)
 	record.Set("content_hash", task.ContentHash)

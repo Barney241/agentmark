@@ -109,7 +109,7 @@ func (w *world) registerTranscripts(sc *godog.ScenarioContext) {
 	sc.Step(`^agents without usage data are marked "unpriced"$`, w.cursorUnpriced)
 
 	sc.Step(`^CLAUDE_CONFIG_DIR is "/data/claude" and CODEX_HOME is "/data/codex"$`, w.customConfigRoots)
-	sc.Step(`^those roots are searched instead of the home defaults$`, w.customRootsSearched)
+	sc.Step(`^those roots are searched as well as "~/\.claude", every "~/\.claude-<profile>" with a projects folder, "~/\.codex" and every "~/\.codex-<profile>" with a sessions folder$`, w.customRootsSearched)
 	sc.Step(`^Ada runs "agentmark submit --transcripts /mnt/vm/\.claude"$`, w.submitWithExtraDir)
 	sc.Step(`^that dir is searched with the same rules$`, w.extraDirSearched)
 
@@ -634,6 +634,8 @@ func (w *world) customConfigRoots() error {
 	}
 	s := w.transcripts()
 	s.addClaude("S-home", s.claudeRoot(), s.repo, simpleClaude("S-home", s.repo, "14:05", "14:10"))
+	s.addClaude("S-hub", filepath.Join(filepath.Dir(s.claudeRoot()), ".claude-hub"), s.repo, simpleClaude("S-hub", s.repo, "14:05", "14:10"))
+	s.addClaude("S-flow", filepath.Join(filepath.Dir(s.claudeRoot()), ".claude-flow", "agents"), s.repo, simpleClaude("S-flow", s.repo, "14:05", "14:10"))
 	s.env["CLAUDE_CONFIG_DIR"] = filepath.Join(w.root, "data", "claude")
 	s.env["CODEX_HOME"] = filepath.Join(w.root, "data", "codex")
 	s.addClaude("S-data", s.claudeRoot(), s.repo, simpleClaude("S-data", s.repo, "14:05", "14:10"))
@@ -643,12 +645,12 @@ func (w *world) customConfigRoots() error {
 }
 
 func (w *world) customRootsSearched() error {
-	for _, name := range []string{"S-data", "codex-data"} {
+	for _, name := range []string{"S-data", "codex-data", "S-home", "S-hub"} {
 		if err := w.namedMatchedWith(name, string(model.MatchRootCommit)); err != nil {
 			return err
 		}
 	}
-	w.transcripts().current = "S-home"
+	w.transcripts().current = "S-flow"
 	return w.currentNotMatched()
 }
 

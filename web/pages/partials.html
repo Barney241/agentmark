@@ -51,3 +51,7 @@
 </main>
 </div>
 <div class="toast-region" data-toasts aria-live="polite"></div>{{end}}
+
+{{define "guide-line"}}{{range .Parts}}{{if .Code}}<code>{{.Text}}</code>{{else}}{{.Text}}{{end}}{{end}}{{end}}
+
+{{define "guide-command"}}<div class="codeline"><code>{{.}}</code><button type="button" class="btn btn-secondary btn-sm" data-copy="{{.}}" aria-label="Copy {{.}}">Copy</button></div>{{end}}

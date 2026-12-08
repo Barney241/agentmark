@@ -5,6 +5,7 @@ package browser
 import (
 	"context"
 	"os/exec"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -198,5 +199,179 @@ func TestLandingContinueOpensTheJoinPage(t *testing.T) {
 	}
 	if focused != "join-name" {
 		t.Errorf("focus is on %q, want the name field", focused)
+	}
+}
+
+type joinGuide struct {
+	Steps    []string `json:"steps"`
+	Intro    string   `json:"intro"`
+	Tools    []string `json:"tools"`
+	Pressed  string   `json:"pressed"`
+	Fixes    string   `json:"fixes"`
+	Overflow int      `json:"overflow"`
+}
+
+const readJoinGuide = `({
+  steps: Array.from(document.querySelectorAll(".guide-step .guide-title")).map((el) => el.textContent.replace(/^\d+/, "").trim()),
+  intro: document.querySelector("[data-requirements-intro]").textContent,
+  tools: Array.from(document.querySelectorAll(".req-item")).map((el) => el.dataset.tool),
+  pressed: document.querySelector("[data-os][aria-pressed=true]").dataset.os,
+  fixes: document.querySelector("[data-requirements]").innerText,
+  overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+})`
+
+func readGuide(t *testing.T, ctx context.Context) joinGuide {
+	t.Helper()
+	got, err := chromedp.Run(ctx, chromedp.Evaluate[joinGuide](readJoinGuide))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+func TestJoinPageWalksThroughTheStepsWithTheSessionsTools(t *testing.T) {
+	s := startSite(t)
+	ctx := newBrowser(t)
+	limited, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	if err := chromedp.Do(limited,
+		viewport(375, 800, false),
+		chromedp.Navigate(s.server.URL+"/join/"+devseed.WorkshopCode),
+		chromedp.WaitVisible(`.join-status-ok`),
+		chromedp.WaitVisible(`.req-item`),
+		settle(),
+	); err != nil {
+		t.Fatal(err)
+	}
+	got := readGuide(t, ctx)
+	wantSteps := []string{"Get your tools ready", "Install and join", "Start when the organizer says go", "Work on each task with your agent", "Submit each task", "See your result"}
+	if strings.Join(got.Steps, "|") != strings.Join(wantSteps, "|") {
+		t.Errorf("steps %q, want %q", got.Steps, wantSteps)
+	}
+	if got.Intro != "This session needs:" {
+		t.Errorf("requirements intro %q, want the session's list", got.Intro)
+	}
+	if strings.Join(got.Tools, ",") != "git,go,node,corepack" {
+		t.Errorf("tools %v, want git, go, node, corepack", got.Tools)
+	}
+	if got.Pressed != "linux" || !strings.Contains(got.Fixes, "go.dev/dl") {
+		t.Errorf("a Linux browser shows %s fixes:\n%s", got.Pressed, got.Fixes)
+	}
+	if got.Overflow > 0 {
+		t.Errorf("the page scrolls sideways by %dpx at 375px", got.Overflow)
+	}
+	if err := chromedp.Do(limited, chromedp.Click(`[data-os="macos"]`), settle()); err != nil {
+		t.Fatal(err)
+	}
+	got = readGuide(t, ctx)
+	if got.Pressed != "macos" || !strings.Contains(got.Fixes, "brew install go") || !strings.Contains(got.Fixes, "brew install node@24") {
+		t.Errorf("after choosing macOS, %s fixes:\n%s", got.Pressed, got.Fixes)
+	}
+	if err := chromedp.Do(limited, chromedp.SendKeys(`#join-name`, "Ada L."), chromedp.WaitVisible(`[data-join-result]`), settle()); err != nil {
+		t.Fatal(err)
+	}
+	got = readGuide(t, ctx)
+	if got.Overflow > 0 {
+		t.Errorf("with the commands shown the page scrolls sideways by %dpx at 375px", got.Overflow)
+	}
+	waiting, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`document.querySelector("[data-join-waiting]").hidden`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !waiting {
+		t.Error("the waiting note stays next to the join command")
+	}
+}
+
+func TestJoinPageWithoutACodeShowsTheUsualTools(t *testing.T) {
+	s := startSite(t)
+	ctx := newBrowser(t)
+	limited, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	if err := chromedp.Do(limited,
+		viewport(1280, 900, true),
+		chromedp.Navigate(s.server.URL+"/join"),
+		chromedp.WaitVisible(`.req-item`),
+		settle(),
+	); err != nil {
+		t.Fatal(err)
+	}
+	got := readGuide(t, ctx)
+	if got.Intro != "The tools agentmark tasks usually need:" || len(got.Tools) == 0 || got.Tools[0] != "git" {
+		t.Errorf("without a code the page shows %q %v", got.Intro, got.Tools)
+	}
+}
+
+type nextPanel struct {
+	Hidden   bool     `json:"hidden"`
+	Clock    string   `json:"clock"`
+	Tasks    []string `json:"tasks"`
+	Overflow int      `json:"overflow"`
+}
+
+const readNextPanel = `({
+  hidden: document.querySelector("[data-next-panel]").hidden,
+  clock: document.querySelector("[data-next-clock]").textContent,
+  tasks: Array.from(document.querySelectorAll(".next-task")).map((el) => el.innerText.replace(/\s+/g, " ")),
+  overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+})`
+
+func TestRunningReportSaysWhatToDoNow(t *testing.T) {
+	s := startSite(t)
+	run, err := s.app.FindRecordById("runs", s.seed.Runs["Ada L."])
+	if err != nil {
+		t.Fatal(err)
+	}
+	run.Set("status", "running")
+	if err := s.app.Save(run); err != nil {
+		t.Fatal(err)
+	}
+	last, err := s.app.FindRecordById("assignment_tasks", s.seed.Assignment["Ada L."][2])
+	if err != nil {
+		t.Fatal(err)
+	}
+	last.Set("status", "started")
+	if err := s.app.Save(last); err != nil {
+		t.Fatal(err)
+	}
+	ctx := newBrowser(t)
+	limited, cancel := context.WithTimeout(ctx, 30*time.Second)
+	defer cancel()
+	if err := chromedp.Do(limited,
+		viewport(375, 800, false),
+		chromedp.Navigate(s.server.URL+"/r/"+devseed.AdaReportSlug),
+		chromedp.WaitVisible(`.next-task`),
+		chromedp.WaitVisible(`.tcard`),
+		settle(),
+	); err != nil {
+		t.Fatal(err)
+	}
+	got, err := chromedp.Run(ctx, chromedp.Evaluate[nextPanel](readNextPanel))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Hidden || !strings.HasPrefix(got.Clock, "Time left: ") {
+		t.Errorf("panel hidden=%v clock %q", got.Hidden, got.Clock)
+	}
+	if !slices.ContainsFunc(got.Tasks, func(task string) bool { return strings.Contains(task, "Not submitted yet") }) {
+		t.Errorf("no open task listed: %q", got.Tasks)
+	}
+	if !slices.ContainsFunc(got.Tasks, func(task string) bool { return strings.HasPrefix(task, "1-") }) {
+		t.Errorf("tasks are not named by folder: %q", got.Tasks)
+	}
+	if got.Overflow > 0 {
+		t.Errorf("the report scrolls sideways by %dpx at 375px", got.Overflow)
+	}
+	for _, dark := range []bool{false, true} {
+		if err := chromedp.Do(limited, viewport(375, 800, dark), settle()); err != nil {
+			t.Fatal(err)
+		}
+		violations, err := runAxe(ctx)
+		if err != nil {
+			t.Fatalf("axe: %v", err)
+		}
+		if len(violations) > 0 {
+			t.Errorf("dark=%v: %d axe violations:%s", dark, len(violations), describe(violations))
+		}
 	}
 }

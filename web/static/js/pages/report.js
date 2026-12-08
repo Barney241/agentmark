@@ -2,9 +2,11 @@ import { h, $, meta, replace, icon } from "../lib/dom.js";
 import { money, score as fmtScore, pct, tokens as fmtTokens, minutes, humanize } from "../lib/format.js";
 import { client, LiveView } from "../lib/live.js";
 import { initTheme, emptyState, errorState, statusPill, badge, badgeInfo, copyText, toast, tabs } from "../lib/ui.js";
+import { initNextPanel } from "../lib/nextpanel.js";
 import { DIMENSIONS, breakdown, costTimeline, scatter, swimlanes, contextBars, costVsMedian } from "../lib/charts.js";
 
 initTheme();
+initNextPanel(meta("slug"));
 
 const slug = meta("slug");
 const root = $("[data-root]");

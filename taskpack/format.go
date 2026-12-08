@@ -1,6 +1,9 @@
 package taskpack
 
-import "github.com/Barney241/agentmark/internal/model"
+import (
+	"github.com/Barney241/agentmark/internal/model"
+	"github.com/Barney241/agentmark/internal/toolchain"
+)
 
 const (
 	DefinitionFile  = "task.toml"
@@ -52,6 +55,7 @@ type Definition struct {
 	TestCmd        string        `toml:"test_cmd"`
 	Setup          string        `toml:"setup"`
 	SetupMinutes   int           `toml:"setup_minutes"`
+	Requires       []string      `toml:"requires"`
 	Runners        []Runner      `toml:"runner"`
 	Source         *Source       `toml:"source"`
 	Sandbox        *SandboxTable `toml:"sandbox"`
@@ -75,6 +79,7 @@ type Task struct {
 	Area         string
 	Stack        []string
 	MockSources  []string
+	Requirements []toolchain.Requirement
 	HasHidden    bool
 	HasInterrupt bool
 	Calibration  *Calibration
@@ -125,4 +130,5 @@ const (
 	ReasonSetupMinutes       = "setup_minutes without setup"
 	ReasonSetupRange         = "setup_minutes out of range"
 	ReasonImageUnavailable   = "task image unavailable"
+	ReasonInvalidRequires    = "invalid requires"
 )

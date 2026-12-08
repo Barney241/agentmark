@@ -48,6 +48,9 @@ func TestExampleTaskParses(t *testing.T) {
 	if task.Canary == nil || task.Canary.Placement != "mock" || len(task.Canary.Detect) != 2 || !slices.Equal(task.MockSources, []string{"tracker"}) {
 		t.Fatalf("canary = %+v mocks = %v", task.Canary, task.MockSources)
 	}
+	if len(task.Requirements) != 1 || task.Requirements[0].String() != "go>=1.27" {
+		t.Fatalf("requirements = %+v", task.Requirements)
+	}
 	if len(task.ContentHash) != 64 || !task.HasHidden {
 		t.Fatalf("hash=%q hidden=%v", task.ContentHash, task.HasHidden)
 	}

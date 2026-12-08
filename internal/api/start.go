@@ -11,6 +11,7 @@ import (
 
 	"github.com/Barney241/agentmark/internal/model"
 	"github.com/Barney241/agentmark/internal/registry/routes"
+	"github.com/Barney241/agentmark/internal/toolchain"
 )
 
 func init() {
@@ -32,6 +33,8 @@ type StartTask struct {
 	AssignmentTaskID string   `json:"assignment_task_id"`
 	TaskID           string   `json:"task_id"`
 	Title            string   `json:"title"`
+	Tier             string   `json:"tier"`
+	Minutes          int      `json:"minutes"`
 	Area             string   `json:"area"`
 	Stack            []string `json:"stack"`
 	Position         int      `json:"position"`
@@ -55,10 +58,11 @@ type RunView struct {
 }
 
 type StartResponse struct {
-	Run       RunView     `json:"run"`
-	ServerNow time.Time   `json:"server_now"`
-	Session   SessionView `json:"session"`
-	Tasks     []StartTask `json:"tasks"`
+	Run          RunView                 `json:"run"`
+	ServerNow    time.Time               `json:"server_now"`
+	Session      SessionView             `json:"session"`
+	Tasks        []StartTask             `json:"tasks"`
+	Requirements []toolchain.Requirement `json:"requirements"`
 }
 
 func start(e *core.RequestEvent) error {
@@ -277,7 +281,8 @@ func StartView(e *core.RequestEvent, session, run *core.Record) (StartResponse, 
 		body.Tasks = append(body.Tasks, view)
 	}
 	body.Run.SetupMinutes = longest
-	return body, nil
+	body.Requirements, err = RunRequirements(app, run)
+	return body, err
 }
 
 func runView(app core.App, run *core.Record) RunView {
@@ -305,6 +310,8 @@ func startTask(app core.App, assignment, taskRecord *core.Record) (StartTask, er
 		AssignmentTaskID: assignment.Id,
 		TaskID:           taskRecord.GetString("task_id"),
 		Title:            taskRecord.GetString("title"),
+		Tier:             taskRecord.GetString("tier"),
+		Minutes:          taskRecord.GetInt("minutes"),
 		Area:             taskRecord.GetString("area"),
 		Stack:            []string{},
 		Position:         assignment.GetInt("position"),
