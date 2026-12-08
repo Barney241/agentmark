@@ -32,6 +32,11 @@ Feature: Identity and one try
     Then I get 200 and a device token
     And the pre-loaded row "Dan P." is claimed instead of a new participant being created
 
+  Scenario: A roster name that has an email cannot be claimed by name
+    When someone joins "BRNO-7K2Q" by name as "ada l." from laptop B
+    Then they get 409 "name_taken" with a hint to join with "agentmark join --email"
+    And the roster row "ada@example.com" is still unclaimed
+
   Scenario: Roster email join still works next to name joins
     Given "Cara M." joined by name on laptop A
     When I join with "ada@example.com"

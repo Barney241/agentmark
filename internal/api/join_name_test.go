@@ -79,7 +79,7 @@ func TestJoinByNameIgnoresCaseAndSpacing(t *testing.T) {
 	if reply.status != http.StatusConflict || reply.Error != api.ErrNameTaken || reply.DeviceToken != "" {
 		t.Fatalf("second join with the same name = %+v", reply)
 	}
-	for _, hint := range []string{"surname initial", "agentmark link"} {
+	for _, hint := range []string{"surname initial", "agentmark link", "ask the organizer to approve"} {
 		if !strings.Contains(reply.Message, hint) {
 			t.Fatalf("name_taken message %q lacks %q", reply.Message, hint)
 		}
@@ -117,11 +117,45 @@ func TestJoinByNameAfterAdminApprovalIssuesASecondDevice(t *testing.T) {
 	}
 }
 
-func TestJoinByADeletedNameIsRefused(t *testing.T) {
+func TestJoinByNameNeverClaimsARosterRowWithAnEmail(t *testing.T) {
 	app, sessionID := openNameSession(t)
-	apptest.Save(t, app, "participants", map[string]any{"session": sessionID, "display_name": "Eve", "name_key": "eve", "deleted": true})
-	if reply := joinByName(t, app, "EVE"); reply.status != http.StatusConflict || reply.Error != api.ErrDeleted {
+	row := apptest.Save(t, app, "participants", map[string]any{"session": sessionID, "email": "ada@example.com", "display_name": "Ada Lovelace", "name_key": "ada lovelace"})
+	for _, approved := range []bool{false, true} {
+		if approved {
+			row.Set("device_approved_until", api.Clock().Add(api.LinkCodeTTL))
+			if err := app.Save(row); err != nil {
+				t.Fatal(err)
+			}
+		}
+		reply := joinByName(t, app, "ada lovelace")
+		if reply.status != http.StatusConflict || reply.Error != api.ErrNameTaken || reply.DeviceToken != "" {
+			t.Fatalf("approved=%v: name join of a roster row with an email = %+v", approved, reply)
+		}
+		if !strings.Contains(reply.Message, "agentmark join --email") {
+			t.Fatalf("message %q does not point to the email join", reply.Message)
+		}
+	}
+	fresh, err := app.FindRecordById("participants", row.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !fresh.GetDateTime("claimed_at").IsZero() {
+		t.Fatal("a name join claimed a roster row that has an email")
+	}
+	if count, _ := app.CountRecords("devices", dbx.HashExp{"participant": row.Id}); count != 0 {
+		t.Fatalf("devices issued for the roster row = %d", count)
+	}
+}
+
+func TestJoinByANameHeldOnlyByADeletedParticipantIsRefusedPlainly(t *testing.T) {
+	app, sessionID := openNameSession(t)
+	apptest.Save(t, app, "participants", map[string]any{"session": sessionID, "display_name": "", "name_key": "eve", "deleted": true})
+	reply := joinByName(t, app, "EVE")
+	if reply.status != http.StatusConflict || reply.Error != api.ErrNameTaken || reply.DeviceToken != "" {
 		t.Fatalf("join of a deleted name = %+v", reply)
+	}
+	if !strings.Contains(reply.Message, "not available in this session") || strings.Contains(reply.Message, "deleted") {
+		t.Fatalf("message %q should say the name is not available, without mentioning a deletion", reply.Message)
 	}
 }
 
@@ -168,14 +202,22 @@ func TestJoinByNameKeepsSessionAndCodeChecks(t *testing.T) {
 	}
 }
 
-func TestNameJoinFailuresCountTowardTheJoinLimit(t *testing.T) {
+func TestNameTakenDoesNotCountTowardTheJoinLimit(t *testing.T) {
 	app, _ := openNameSession(t)
-	joinByName(t, app, "Ada")
-	for range api.JoinFailureLimit {
-		joinByName(t, app, "Ada")
+	joinByName(t, app, "Tom")
+	for range api.JoinFailureLimit + 1 {
+		if reply := joinByName(t, app, "tom"); reply.Error != api.ErrNameTaken {
+			t.Fatalf("repeat join of a taken name = %+v", reply)
+		}
 	}
-	if reply := joinByName(t, app, "Someone New"); reply.status != http.StatusTooManyRequests {
-		t.Fatalf("after %d name_taken answers the next join = %+v", api.JoinFailureLimit, reply)
+	if reply := joinByName(t, app, "Tom B."); reply.status != http.StatusOK {
+		t.Fatalf("after many name_taken answers from one IP the next join = %+v", reply)
+	}
+	for range api.JoinFailureLimit {
+		joinWith(t, app, map[string]string{"code": nameJoinCode, "email": "nobody@example.com"})
+	}
+	if reply := joinByName(t, app, "Tom C."); reply.status != http.StatusTooManyRequests {
+		t.Fatalf("unknown emails still count toward the limit, got %+v", reply)
 	}
 }
 

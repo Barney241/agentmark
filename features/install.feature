@@ -27,9 +27,9 @@ Feature: Install and onboarding
       | darwin | arm64 |
 
   Scenario: Install with a name joins without a prompt
-    When I run "curl -fsSL https://am.example.com/install.sh | sh -s BRNO-7K2Q Ada Lovelace"
+    When I run "curl -fsSL https://am.example.com/install.sh | sh -s BRNO-7K2Q Grace Hopper"
     Then "agentmark" is installed
-    And I am joined as "Ada Lovelace" without being asked anything
+    And I am joined as "Grace Hopper" without being asked anything
 
   Scenario: A name with spaces and an apostrophe arrives as one name
     When I run "curl -fsSL https://am.example.com/install.sh | sh -s BRNO-7K2Q 'Mary  O'\''Brien'"

@@ -163,36 +163,53 @@ func (a joinAttempt) byName(session *core.Record, name string) error {
 		return fail(e, http.StatusConflict, refused.code, refused.message)
 	}
 	var claim deviceClaim
-	deleted := false
+	blocked := ""
 	err := e.App.RunInTransaction(func(tx core.App) error {
 		participant, err := ParticipantByName(tx, session.Id, name)
 		switch {
 		case errors.Is(err, sql.ErrNoRows):
 			participant, err = newNamedParticipant(tx, session.Id, name)
-		case err == nil && participant.GetBool("deleted"):
-			deleted = true
+		case err != nil:
+			return err
+		case participant.GetBool("deleted"):
+			blocked = nameUnavailableMessage(name)
+			return nil
+		case participant.GetString("email") != "":
+			blocked = rosterNameMessage(name, session.GetString("code"))
 			return nil
 		}
 		if err != nil {
 			return err
 		}
 		claim, err = claimDevice(tx, participant, a.deviceName)
+		if err == nil && !claim.granted() {
+			blocked = nameTakenMessage(name)
+		}
 		return err
 	})
 	switch {
 	case err != nil:
 		return e.InternalServerError("", err)
-	case deleted:
-		return fail(e, http.StatusConflict, ErrDeleted, "this name was deleted from the session and cannot join again")
-	case !claim.granted():
-		return a.failed(http.StatusConflict, ErrNameTaken, nameTakenMessage(name))
+	case blocked != "":
+		return fail(e, http.StatusConflict, ErrNameTaken, blocked)
 	}
 	return joined(e, session, claim)
 }
 
+const pickAnotherName = "Pick another name, for example add your surname initial."
+
 func nameTakenMessage(name string) string {
-	return "someone in this session already joined as \"" + name + "\". Pick another name, for example add your surname initial. " +
-		"If that is you on another machine, run `agentmark link` there instead."
+	return "someone in this session already joined as \"" + name + "\". " + pickAnotherName + " " +
+		"If that is you, run `agentmark link` on the machine you joined from, or ask the organizer to approve this device."
+}
+
+func rosterNameMessage(name, code string) string {
+	return "\"" + name + "\" is on this session's roster with an email. " +
+		"If that is you, join with your roster email: agentmark join --email <your roster email> " + code + ". Otherwise: " + pickAnotherName
+}
+
+func nameUnavailableMessage(name string) string {
+	return "the name \"" + name + "\" is not available in this session. " + pickAnotherName
 }
 
 type refusal struct {

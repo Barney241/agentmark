@@ -283,7 +283,7 @@ func (w *world) runInstallCommand(command string) error {
 		return nil
 	}
 	for _, container := range installContainers {
-		run, err := iw.runInContainer(container.name, container.image, container.prepare, container.display, command)
+		run, err := iw.runInContainer(container.name, container.image, container.prepare, container.email, command)
 		if err != nil {
 			return err
 		}
@@ -337,7 +337,7 @@ func (iw *installWorld) runOnHost(command string) (installRun, error) {
 	cmd.Env = iw.hostEnv()
 	cmd.Dir = iw.home
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	run, err := iw.converse(cmd, rosterName)
+	run, err := iw.converse(cmd, iw.rosterEmail)
 	run.where = "host"
 	run.binDir = iw.effectiveBinDir()
 	if sum, sumErr := fileSHA256(filepath.Join(run.binDir, "agentmark")); sumErr == nil {

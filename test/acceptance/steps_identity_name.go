@@ -19,6 +19,8 @@ func (w *world) registerNameJoin(sc *godog.ScenarioContext) {
 	sc.Step(`^someone joins "([^"]*)" by name as "([^"]*)" from laptop B$`, w.joinByNameFromLaptopB)
 	sc.Step(`^they get 409 "name_taken" with a hint to add a surname initial or run "agentmark link"$`, w.nameTakenWithHint)
 	sc.Step(`^no device token is issued for laptop B$`, w.laptopBHasNoToken)
+	sc.Step(`^they get 409 "name_taken" with a hint to join with "([^"]*)"$`, w.nameTakenWithEmailHint)
+	sc.Step(`^the roster row "([^"]*)" is still unclaimed$`, w.rosterRowUnclaimed)
 	sc.Step(`^the organizer pre-loaded the name "([^"]*)" with no email$`, w.preloadName)
 	sc.Step(`^I join "([^"]*)" by name as "([^"]*)"$`, w.joinByNameViaAPI)
 	sc.Step(`^I get 200 and a device token$`, w.joinIssuedToken)
@@ -108,6 +110,32 @@ func (w *world) nameTakenWithHint() error {
 	out := l.result.output()
 	if l.result.code == 0 || !strings.Contains(out, "surname initial") || !strings.Contains(out, "agentmark link") {
 		return fmt.Errorf("CLI exit %d, output %q", l.result.code, out)
+	}
+	return nil
+}
+
+func (w *world) nameTakenWithEmailHint(hint string) error {
+	l := w.loop()
+	if l.response.status != http.StatusConflict || l.response.field("error") != "name_taken" {
+		return fmt.Errorf("join answered %d %s", l.response.status, l.response.body)
+	}
+	if out := l.result.output(); l.result.code == 0 || !strings.Contains(out, hint) {
+		return fmt.Errorf("CLI exit %d, output %q", l.result.code, out)
+	}
+	return nil
+}
+
+func (w *world) rosterRowUnclaimed(email string) error {
+	record, err := w.app.FindFirstRecordByFilter("participants", "session = {:s} && email = {:e}", dbx.Params{"s": w.loop().session.Id, "e": email})
+	if err != nil {
+		return err
+	}
+	if !record.GetDateTime("claimed_at").IsZero() {
+		return fmt.Errorf("%s was claimed at %v", email, record.GetDateTime("claimed_at"))
+	}
+	devices, err := w.app.CountRecords("devices", dbx.HashExp{"participant": record.Id})
+	if err != nil || devices != 0 {
+		return fmt.Errorf("%s has %d devices, %v", email, devices, err)
 	}
 	return nil
 }
