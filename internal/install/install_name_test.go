@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -20,19 +21,18 @@ import (
 )
 
 const (
-	fakeArchive    = "agentmark_0.3.0_linux_amd64.tar.gz"
 	recordingAgent = "#!/bin/sh\nprintf '%s\\n' \"$@\" > \"$AGENTMARK_ARGS_FILE\"\n"
 )
 
-func fakeRelease(t *testing.T) string {
+func fakeRelease(t *testing.T, setup installSetup) string {
 	t.Helper()
 	var archive bytes.Buffer
 	zipped := gzip.NewWriter(&archive)
 	tarball := tar.NewWriter(zipped)
-	if err := tarball.WriteHeader(&tar.Header{Name: "agentmark", Mode: 0o755, Size: int64(len(recordingAgent))}); err != nil {
+	if err := tarball.WriteHeader(&tar.Header{Name: "agentmark", Mode: 0o755, Size: int64(len(setup.agent))}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tarball.Write([]byte(recordingAgent)); err != nil {
+	if _, err := tarball.Write(setup.agent); err != nil {
 		t.Fatal(err)
 	}
 	if err := tarball.Close(); err != nil {
@@ -42,9 +42,10 @@ func fakeRelease(t *testing.T) string {
 		t.Fatal(err)
 	}
 	sum := sha256.Sum256(archive.Bytes())
+	name := "agentmark_0.3.0_" + setup.goos + "_" + setup.goarch + ".tar.gz"
 	assets := map[string][]byte{
-		"/v0.3.0/" + fakeArchive: archive.Bytes(),
-		"/v0.3.0/checksums.txt":  []byte(hex.EncodeToString(sum[:]) + "  " + fakeArchive + "\n"),
+		"/v0.3.0/" + name:       archive.Bytes(),
+		"/v0.3.0/checksums.txt": []byte(hex.EncodeToString(sum[:]) + "  " + name + "\n"),
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		body, ok := assets[r.URL.Path]
@@ -62,11 +63,33 @@ type installRun struct {
 	output   string
 	joinArgs []string
 	cwd      string
+	err      error
+}
+
+type installSetup struct {
+	agent     []byte
+	publicURL string
+	goos      string
+	goarch    string
+}
+
+func (s installSetup) uname() string {
+	kernel := map[string]string{"linux": "Linux", "darwin": "Darwin"}[s.goos]
+	return kernel + " " + s.goarch
 }
 
 func runInstall(t *testing.T, args ...string) installRun {
 	t.Helper()
-	script, err := install.Render(config.Config{PublicURL: "https://am.example.com", Version: "0.3.0"})
+	run := installWith(t, installSetup{agent: []byte(recordingAgent), publicURL: "https://am.example.com", goos: "linux", goarch: "amd64"}, args...)
+	if run.err != nil {
+		t.Fatalf("install %q: %v\n%s", args, run.err, run.output)
+	}
+	return run
+}
+
+func installWith(t *testing.T, setup installSetup, args ...string) installRun {
+	t.Helper()
+	script, err := install.Render(config.Config{PublicURL: setup.publicURL, Version: "0.3.0"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -78,16 +101,13 @@ func runInstall(t *testing.T, args ...string) installRun {
 	cmd.Env = []string{
 		"PATH=" + os.Getenv("PATH"),
 		"HOME=" + home,
-		"AGENTMARK_INSTALL_UNAME=Linux x86_64",
-		"AGENTMARK_DOWNLOAD_BASE=" + fakeRelease(t),
+		"AGENTMARK_INSTALL_UNAME=" + setup.uname(),
+		"AGENTMARK_DOWNLOAD_BASE=" + fakeRelease(t, setup),
 		"AGENTMARK_ARGS_FILE=" + argsFile,
 	}
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
 	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("install %q: %v\n%s", args, err, out)
-	}
-	run := installRun{output: string(out), cwd: cwd}
+	run := installRun{output: string(out), cwd: cwd, err: err}
 	if recorded, err := os.ReadFile(argsFile); err == nil {
 		run.joinArgs = strings.Split(strings.TrimSuffix(string(recorded), "\n"), "\n")
 	}
@@ -128,4 +148,40 @@ func TestInstallWithoutATerminalOrNamePrintsTheJoinCommand(t *testing.T) {
 	if run.joinArgs != nil || !strings.Contains(run.output, "Run: agentmark join --server https://am.example.com BRNO-7K2Q") {
 		t.Fatalf("join args %q output:\n%s", run.joinArgs, run.output)
 	}
+}
+
+func TestInstallKeepsTheCLIWhenTheNamedJoinFails(t *testing.T) {
+	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
+		t.Skip("install.sh supports Linux and macOS only")
+	}
+	agent := buildAgentmark(t)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/api/am/version" {
+			_, _ = w.Write([]byte(`{"server":"dev","min_cli":"0.0.0"}`))
+			return
+		}
+		w.WriteHeader(http.StatusConflict)
+		_, _ = w.Write([]byte(`{"error":"name_taken","message":"someone in this session already joined as \"Tom\". Pick another name."}`))
+	}))
+	t.Cleanup(server.Close)
+	run := installWith(t, installSetup{agent: agent, publicURL: server.URL, goos: runtime.GOOS, goarch: runtime.GOARCH}, "BRNO-7K2Q", "Tom")
+	retry := "agentmark join --server " + server.URL + " --name '<your name>' BRNO-7K2Q"
+	if run.err == nil || !strings.Contains(run.output, `already joined as "Tom"`) || !strings.Contains(run.output, "agentmark is installed") || !strings.Contains(run.output, retry) {
+		t.Fatalf("err=%v output:\n%s", run.err, run.output)
+	}
+}
+
+func buildAgentmark(t *testing.T) []byte {
+	t.Helper()
+	binary := filepath.Join(t.TempDir(), "agentmark")
+	build := exec.Command("go", "build", "-o", binary, "github.com/Barney241/agentmark/cmd/agentmark")
+	build.Env = append(os.Environ(), "CGO_ENABLED=0")
+	if out, err := build.CombinedOutput(); err != nil {
+		t.Fatalf("build agentmark: %v\n%s", err, out)
+	}
+	agent, err := os.ReadFile(binary)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return agent
 }
