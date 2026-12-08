@@ -100,28 +100,12 @@ func Run(ctx context.Context, cfg Config, solver Solver) (Outcome, error) {
 	if len(taskIDs) == 0 {
 		return outcome, errors.New("no tasks to run")
 	}
-	pack := filepath.Join(cfg.WorkRoot, "pack")
-	if err := StagePack(cfg.TasksDir, pack, taskIDs); err != nil {
-		return outcome, err
-	}
-	examples := filepath.Join(cfg.WorkRoot, "examples")
-	if err := os.MkdirAll(examples, 0o755); err != nil {
-		return outcome, err
-	}
-	server, err := StartServer(ctx, ServerConfig{
-		Binary: cfg.Binaries.Server, DataDir: filepath.Join(cfg.WorkRoot, "pb_data"), TasksDir: pack, ExamplesDir: examples, Env: cfg.ServerEnv,
-	})
+	server, stop, err := startPackServer(ctx, cfg, taskIDs)
 	if err != nil {
 		return outcome, err
 	}
-	defer func() {
-		server.Stop()
-		if cfg.Log != nil {
-			_ = os.WriteFile(filepath.Join(cfg.WorkRoot, "agentmarkd.log"), []byte(server.Log()), 0o644)
-		}
-	}()
+	defer stop()
 	outcome.ServerURL = server.URL
-	cfg.logf("agentmarkd up at %s (pack %s)", server.URL, strings.Join(taskIDs, ", "))
 	err = drive(ctx, cfg, solver, server, taskIDs, &outcome)
 	if err != nil {
 		err = fmt.Errorf("%w\n--- agentmarkd log tail ---\n%s", err, tail(server.Log(), 60))
@@ -129,44 +113,84 @@ func Run(ctx context.Context, cfg Config, solver Solver) (Outcome, error) {
 	return outcome, err
 }
 
-func drive(ctx context.Context, cfg Config, solver Solver, server *Server, taskIDs []string, outcome *Outcome) error {
+func startPackServer(ctx context.Context, cfg Config, taskIDs []string) (*Server, func(), error) {
+	pack := filepath.Join(cfg.WorkRoot, "pack")
+	if err := StagePack(cfg.TasksDir, pack, taskIDs); err != nil {
+		return nil, nil, err
+	}
+	examples := filepath.Join(cfg.WorkRoot, "examples")
+	if err := os.MkdirAll(examples, 0o755); err != nil {
+		return nil, nil, err
+	}
+	server, err := StartServer(ctx, ServerConfig{
+		Binary: cfg.Binaries.Server, DataDir: filepath.Join(cfg.WorkRoot, "pb_data"), TasksDir: pack, ExamplesDir: examples, Env: cfg.ServerEnv,
+	})
+	if err != nil {
+		return nil, nil, err
+	}
+	stop := func() {
+		server.Stop()
+		if cfg.Log != nil {
+			_ = os.WriteFile(filepath.Join(cfg.WorkRoot, "agentmarkd.log"), []byte(server.Log()), 0o644)
+		}
+	}
+	cfg.logf("agentmarkd up at %s (pack %s)", server.URL, strings.Join(taskIDs, ", "))
+	return server, stop, nil
+}
+
+type startedSession struct {
+	Admin       *Admin
+	Session     SessionView
+	Participant *Participant
+	Status      client.Status
+}
+
+func startSession(ctx context.Context, cfg Config, server *Server, taskIDs []string) (startedSession, error) {
+	var started startedSession
 	admin, err := LoginAdmin(ctx, server.URL)
 	if err != nil {
-		return err
+		return started, err
 	}
 	session, err := admin.CreateSession(ctx, map[string]any{
 		"title": "e2e " + strings.Join(taskIDs, " "), "n_tasks": len(taskIDs), "time_box_min": sessionTimeBoxMin,
 		"seed": "e2e", "public_board": true,
 	})
 	if err != nil {
-		return err
+		return started, err
 	}
-	outcome.SessionCode, outcome.SessionID = session.Code, session.ID
+	started.Admin, started.Session = admin, session
 	if err := admin.Act(ctx, session.ID, "open"); err != nil {
-		return err
+		return started, err
 	}
 	participant, err := NewParticipant(cfg.Binaries.CLI, server.URL, filepath.Join(cfg.WorkRoot, "participant"))
 	if err != nil {
-		return err
+		return started, err
 	}
+	started.Participant = participant
 	if err := admin.Roster(ctx, session.ID, participant.Email, participant.Name); err != nil {
-		return err
+		return started, err
 	}
 	if err := participant.Join(ctx, session.Code); err != nil {
-		return err
+		return started, err
 	}
-	started, err := participant.Start(ctx)
+	result, err := participant.Start(ctx)
+	if err != nil {
+		return started, err
+	}
+	cfg.logf("agentmark start:\n%s", strings.TrimSpace(result.Stdout))
+	if started.Status, err = participant.Status(ctx); err != nil {
+		return started, err
+	}
+	return started, sameTasks(started.Status, taskIDs)
+}
+
+func drive(ctx context.Context, cfg Config, solver Solver, server *Server, taskIDs []string, outcome *Outcome) error {
+	started, err := startSession(ctx, cfg, server, taskIDs)
+	outcome.SessionCode, outcome.SessionID = started.Session.Code, started.Session.ID
 	if err != nil {
 		return err
 	}
-	cfg.logf("agentmark start:\n%s", strings.TrimSpace(started.Stdout))
-	status, err := participant.Status(ctx)
-	if err != nil {
-		return err
-	}
-	if err := sameTasks(status, taskIDs); err != nil {
-		return err
-	}
+	admin, session, participant, status := started.Admin, started.Session, started.Participant, started.Status
 	solvings := make([]Solving, 0, len(status.Tasks))
 	for _, task := range status.Tasks {
 		checkout, err := participant.Checkout(ctx, session.Code, task)
