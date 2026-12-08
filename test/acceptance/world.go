@@ -40,6 +40,7 @@ type world struct {
 	site         *webWorld
 	scoring      scoringState
 	peers        peerState
+	lookup       lookupState
 	calibration  calibrationState
 	grading      gradingState
 	mockState    *mocksWorld
@@ -79,6 +80,7 @@ func (w *world) register(sc *godog.ScenarioContext) {
 	w.registerWeb(sc)
 	w.registerScoring(sc)
 	w.registerScoringPeers(sc)
+	w.registerSolutionLookup(sc)
 	w.registerCalibration(sc)
 	w.registerInstall(sc)
 	w.registerJudge(sc)
