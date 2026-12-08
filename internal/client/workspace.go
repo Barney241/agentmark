@@ -57,7 +57,10 @@ type Workspace struct {
 }
 
 func (w Workspace) Materialize(ctx context.Context, tasks []StartTask) ([]Materialized, error) {
-	root := SessionDir(w.Base, w.Code)
+	root, err := filepath.Abs(SessionDir(w.Base, w.Code))
+	if err != nil {
+		return nil, err
+	}
 	if err := os.MkdirAll(root, 0o755); err != nil {
 		return nil, err
 	}
