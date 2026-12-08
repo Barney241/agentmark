@@ -160,8 +160,8 @@ func runRecord(ctx context.Context, args []string) error {
 	defer judge.Close()
 	cfg.ServerEnv = judge.Env
 	cfg.NoJudge = c.judge == harness.JudgeNone
-	staging := *out + ".recording"
-	defer os.RemoveAll(staging)
+	staging := filepath.Join(filepath.Dir(*out), recordingDir, filepath.Base(*out))
+	defer os.RemoveAll(filepath.Dir(staging))
 	recorder := &harness.Recorder{
 		TaskID: *task, Run: *run, OutDir: staging, ClaudeBin: *claude, Model: *model, BudgetUSD: *budget,
 		APIKeyFile: *keyFile, JudgeDir: judge.RecordedDir(), Log: logf,
@@ -176,6 +176,8 @@ func runRecord(ctx context.Context, args []string) error {
 	}
 	return replaceDir(staging, *out)
 }
+
+const recordingDir = ".recording"
 
 func replaceDir(from, to string) error {
 	if err := os.RemoveAll(to); err != nil {

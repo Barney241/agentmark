@@ -842,6 +842,7 @@ func (w *world) privateFixtures() error {
 	err = w.withT(func(t *testingT) {
 		for _, id := range privateStandIns {
 			packtest.CopyExample(t, s.private.tasks, id)
+			packtest.Replace(t, filepath.Join(s.private.tasks, id), "brief.md", "# HELLO-1", "# "+id)
 			dir := filepath.Join(fixturesRoot, id, fx.Meta.Run)
 			packtest.CopyTree(t, fx.Dir, dir)
 			packtest.Replace(t, dir, fixture.MetaFile, `"task_id": "`+packtest.ExampleTaskID+`"`, `"task_id": "`+id+`"`)
@@ -955,7 +956,10 @@ func liveWorkflowRuns() error {
 	return inputsOnlyReachShellThroughEnv(liveWorkflow)
 }
 
-var envFromInput = regexp.MustCompile(`^\s+[A-Z_]+: \$\{\{ inputs\.[a-z_]+ \}\}$`)
+var (
+	envFromInput  = regexp.MustCompile(`^\s+[A-Z_]+: \$\{\{ inputs\.[a-z_]+ \}\}$`)
+	inputInterpol = regexp.MustCompile(`\$\{\{[^}]*\binputs\b`)
+)
 
 func inputsOnlyReachShellThroughEnv(rel string) error {
 	text, err := readWorkflow(rel)
@@ -964,7 +968,7 @@ func inputsOnlyReachShellThroughEnv(rel string) error {
 	}
 	for line := range strings.Lines(text) {
 		line = strings.TrimRight(line, "\n")
-		if strings.Contains(line, "${{ inputs.") && !envFromInput.MatchString(line) {
+		if inputInterpol.MatchString(line) && !envFromInput.MatchString(line) {
 			return fmt.Errorf("%s interpolates an input outside env: %s", rel, strings.TrimSpace(line))
 		}
 	}
