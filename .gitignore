@@ -7,3 +7,5 @@ secrets/*
 !secrets/README.md
 /agentmark-tasks/
 .recording/
+/result
+/result-*

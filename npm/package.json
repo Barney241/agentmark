@@ -1,0 +1,34 @@
+{
+  "name": "@barney241/agentmark",
+  "version": "0.0.0",
+  "description": "Runs the agentmark participant CLI: downloads the matching GitHub release binary, verifies its SHA-256 and caches it",
+  "license": "UNLICENSED",
+  "homepage": "https://github.com/Barney241/agentmark#install-the-cli-participants",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Barney241/agentmark.git",
+    "directory": "npm"
+  },
+  "bin": {
+    "agentmark": "bin/agentmark.js"
+  },
+  "files": [
+    "bin",
+    "lib"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "os": [
+    "linux",
+    "darwin",
+    "win32"
+  ],
+  "cpu": [
+    "x64",
+    "arm64"
+  ],
+  "scripts": {
+    "test": "node --test"
+  }
+}

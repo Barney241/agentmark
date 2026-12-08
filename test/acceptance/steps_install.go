@@ -94,7 +94,7 @@ func (w *world) registerInstall(sc *godog.ScenarioContext) {
 	sc.Step(`^I run "(curl -fsSL [^"]*)"$`, w.runInstallCommand)
 	sc.Step(`^the archive "([^"]*)" is downloaded and its SHA-256 matches checksums.txt$`, w.archiveDownloadedAndVerified)
 	sc.Step(`^"agentmark" is installed to "([^"]*)"$`, w.installedTo)
-	sc.Step(`^"agentmark join --server ([^ ]+) ([A-Z0-9-]+) </dev/tty" starts and asks for my roster email on the terminal$`, w.joinAsksForEmail)
+	sc.Step(`^"agentmark join --server ([^ ]+) ([A-Z0-9-]+)(?: </dev/tty)?" starts and asks for my roster email on the terminal$`, w.joinAsksForEmail)
 	sc.Step(`^"agentmark" is installed$`, w.installedToDefault)
 	sc.Step(`^no join is attempted$`, w.noJoinAttempted)
 	sc.Step(`^the script prints "([^"]*)"$`, w.scriptPrints)
@@ -120,6 +120,7 @@ func (w *world) registerInstall(sc *godog.ScenarioContext) {
 	sc.Step(`^git is not installed$`, w.gitNotInstalled)
 	sc.Step(`^I run "agentmark start"$`, w.runStartWithoutGit)
 	sc.Step(`^it exits non-zero with "([^"]*)" and makes no server call that starts the clock$`, w.exitsWithoutStartingClock)
+	w.registerInstallNpm(sc)
 }
 
 func (w *world) installServerAt(publicURL string) error {

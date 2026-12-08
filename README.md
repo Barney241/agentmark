@@ -42,7 +42,16 @@ curl -fsSL https://<server>/install.sh | sh -s <JOIN-CODE>
 
 The script comes from your agentmark server with its URL and release version baked in. It picks the archive for your OS and CPU (linux or macOS, amd64 or arm64) from [GitHub Releases](https://github.com/Barney241/agentmark/releases), checks its SHA-256 against `checksums.txt`, installs to `~/.local/bin` (or `$AGENTMARK_BIN_DIR`), and runs `agentmark join`, which asks for your roster email on the terminal. Without a code, or without a terminal (CI), it prints the join command instead. If the install dir is not on your `PATH`, it prints the `export PATH=…` line to add.
 
-On Windows, download `agentmark_<version>_windows_amd64.zip` from the release and run `agentmark.exe join --server https://<server> <JOIN-CODE>`.
+### Other ways to install
+
+Each of these works on linux and macOS. Then run `agentmark join --server https://<server> <JOIN-CODE>`; it asks who you are on the terminal.
+
+- **Nix** (flakes): `nix run github:Barney241/agentmark -- join --server https://<server> <JOIN-CODE>` runs it once; `nix shell github:Barney241/agentmark` puts `agentmark` on your `PATH`. This builds from source and prints its version as `dev (<commit>)`.
+- **npx** (Node.js 18 or newer): `npx @barney241/agentmark join --server https://<server> <JOIN-CODE>`. The package downloads the release binary for your OS and CPU, checks its SHA-256 against `checksums.txt`, caches it per version in your user cache directory, and runs it.
+- **Go** (1.27 or newer): `go install github.com/Barney241/agentmark/cmd/agentmark@latest` installs to `$(go env GOPATH)/bin`.
+- **Release binary**: download `agentmark_<version>_<os>_<arch>.tar.gz` (`.zip` on Windows) from [GitHub Releases](https://github.com/Barney241/agentmark/releases), check it against `checksums.txt`, unpack it and put `agentmark` on your `PATH`. On Windows run `agentmark.exe join --server https://<server> <JOIN-CODE>`.
+
+Working on agentmark itself: `nix develop` gives a shell with Go, make, git and the docker client.
 
 `git` is required for `agentmark start`. If the server needs a newer CLI, every command says so; rerun the install line.
 
