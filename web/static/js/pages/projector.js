@@ -1,7 +1,7 @@
 import { h, $, meta, replace, s } from "../lib/dom.js";
 import { score as fmtScore, money } from "../lib/format.js";
 import { client, LiveView } from "../lib/live.js";
-import { initTheme, flip, reducedMotion } from "../lib/ui.js";
+import { initTheme, flip } from "../lib/ui.js";
 import { loadBoardMeta, loadBoard, subscribeBoard, sortRows, rowSignal, feedSentence, feedInfo, countdownText, remaining, joinCommand, liveSpend, spendLabel } from "../lib/session.js";
 
 initTheme({ shortcut: true });
@@ -77,7 +77,6 @@ function renderTicker() {
   });
   if (!items.length) items.push(h("span", { class: "ticker-item" }, "Joins, submissions and grades will appear here."));
   const track = h("div", { class: "ticker-track" }, items);
-  if (!reducedMotion()) track.style.animationDuration = Math.max(30, items.length * 7) + "s";
   replace(view.ticker, track);
 }
 

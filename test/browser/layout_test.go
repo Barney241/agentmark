@@ -38,9 +38,69 @@ func TestPagesFitAPhoneWithoutSideScroll(t *testing.T) {
 				wide, _ := chromedp.Run(ctx, chromedp.Evaluate[[]string](widestElements))
 				t.Errorf("%s scrolls sideways at %d px: content is %d px wide; widest: %v", p.path, phoneWidth, width, wide)
 			}
+			if p.admin {
+				return
+			}
+			cut, err := chromedp.Run(ctx, chromedp.Evaluate[[]string](truncatedText))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(cut) > 0 {
+				t.Errorf("%s cuts text off at %d px: %v", p.path, phoneWidth, cut)
+			}
 		})
 	}
 }
+
+const truncatedText = `[...document.querySelectorAll("main *")]
+  .filter((el) => getComputedStyle(el).textOverflow === "ellipsis" && el.scrollWidth > el.clientWidth + 1)
+  .map((el) => el.className + ": " + el.textContent.trim().slice(0, 40))`
+
+func TestProjectorFitsTheScreen(t *testing.T) {
+	s := startSite(t)
+	ctx := newBrowser(t)
+	for _, size := range [][2]int64{{1280, 800}, {1920, 1080}} {
+		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
+			if err := chromedp.Do(ctx, viewport(size[0], size[1], true), chromedp.Navigate(s.server.URL+"/s/"+devseed.WorkshopCode+"/projector"), chromedp.WaitVisible(`.proj-row`), settle()); err != nil {
+				t.Fatal(err)
+			}
+			overflow, err := chromedp.Run(ctx, chromedp.Evaluate[int](`document.documentElement.scrollHeight - window.innerHeight`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if overflow > 0 {
+				parts, _ := chromedp.Run(ctx, chromedp.Evaluate[[]string](`[...document.querySelectorAll("body *")].filter((el) => el.getBoundingClientRect().bottom > window.innerHeight + 1).slice(0, 8).map((el) => el.tagName + "." + el.className + " top=" + Math.round(el.getBoundingClientRect().top) + " bottom=" + Math.round(el.getBoundingClientRect().bottom))`))
+				t.Errorf("projector scrolls vertically by %d px: %v", overflow, parts)
+			}
+			rows, err := chromedp.Run(ctx, chromedp.Evaluate[int](`document.querySelectorAll(".proj-row").length`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if rows != 10 {
+				t.Errorf("projector shows %d rows, want the top 10", rows)
+			}
+			clipped, err := chromedp.Run(ctx, chromedp.Evaluate[[]string](clippedTickerItems))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(clipped) > 0 {
+				t.Errorf("ticker items cut off at the edge: %v", clipped)
+			}
+		})
+	}
+}
+
+const clippedTickerItems = `(() => {
+  const track = document.querySelector(".ticker-track");
+  if (!track) return ["no ticker"];
+  const box = track.getBoundingClientRect();
+  return [...track.children].filter((item) => {
+    const r = item.getBoundingClientRect();
+    const inside = r.left >= box.left - 1 && r.right <= box.right + 1 && r.top >= box.top - 1 && r.bottom <= box.bottom + 1;
+    const outside = r.top >= box.bottom - 1;
+    return !inside && !outside;
+  }).map((item) => item.textContent.trim().slice(0, 40));
+})()`
 
 func TestThemeToggleSwitchesAndSurvivesReload(t *testing.T) {
 	s := startSite(t)
