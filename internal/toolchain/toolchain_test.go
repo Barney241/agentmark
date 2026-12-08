@@ -109,11 +109,32 @@ func TestHintsComeFromOneTable(t *testing.T) {
 	if newer := HintFor(Requirement{Tool: "node", MinVersion: "26"}); newer.Linux[1].Command != "fnm install 26" {
 		t.Fatalf("node 26 hint %+v", newer.Linux)
 	}
+	if path := node.MacOS[1].Command; path != `echo 'export PATH="$(brew --prefix node@24)/bin:$PATH"' >> ~/.zshrc` {
+		t.Fatalf("node PATH step %q", path)
+	}
 	goHint := HintFor(Requirement{Tool: "go", MinVersion: "1.27"})
-	if goHint.MacOS[0].Command != "brew install go" || !strings.Contains(goHint.Linux[0].Text, "go.dev/dl") || goHint.Linux[1].Text != DistroCaveat {
+	if goHint.MacOS[0].Command != "brew install go" || goHint.Linux[0].Command != "curl -fLO https://go.dev/dl/go1.27.0.linux-"+DetectedArch+".tar.gz" {
 		t.Fatalf("go hint %+v", goHint)
 	}
-	if corepack := HintFor(Requirement{Tool: "corepack"}); corepack.MacOS[0].Command != "corepack enable" {
+	onArm := HintOn(Requirement{Tool: "go", MinVersion: "1.27.3"}, "arm64").Linux
+	wantArm := []string{
+		"curl -fLO https://go.dev/dl/go1.27.3.linux-arm64.tar.gz",
+		"sudo rm -rf /usr/local/go && sudo tar -C /usr/local -xzf go1.27.3.linux-arm64.tar.gz",
+		"echo 'export PATH=$PATH:/usr/local/go/bin' >> ~/.bashrc",
+	}
+	for i, want := range wantArm {
+		if onArm[i].Command != want {
+			t.Fatalf("go on arm64 step %d = %q", i, onArm[i].Command)
+		}
+	}
+	if !strings.HasSuffix(onArm[3].Text, DistroCaveat) {
+		t.Fatalf("go caveat missing: %+v", onArm)
+	}
+	if anyGo := HintFor(Requirement{Tool: "go"}); !strings.Contains(anyGo.Linux[0].Text, "go.dev/dl") || anyGo.Linux[0].Command != "" {
+		t.Fatalf("unversioned go hint %+v", anyGo.Linux)
+	}
+	corepack := HintFor(Requirement{Tool: "corepack"})
+	if corepack.MacOS[0].Command != "corepack enable" || corepack.Linux[0].Command != "corepack enable" || corepack.Linux[1].Command != "sudo corepack enable" {
 		t.Fatalf("corepack hint %+v", corepack)
 	}
 	if unknown := HintFor(Requirement{Tool: "zig"}); unknown.Name != "zig" || !strings.Contains(unknown.Linux[0].Text, "PATH") {

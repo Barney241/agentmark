@@ -2,6 +2,7 @@ package toolchain
 
 import (
 	"context"
+	"os"
 	"os/exec"
 	"runtime"
 	"time"
@@ -28,6 +29,7 @@ func (r Result) Problem() bool { return r.State == Missing || r.State == TooOld 
 
 type System struct {
 	Platform Platform
+	Arch     string
 	LookPath func(name string) (string, error)
 	Output   func(ctx context.Context, path string, args ...string) ([]byte, error)
 }
@@ -37,11 +39,14 @@ func Host() System {
 	if runtime.GOOS == "darwin" {
 		platform = MacOS
 	}
-	return System{Platform: platform, LookPath: exec.LookPath, Output: commandOutput}
+	return System{Platform: platform, Arch: runtime.GOARCH, LookPath: exec.LookPath, Output: commandOutput}
 }
 
 func commandOutput(ctx context.Context, path string, args ...string) ([]byte, error) {
-	return exec.CommandContext(ctx, path, args...).CombinedOutput()
+	probe := exec.CommandContext(ctx, path, args...)
+	probe.Dir = os.TempDir()
+	probe.Env = append(os.Environ(), "GOTOOLCHAIN=local")
+	return probe.CombinedOutput()
 }
 
 func (s System) Check(ctx context.Context, requirements []Requirement) []Result {

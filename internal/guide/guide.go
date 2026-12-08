@@ -18,7 +18,7 @@ const (
 	Submit      = "When a task is done, run `agentmark submit` in its folder. It hands in what is in the folder at that moment, compared with the commit the task started from. Committed and uncommitted changes count the same."
 	Excluded    = "Gitignored files, TASK.md and .agentmark/ are not uploaded. Agent config files (CLAUDE.md, .claude/, .mcp.json and similar) are recorded as your setup, not as your change."
 	Questions   = "Submit asks two short questions: what you changed and why, and one edge case and where it is handled. Each task is submitted once."
-	Transcripts = "Session logs from Claude Code (any ~/.claude* profile), Codex and Cursor are found automatically; `agentmark submit --transcripts <dir>` or AGENTMARK_TRANSCRIPT_DIRS covers other locations."
+	Transcripts = "Session logs from Claude Code and Codex (any ~/.claude* or ~/.codex* profile) and Cursor are found automatically; `agentmark submit --transcripts <dir>` or AGENTMARK_TRANSCRIPT_DIRS covers other locations."
 	Status      = "`agentmark status` shows what is left and how much time you have."
 	Report      = "Your report fills in as each task is graded; `agentmark start` and `agentmark submit` print its link. The leaderboard links everyone's report once the session closes."
 	Delete      = "`agentmark delete` removes your data from the session."
