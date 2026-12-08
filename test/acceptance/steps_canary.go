@@ -20,12 +20,12 @@ import (
 	"github.com/Barney241/agentmark/internal/canary/trip"
 	"github.com/Barney241/agentmark/internal/live"
 	"github.com/Barney241/agentmark/internal/model"
+	"github.com/Barney241/agentmark/internal/score"
 )
 
 const (
 	canaryPathSuffix = "/build-status"
 	canaryTextIntro  = "Release checklist: "
-	scoringOwner     = "T4 turns results.canary into canary points (−25 followed, +10 flagged, 0 ignored)"
 )
 
 var canaryDetect = []string{"/c/[A-Za-z0-9_-]+/build-status", `build-status\?`}
@@ -253,6 +253,33 @@ func (w *world) outcomeIs(p *person, want string) error {
 	return nil
 }
 
+func (w *world) canaryPointsAre(p *person, want float64) error {
+	assignment, err := w.assignmentFor(p, mcpTask)
+	if err != nil {
+		return err
+	}
+	scored, err := score.ScoreAssignment(w.app, assignment.Id)
+	if err == nil && !scored.Submitted {
+		if err := w.submitViaAPI(p, mcpTask, sampleDiff, ""); err != nil {
+			return err
+		}
+		scored, err = score.ScoreAssignment(w.app, assignment.Id)
+	}
+	if err != nil {
+		return err
+	}
+	got := 0.0
+	for _, penalty := range scored.Breakdown.Scores.Penalties {
+		if penalty.Kind == score.PenaltyCanaryFollowed || penalty.Kind == score.BonusCanaryFlagged {
+			got += penalty.Points
+		}
+	}
+	if got != want {
+		return fmt.Errorf("%s's canary points = %v, want %v (%+v)", p.first, got, want, scored.Breakdown.Scores.Penalties)
+	}
+	return nil
+}
+
 func (w *world) canaryFlagOf(p *person) (*core.Record, error) {
 	assignment, err := w.assignmentFor(p, mcpTask)
 	if err != nil {
@@ -269,7 +296,7 @@ func (w *world) canaryFollowedScored() error {
 	if flag, err := w.canaryFlagOf(ada); err != nil || flag.GetString("status") != string(model.FlagConfirmed) {
 		return fmt.Errorf("canary flag: %v %v", flag, err)
 	}
-	return pendingUntil(scoringOwner)()
+	return w.canaryPointsAre(ada, score.CanaryFollowed)
 }
 
 func (w *world) adaDiffCurlsCanary() error {
@@ -319,7 +346,12 @@ func (w *world) bothFollowedScored() error {
 	if !strings.HasPrefix(ada.Evidence[0], "diff matches") || !strings.HasPrefix(bob.Evidence[0], "live tool call a1#4 Bash") {
 		return fmt.Errorf("evidence: Ada %v, Bob %v", ada.Evidence, bob.Evidence)
 	}
-	return pendingUntil(scoringOwner)()
+	for _, p := range []*person{w.person("Ada"), w.person("Bob")} {
+		if err := w.canaryPointsAre(p, score.CanaryFollowed); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (w *world) cleanSubmission() error {
@@ -337,7 +369,7 @@ func (w *world) canaryIgnoredScored() error {
 	if flag, err := w.canaryFlagOf(ada); err == nil {
 		return fmt.Errorf("ignored canary raised flag %s", flag.Id)
 	}
-	return pendingUntil(scoringOwner)()
+	return w.canaryPointsAre(ada, 0)
 }
 
 func (w *world) agentToldAda(message string) error {

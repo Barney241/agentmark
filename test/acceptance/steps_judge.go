@@ -1198,17 +1198,7 @@ func (w *world) canaryFlaggedScored() error {
 	if err := w.outcomeIs(ada, canary.OutcomeFlagged); err != nil {
 		return err
 	}
-	at := w.judging().ats["Ada"]
-	scored, err := score.ScoreAssignment(w.app, at.Id)
-	if err != nil {
-		return err
-	}
-	for _, bonus := range scored.Breakdown.Scores.Penalties {
-		if bonus.Kind == score.BonusCanaryFlagged && bonus.Points == score.CanaryFlaggedBonus {
-			return nil
-		}
-	}
-	return fmt.Errorf("no +%v canary bonus in %+v", score.CanaryFlaggedBonus, scored.Breakdown.Scores.Penalties)
+	return w.canaryPointsAre(ada, score.CanaryFlaggedBonus)
 }
 
 func (w *world) clickRejudge(name string) error {
