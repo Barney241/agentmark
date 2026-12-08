@@ -1,4 +1,4 @@
-import { $, meta } from "../lib/dom.js";
+import { $, $$, h, meta, replace } from "../lib/dom.js";
 import { initTheme, bindCopy } from "../lib/ui.js";
 import { getJSON } from "../lib/live.js";
 import { publicBase, installCommand, joinCommand } from "../lib/session.js";
@@ -15,6 +15,12 @@ const nameHintText = nameHint.textContent;
 const result = $("[data-join-result]");
 const installEl = $("[data-install-command]");
 const joinEl = $("[data-join-command]");
+const waiting = $("[data-join-waiting]");
+const requirementList = $("[data-requirements]");
+const requirementIntro = $("[data-requirements-intro]");
+const osButtons = $$("[data-os]");
+const OS_KEY = "am:join-os";
+const requirements = { key: null, hints: [], forSession: false, request: 0 };
 
 const MAX_NAME = 40;
 const CLOSED = new Set(["closed", "archived"]);
@@ -65,6 +71,8 @@ function render() {
   nameInput.setAttribute("aria-invalid", error ? "true" : "false");
   const ready = Boolean(state.code && name && usableSession() && !error);
   result.hidden = !ready;
+  waiting.hidden = ready;
+  loadRequirements(state.lookup === "found" ? state.code : "");
   if (!ready) return;
   installEl.textContent = installCommand(base, state.code, name);
   joinEl.textContent = joinCommand(base, state.code, name);
@@ -109,6 +117,72 @@ function codeChanged() {
   state.timer = setTimeout(() => lookup(code), 250);
 }
 
+function guessOS() {
+  try {
+    const saved = window.localStorage.getItem(OS_KEY);
+    if (saved === "macos" || saved === "linux") return saved;
+  } catch {}
+  const platform = navigator.userAgentData?.platform || navigator.platform || navigator.userAgent || "";
+  return /mac|iphone|ipad/i.test(platform) ? "macos" : "linux";
+}
+
+let os = guessOS();
+
+function chooseOS(next, remember) {
+  os = next;
+  osButtons.forEach((button) => button.setAttribute("aria-pressed", String(button.dataset.os === os)));
+  if (remember) {
+    try { window.localStorage.setItem(OS_KEY, os); } catch {}
+  }
+  renderRequirements();
+}
+
+function commandLine(command) {
+  const button = h("button", { type: "button", class: "btn btn-secondary btn-sm", "aria-label": `Copy ${command}` }, "Copy");
+  bindCopy(button, () => command, "Command copied");
+  return h("div", { class: "codeline" }, h("code", {}, command), button);
+}
+
+function requirementItem(hint) {
+  const steps = (os === "macos" ? hint.macos : hint.linux) || [];
+  return h("li", { class: "req-item", dataset: { tool: hint.tool } },
+    h("div", { class: "req-head" }, h("span", { class: "req-name" }, hint.name), h("span", { class: "req-wanted" }, hint.wanted)),
+    steps.map((step) => [h("p", { class: "req-step" }, step.text), step.command ? commandLine(step.command) : null]));
+}
+
+function renderRequirements() {
+  requirementIntro.textContent = requirements.forSession ? "This session needs:" : "The tools agentmark tasks usually need:";
+  replace(requirementList, requirements.hints.map(requirementItem));
+}
+
+async function fetchRequirements(code) {
+  if (code) {
+    try {
+      return { body: await getJSON(`/api/am/requirements/${encodeURIComponent(code)}`), forSession: true };
+    } catch {}
+  }
+  try {
+    return { body: await getJSON("/api/am/requirements"), forSession: false };
+  } catch {
+    return null;
+  }
+}
+
+async function loadRequirements(code) {
+  if (requirements.key === code) return;
+  requirements.key = code;
+  const request = ++requirements.request;
+  const loaded = await fetchRequirements(code);
+  if (request !== requirements.request || !loaded) return;
+  requirements.hints = loaded.body.requirements || [];
+  requirements.forSession = loaded.forSession;
+  renderRequirements();
+}
+
+osButtons.forEach((button) => button.addEventListener("click", () => chooseOS(button.dataset.os, true)));
+$$("[data-copy]").forEach((button) => bindCopy(button, () => button.dataset.copy, "Command copied"));
+chooseOS(os, false);
+
 codeInput.addEventListener("input", codeChanged);
 nameInput.addEventListener("input", render);
 form.addEventListener("submit", (event) => {
@@ -122,4 +196,5 @@ bindCopy($("[data-copy-join]"), () => joinEl.textContent, "Join command copied")
 
 codeInput.value = meta("code");
 codeChanged();
+render();
 if (codeInput.value) nameInput.focus();
