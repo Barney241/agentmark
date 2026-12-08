@@ -63,10 +63,7 @@ func runStart(ctx context.Context, env *clicmd.Env, args []string) error {
 			return err
 		}
 	}
-	local := time.Now()
-	deadline := serverClock(local, result.ServerNow, result.Run.Deadline)
-	fmt.Fprintf(env.Stdout, "Deadline %s (%s left). Run `agentmark status` any time.\n",
-		deadline.Format("15:04:05"), formatRemaining(result.Run.Deadline.Sub(result.ServerNow)))
+	fmt.Fprintln(env.Stdout, deadlineLine(time.Now(), result))
 	if result.Run.ReportURL != "" {
 		fmt.Fprintf(env.Stdout, "Your report: %s\n", result.Run.ReportURL)
 	}
@@ -104,5 +101,18 @@ func runSetupPhase(ctx context.Context, env *clicmd.Env, c *client.Client, resul
 		return result, explain(err)
 	}
 	fmt.Fprintln(env.Stdout, "setup finished; your clock is running")
-	return ready, nil
+	return withServerClock(result, ready), nil
+}
+
+func withServerClock(result client.StartResult, status client.Status) client.StartResult {
+	result.ServerNow = status.ServerNow
+	result.Run.StartedAt = status.StartedAt
+	result.Run.Deadline = status.Deadline
+	return result
+}
+
+func deadlineLine(local time.Time, result client.StartResult) string {
+	deadline := serverClock(local, result.ServerNow, result.Run.Deadline)
+	left := max(result.Run.Deadline.Sub(result.ServerNow), 0)
+	return fmt.Sprintf("Deadline %s (%s left). Run `agentmark status` any time.", deadline.Format("15:04:05"), formatRemaining(left))
 }
