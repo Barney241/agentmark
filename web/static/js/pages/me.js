@@ -107,12 +107,20 @@ function nextStep(data) {
   if (!data.run) return waitingText(data.session);
   const scores = data.run.report_url ? "Scores appear here and in your report as grading finishes." : "Scores appear here as grading finishes.";
   const left = data.tasks.filter((t) => ACTIVE.has(t.status));
-  if (!left.length) return `Everything is submitted. ${scores}`;
+  if (!left.length) return `${handedIn(data)} ${scores}`;
   if (sessionClosed(data.session)) return `This session has closed. Tasks you did not submit count as out of time. ${scores}`;
   if (timeIsUp(data.run)) return `Time is up. Tasks you did not submit count as out of time. ${scores}`;
   if (data.run.setting_up) return "Setup time is not counted. Get your environment ready, then work through the tasks below.";
   const working = left.find((t) => t.status === "started") || left[0];
   return `Next: task ${working.position}, ${working.title}. Run agentmark submit in its folder when you are done.`;
+}
+
+function handedIn(data) {
+  const total = data.tasks.length;
+  const missed = data.tasks.filter((t) => t.status === "expired").length;
+  if (!missed) return "Everything is submitted.";
+  if (missed === total) return total === 1 ? "Time ran out before the task was submitted, so it counts as out of time." : `Time ran out before any task was submitted, so all ${total} count as out of time.`;
+  return `You submitted ${total - missed} of ${total}. ${missed === 1 ? "The other task counts" : `The other ${missed} tasks count`} as out of time.`;
 }
 
 function briefLoader(task, body) {
@@ -216,7 +224,8 @@ function renderTasks(data) {
   };
   if (active.length) place(active, view.active);
   else {
-    replace(view.active, h("p", { class: "muted me-empty" }, "Nothing left to do. Well done."));
+    const missed = data.tasks.some((t) => t.status === "expired");
+    replace(view.active, h("p", { class: "muted me-empty" }, missed ? "No tasks left to work on." : "Nothing left to do. Well done."));
   }
   place(done, view.done);
   view.doneSection.hidden = !done.length;

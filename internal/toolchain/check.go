@@ -34,12 +34,20 @@ type System struct {
 	Output   func(ctx context.Context, path string, args ...string) ([]byte, error)
 }
 
+const nixosMarker = "/etc/NIXOS"
+
 func Host() System {
-	platform := Linux
+	return System{Platform: hostPlatform(), Arch: runtime.GOARCH, LookPath: exec.LookPath, Output: commandOutput}
+}
+
+func hostPlatform() Platform {
 	if runtime.GOOS == "darwin" {
-		platform = MacOS
+		return MacOS
 	}
-	return System{Platform: platform, Arch: runtime.GOARCH, LookPath: exec.LookPath, Output: commandOutput}
+	if _, err := os.Stat(nixosMarker); err == nil {
+		return NixOS
+	}
+	return Linux
 }
 
 func commandOutput(ctx context.Context, path string, args ...string) ([]byte, error) {

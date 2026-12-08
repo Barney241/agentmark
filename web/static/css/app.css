@@ -487,6 +487,8 @@ dl, dd { margin: 0; }
 .guide-os-label { font-size: var(--fs-xs); font-weight: 600; color: var(--text-3); }
 .guide-os .seg button { text-transform: none; }
 .req-list { display: grid; gap: var(--s-3); list-style: none; padding: 0; }
+.req-nix { display: grid; gap: var(--s-2); padding: var(--s-3); border: 1px solid var(--border); border-radius: var(--r-2); min-width: 0; }
+.req-nix[hidden] { display: none; }
 .req-item { display: grid; gap: var(--s-2); padding: var(--s-3); border: 1px solid var(--border); border-radius: var(--r-2); min-width: 0; }
 .req-head { display: flex; align-items: baseline; gap: var(--s-2); flex-wrap: wrap; }
 .req-name { font-weight: 600; color: var(--text); }
@@ -678,7 +680,7 @@ main.projector { min-height: 100vh; padding: 3.5vh 4vw 2.5vh; display: flex; fle
 .report-stats { margin-top: var(--s-5); }
 .tcard { padding: 0; overflow: hidden; }
 .tcard + .tcard { margin-top: var(--s-4); }
-.tcard-summary { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.2fr) auto; gap: var(--s-6); padding: var(--s-5); align-items: start; }
+.tcard-summary { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.2fr) 8.5rem; gap: var(--s-6); padding: var(--s-5); align-items: start; }
 .tcard-head { display: grid; gap: var(--s-2); align-content: start; min-width: 0; }
 .tcard-title { font-size: var(--fs-lg); font-weight: 600; }
 .tcard-meta { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }

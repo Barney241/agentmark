@@ -217,7 +217,7 @@ func (w *world) joinPageCarriesCode(code string) error {
 	}
 	body := page.Body.String()
 	publicURL := strings.TrimRight(w.env["AGENTMARK_PUBLIC_URL"], "/")
-	for _, want := range []string{`<meta name="am:code" content="` + code + `">`, `<meta name="am:public-url" content="` + publicURL + `">`, "/static/js/pages/join.js"} {
+	for _, want := range []string{`<meta name="am:code" content="` + code + `">`, `<meta name="am:public-url" content="` + publicURL + `">`, "/assets/" + webfiles.AssetVersion() + "/js/pages/join.js"} {
 		if !strings.Contains(body, want) {
 			return fmt.Errorf("join page lacks %s", want)
 		}

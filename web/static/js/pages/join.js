@@ -19,9 +19,11 @@ const joinEl = $("[data-join-command]");
 const waiting = $("[data-join-waiting]");
 const requirementList = $("[data-requirements]");
 const requirementIntro = $("[data-requirements-intro]");
+const nixSetup = $("[data-requirements-nix]");
 const osButtons = $$("[data-os]");
+const SYSTEMS = new Set(["macos", "linux", "nixos"]);
 const OS_KEY = "am:join-os";
-const requirements = { key: null, hints: [], forSession: false, request: 0 };
+const requirements = { key: null, hints: [], nixos: {}, forSession: false, request: 0 };
 
 const MAX_NAME = 40;
 const CLOSED = new Set(["closed", "archived"]);
@@ -123,7 +125,7 @@ function codeChanged() {
 function guessOS() {
   try {
     const saved = window.localStorage.getItem(OS_KEY);
-    if (saved === "macos" || saved === "linux") return saved;
+    if (SYSTEMS.has(saved)) return saved;
   } catch {}
   const platform = navigator.userAgentData?.platform || navigator.platform || navigator.userAgent || "";
   return /mac|iphone|ipad/i.test(platform) ? "macos" : "linux";
@@ -147,14 +149,27 @@ function commandLine(command) {
 }
 
 function requirementItem(hint) {
-  const steps = (os === "macos" ? hint.macos : hint.linux) || [];
+  const steps = hint[os] || hint.linux || [];
   return h("li", { class: "req-item", dataset: { tool: hint.tool } },
     h("div", { class: "req-head" }, h("span", { class: "req-name" }, hint.name), h("span", { class: "req-wanted" }, hint.wanted)),
     steps.map((step) => [h("p", { class: "req-step" }, step.text), step.command ? commandLine(step.command) : null]));
 }
 
+function renderNixSetup() {
+  const setup = requirements.nixos || {};
+  const show = os === "nixos" && Boolean(setup.shell);
+  nixSetup.hidden = !show;
+  replace(nixSetup, show ? [
+    h("p", { class: "req-step" }, "Everything for this terminal:"),
+    commandLine(setup.shell),
+    h("p", { class: "req-step" }, "To keep them, add them to environment.systemPackages or home.packages and rebuild:"),
+    commandLine(setup.packages),
+  ] : []);
+}
+
 function renderRequirements() {
   requirementIntro.textContent = requirements.forSession ? "This session needs:" : "The tools agentmark tasks usually need:";
+  renderNixSetup();
   replace(requirementList, requirements.hints.map(requirementItem));
 }
 
@@ -185,6 +200,7 @@ async function loadRequirements(code) {
   if (loaded.retry) requirements.key = null;
   if (!loaded.body) return;
   requirements.hints = loaded.body.requirements || [];
+  requirements.nixos = loaded.body.nixos || {};
   requirements.forSession = loaded.forSession;
   renderRequirements();
 }

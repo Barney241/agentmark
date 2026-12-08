@@ -17,9 +17,9 @@
 <meta name="twitter:title" content="{{.Title}}">
 <meta name="twitter:description" content="{{.Description}}">
 {{end}}{{range $key, $value := .Meta}}<meta name="am:{{$key}}" content="{{$value}}">
-{{end}}<link rel="icon" href="/static/img/mark.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/static/css/app.css">
-<script src="/static/js/theme.js"></script>
+{{end}}<link rel="icon" href="{{asset "/static/img/mark.svg"}}" type="image/svg+xml">
+<link rel="stylesheet" href="{{asset "/static/css/app.css"}}">
+<script src="{{asset "/static/js/theme.js"}}"></script>
 {{range .Scripts}}<script type="module" src="{{.}}"></script>
 {{end}}</head>
 <body class="{{.BodyClass}}">

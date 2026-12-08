@@ -22,10 +22,22 @@ func init() {
 type RequirementsResponse struct {
 	Requirements []toolchain.Hint `json:"requirements"`
 	Agents       []string         `json:"agents"`
+	NixOS        NixSetup         `json:"nixos"`
+}
+
+type NixSetup struct {
+	Shell    string `json:"shell,omitempty"`
+	Packages string `json:"packages,omitempty"`
 }
 
 func requirementsBody(requirements []toolchain.Requirement) RequirementsResponse {
-	return RequirementsResponse{Requirements: toolchain.Hints(requirements), Agents: toolchain.AgentNames()}
+	hints := toolchain.Hints(requirements)
+	packages := toolchain.NixPackages(hints)
+	return RequirementsResponse{
+		Requirements: hints,
+		Agents:       toolchain.AgentNames(),
+		NixOS:        NixSetup{Shell: toolchain.NixShellCommand(packages), Packages: toolchain.NixPackageList(packages)},
+	}
 }
 
 func defaultRequirements(e *core.RequestEvent) error {

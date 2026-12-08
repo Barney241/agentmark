@@ -85,6 +85,54 @@ func TestMePageStopsAskingForSubmitsOnceTheSessionCloses(t *testing.T) {
 	}
 }
 
+func TestMePageDoesNotCallARunOutOfTimeSubmitted(t *testing.T) {
+	s := startSite(t)
+	cara := seededAttendee(t, s, "Cara M.")
+	expire := func(t *testing.T, where string) {
+		t.Helper()
+		if _, err := s.app.DB().NewQuery("UPDATE assignment_tasks SET status = 'expired' WHERE run IN (SELECT id FROM runs WHERE participant = {:p})" + where).
+			Bind(dbx.Params{"p": cara.participant}).Execute(); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := s.app.DB().NewQuery("UPDATE runs SET status = 'expired' WHERE participant = {:p}").Bind(dbx.Params{"p": cara.participant}).Execute(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx := newBrowser(t)
+	if err := chromedp.Do(ctx, viewport(1280, 900, false)); err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name  string
+		where string
+		want  string
+	}{
+		{"one handed in", " AND position > 1", "You submitted 1 of"},
+		{"none handed in", "", "Time ran out before any task was submitted"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := s.app.DB().NewQuery("UPDATE assignment_tasks SET status = 'submitted' WHERE position = 1 AND run IN (SELECT id FROM runs WHERE participant = {:p})").
+				Bind(dbx.Params{"p": cara.participant}).Execute(); err != nil {
+				t.Fatal(err)
+			}
+			expire(t, tc.where)
+			signInAs(t, ctx, s, "Cara M.")
+			got := meSummaryIn(t, ctx)
+			if !strings.Contains(got.Next, tc.want) || strings.Contains(got.Next, "Everything is submitted") {
+				t.Errorf("/me says %q, want %q", got.Next, tc.want)
+			}
+			empty, err := chromedp.Run(ctx, chromedp.Evaluate[string](`document.querySelector(".me-empty")?.textContent || ""`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if empty != "No tasks left to work on." {
+				t.Errorf("the empty active list reads %q", empty)
+			}
+		})
+	}
+}
+
 func TestReopeningTheBriefShowsTheOrganizersChanges(t *testing.T) {
 	s := startSite(t)
 	ctx := newBrowser(t)
