@@ -18,6 +18,7 @@ import (
 
 const (
 	CodeLinkRequired     = "link_required"
+	CodeNameTaken        = "name_taken"
 	CodeTrackRequired    = "track_required"
 	CodeAlreadySubmitted = "already_submitted"
 	CodeDeviceRevoked    = "device_revoked"
@@ -220,9 +221,16 @@ type SubmissionResult struct {
 	Repeated     bool   `json:"-"`
 }
 
-func (c *Client) Join(ctx context.Context, code, email, deviceName string) (JoinResult, error) {
+type JoinRequest struct {
+	Code       string `json:"code"`
+	Name       string `json:"name,omitempty"`
+	Email      string `json:"email,omitempty"`
+	DeviceName string `json:"device_name"`
+}
+
+func (c *Client) Join(ctx context.Context, req JoinRequest) (JoinResult, error) {
 	var out JoinResult
-	status, err := c.call(ctx, http.MethodPost, "/api/am/join", map[string]string{"code": code, "email": email, "device_name": deviceName}, &out, http.StatusOK, http.StatusAccepted)
+	status, err := c.call(ctx, http.MethodPost, "/api/am/join", req, &out, http.StatusOK, http.StatusAccepted)
 	out.LinkRequired = status == http.StatusAccepted
 	return out, err
 }
