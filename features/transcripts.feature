@@ -69,7 +69,7 @@ Feature: Transcript discovery and normalization
   Scenario: Custom config locations
     Given CLAUDE_CONFIG_DIR is "/data/claude" and CODEX_HOME is "/data/codex"
     When discovery runs
-    Then those roots are searched instead of the home defaults
+    Then those roots are searched as well as "~/.claude", every "~/.claude-<profile>" with a projects folder, "~/.codex" and every "~/.codex-<profile>" with a sessions folder
 
   Scenario: Extra transcript dirs
     When Ada runs "agentmark submit --transcripts /mnt/vm/.claude"

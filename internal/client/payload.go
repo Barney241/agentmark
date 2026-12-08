@@ -57,6 +57,7 @@ type Payload struct {
 	Trajectory  []byte              `json:"-"`
 	Decoded     *model.Trajectory   `json:"-"`
 	Transcripts []TranscriptSummary `json:"transcripts"`
+	Searched    []string            `json:"-"`
 	Size        int                 `json:"upload_bytes"`
 }
 
@@ -114,6 +115,7 @@ func BuildPayload(ctx context.Context, in PayloadInput) (Payload, error) {
 			ParserVersion: transcript.ParserVersion, Answers: answers, DiffStats: in.Diff.Stats, Redactions: redactor.Counts(),
 		},
 		Diff: in.Diff, Patch: patch, Trajectory: encoded, Decoded: trajectory, Transcripts: summarize(matches, trajectory),
+		Searched: scanner.Present(in.ExtraRoots),
 	}
 	body, _, err := MultipartBody(payload.Meta, payload.Patch, payload.Trajectory)
 	if err != nil {
@@ -201,6 +203,13 @@ func ClipAnswer(answer string) (string, bool) {
 	return string([]rune(answer)[:MaxAnswerChars]), true
 }
 
+func SearchedLine(dirs []string) string {
+	if len(dirs) == 0 {
+		return "no Claude Code, Codex or Cursor session folders found"
+	}
+	return discover.NewScanner().Describe(dirs)
+}
+
 func (p Payload) WritePreview(w io.Writer) {
 	fmt.Fprintln(w, "Changed files:")
 	if len(p.Diff.Files) == 0 {
@@ -217,6 +226,7 @@ func (p Payload) WritePreview(w io.Writer) {
 		fmt.Fprintf(w, "Agent setup files (names only, not uploaded): %s\n", strings.Join(p.Diff.Stats.SetupFiles, ", "))
 	}
 	fmt.Fprintln(w, "Transcripts:")
+	fmt.Fprintln(w, "  searched "+SearchedLine(p.Searched))
 	if len(p.Transcripts) == 0 {
 		fmt.Fprintln(w, "  warning: "+NoTranscriptsLine)
 		fmt.Fprintln(w, "  (pass --transcripts <dir> to add a location)")

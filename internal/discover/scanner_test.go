@@ -219,13 +219,42 @@ func TestCustomRootsAndExtraDirs(t *testing.T) {
 	q := f.query()
 	q.ExtraRoots = []string{vm}
 	found := f.find(t, q)
-	for _, id := range []string{"S-custom", "cx-custom", "S-vm", "S-loose"} {
+	for _, id := range []string{"S-custom", "S-home", "cx-custom", "S-vm", "S-loose"} {
 		if found[id].Method != model.MatchRootCommit {
 			t.Errorf("%s not matched: %+v", id, found)
 		}
 	}
-	if _, ok := found["S-home"]; ok {
-		t.Error("home default searched despite CLAUDE_CONFIG_DIR")
+}
+
+func TestEveryAgentProfileInHomeIsSearched(t *testing.T) {
+	f := newFixture(t)
+	for _, dir := range []string{".claude/projects", ".claude-hub/projects", ".claude-flow/agents", ".codex/sessions", ".codex-work/sessions", ".codexbar/sessions"} {
+		if err := os.MkdirAll(filepath.Join(f.home, dir), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	claudeSession(t, filepath.Join(f.home, ".claude-hub"), "S-hub", f.repo, "14:05", "14:10")
+	claudeSession(t, filepath.Join(f.home, ".claude-hub"), "S-other", filepath.Dir(f.repo), "14:05", "14:10")
+	if err := tt.NewCodex("cx-work").Meta(tt.At("14:05"), f.repo, "codex_cli_rs", "").User(tt.At("14:05"), "go").
+		Write(tt.CodexPath(filepath.Join(f.home, ".codex-work"), tt.At("14:05"), "cx-work")); err != nil {
+		t.Fatal(err)
+	}
+	claudeSession(t, filepath.Join(f.home, ".claude-flow", "agents"), "S-flow", f.repo, "14:05", "14:10")
+	found := f.find(t, f.query())
+	for _, id := range []string{"S-hub", "cx-work"} {
+		if found[id].Method != model.MatchRootCommit {
+			t.Errorf("%s not matched: %+v", id, found)
+		}
+	}
+	for _, id := range []string{"S-flow", "S-other"} {
+		if _, ok := found[id]; ok {
+			t.Errorf("%s must not match", id)
+		}
+	}
+	f.env["CLAUDE_CONFIG_DIR"] = filepath.Join(f.home, ".claude-hub")
+	present := f.scanner.Present(nil)
+	if got := f.scanner.Describe(present); got != "~/.claude-hub, ~/.claude, ~/.codex, ~/.codex-work" {
+		t.Errorf("roots described as %q", got)
 	}
 }
 

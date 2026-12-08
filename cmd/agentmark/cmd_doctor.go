@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/Barney241/agentmark/internal/client"
+	"github.com/Barney241/agentmark/internal/guide"
 	"github.com/Barney241/agentmark/internal/registry/clicmd"
 	"github.com/Barney241/agentmark/internal/toolchain"
 )
@@ -52,6 +54,8 @@ func doctorList(ctx context.Context, env *clicmd.Env) toolList {
 func reportDoctor(w io.Writer, list toolList, check toolCheck) error {
 	fmt.Fprintln(w, list.heading)
 	check.writeLines(w)
+	fmt.Fprintf(w, "  "+toolColumn, "logs", client.SearchedLine(check.transcripts))
+	fmt.Fprintln(w, "            "+guide.Plain(guide.Transcripts))
 	check.writeFixes(w)
 	problems := check.problems()
 	if len(problems) > 0 {

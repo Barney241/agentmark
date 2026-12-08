@@ -30,6 +30,8 @@ func fakeSystem(platform toolchain.Platform, installed map[string]string) toolch
 }
 
 func TestDoctorPassesWhenEverythingIsInstalled(t *testing.T) {
+	home := t.TempDir()
+	transcriptFolders = func() []string { return []string{filepath.Join(home, ".claude"), filepath.Join(home, ".claude-hub")} }
 	system := fakeSystem(toolchain.Linux, map[string]string{
 		"git": "git version 2.47.1", "go": "go version go1.27.2 linux/amd64", "node": "v24.1.0", "corepack": "0.33.0", "claude": "2.0.1",
 	})
@@ -38,7 +40,7 @@ func TestDoctorPassesWhenEverythingIsInstalled(t *testing.T) {
 	if err := reportDoctor(&out, list, checkTools(context.Background(), system, list.requirements)); err != nil {
 		t.Fatalf("doctor failed: %v\n%s", err, out.String())
 	}
-	for _, want := range []string{"ok        git 2.47.1", "ok        go 1.27.2", "ok        node 24.1.0", "ok        corepack 0.33.0", "agent     Claude Code found", "Run `agentmark start` when the organizer says go."} {
+	for _, want := range []string{"ok        git 2.47.1", "ok        go 1.27.2", "ok        node 24.1.0", "ok        corepack 0.33.0", "agent     Claude Code found", "logs      " + filepath.Join(home, ".claude") + ", " + filepath.Join(home, ".claude-hub"), "Run `agentmark start` when the organizer says go."} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("output lacks %q:\n%s", want, out.String())
 		}
@@ -49,6 +51,7 @@ func TestDoctorPassesWhenEverythingIsInstalled(t *testing.T) {
 }
 
 func TestDoctorListsEachProblemWithAFixForThePlatform(t *testing.T) {
+	transcriptFolders = func() []string { return nil }
 	system := fakeSystem(toolchain.MacOS, map[string]string{"git": "git version 2.39.0", "go": "go version go1.25.0 darwin/arm64"})
 	var out bytes.Buffer
 	list := toolList{heading: "Not joined yet", requirements: toolchain.NotJoined()}
@@ -66,6 +69,8 @@ func TestDoctorListsEachProblemWithAFixForThePlatform(t *testing.T) {
 		"brew install node@24",
 		"corepack enable",
 		"Fix these, then run `agentmark doctor` again.",
+		"logs      no Claude Code, Codex or Cursor session folders found",
+		"agentmark submit --transcripts <dir> or AGENTMARK_TRANSCRIPT_DIRS",
 	} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("output lacks %q:\n%s", want, out.String())

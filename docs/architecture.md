@@ -342,10 +342,15 @@ Runs in the CLI on `submit` and `watch`. Input: `root_commit`, `task_token`, `wi
 
 ```
 roots:
-  claude:  $CLAUDE_CONFIG_DIR or ~/.claude  → projects/*/*.jsonl, projects/*/*/subagents/agent-*.jsonl
-  codex:   $CODEX_HOME or ~/.codex          → sessions/YYYY/MM/DD/rollout-*.jsonl for each day in window (UTC and local)
+  claude:  $CLAUDE_CONFIG_DIR plus ~/.claude and every ~/.claude-* that has projects/
+           → projects/*/*.jsonl, projects/*/*/subagents/agent-*.jsonl
+  codex:   $CODEX_HOME plus ~/.codex and every ~/.codex-* that has sessions/
+           → sessions/YYYY/MM/DD/rollout-*.jsonl for each day in window (UTC and local)
   cursor:  ~/.cursor/projects/*/agent-transcripts/*  (best effort)
   extra:   --transcripts <dir> (repeatable), AGENTMARK_TRANSCRIPT_DIRS
+  roots are deduplicated by absolute path; the extra profile dirs (an agent run by a tool with its own
+  CLAUDE_CONFIG_DIR, like ~/.claude-work) go through the same matching below, so they never pull in
+  unrelated sessions
 
 for each file with mtime >= window.start:
   head = parse first lines; meta = {provider, session_id, parent?, cwds, first_ts, last_ts}
@@ -360,6 +365,8 @@ for each file with mtime >= window.start:
   if !match and codex source.subagent.parent_thread_id is a matched session: match = true (method "parent")
   if match: attach file to the task with method
 ```
+
+The `submit` preview and `agentmark doctor` print the root folders that exist (`searched ~/.claude, ~/.claude-hub, ~/.codex`), so attendees can see their agent is covered; doctor also names `--transcripts` and `AGENTMARK_TRANSCRIPT_DIRS` for anything else.
 
 A file matching several tasks (cwd is the session dir above all task repos, or one session hopped between repos) is a **multi-task transcript**: events are attributed per task by the cwd of the line, else by file paths in tool calls, else marked shared; shared events' tokens are split evenly across the tasks the file touches and copied into each task's trajectory with `"shared": true`.
 

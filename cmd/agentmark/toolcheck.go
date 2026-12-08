@@ -6,6 +6,7 @@ import (
 	"io"
 	"strings"
 
+	"github.com/Barney241/agentmark/internal/discover"
 	"github.com/Barney241/agentmark/internal/guide"
 	"github.com/Barney241/agentmark/internal/toolchain"
 )
@@ -14,14 +15,17 @@ var hostSystem = toolchain.Host
 
 const toolColumn = "%-9s %s\n"
 
+var transcriptFolders = func() []string { return discover.NewScanner().Present(nil) }
+
 type toolCheck struct {
-	system  toolchain.System
-	results []toolchain.Result
-	agents  []string
+	system      toolchain.System
+	results     []toolchain.Result
+	agents      []string
+	transcripts []string
 }
 
 func checkTools(ctx context.Context, system toolchain.System, requirements []toolchain.Requirement) toolCheck {
-	return toolCheck{system: system, results: system.Check(ctx, requirements), agents: system.FoundAgents()}
+	return toolCheck{system: system, results: system.Check(ctx, requirements), agents: system.FoundAgents(), transcripts: transcriptFolders()}
 }
 
 func (c toolCheck) problems() []toolchain.Result {

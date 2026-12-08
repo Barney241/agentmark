@@ -72,6 +72,8 @@ func (w *world) registerSubmission(sc *godog.ScenarioContext) {
 	sc.Step(`^the server returns 200 with the same submission id and report URL$`, w.sameSubmissionReturned)
 	sc.Step(`^Ada's two linked devices submit "([^"]*)" at the same moment$`, w.concurrentSubmits)
 	sc.Step(`^exactly one gets 201 and the other gets 409 "already_submitted"$`, w.oneWinner)
+	sc.Step(`^her Claude Code transcripts live in "~/(\.claude-[a-z]+)" instead of "~/\.claude"$`, w.transcriptInProfile)
+	sc.Step(`^the preview says it searched "~/(\.claude-[a-z]+)" and lists the transcript matched by "([^"]*)"$`, w.profileSearched)
 	sc.Step(`^Ada is in "([^"]*)"$`, w.adaInSessionDir)
 	sc.Step(`^she runs "agentmark submit"$`, w.adaRunsSubmit)
 	sc.Step(`^the CLI lists unsubmitted tasks and asks which one$`, w.listsUnsubmitted)
@@ -785,6 +787,39 @@ func (w *world) binaryInPaths() error {
 
 func (w *world) removeTranscript() error {
 	return os.Remove(w.loop().notes["transcript"])
+}
+
+func (w *world) transcriptInProfile(profile string) error {
+	d, err := w.currentDevice(w.person("Ada"))
+	if err != nil {
+		return err
+	}
+	old := w.loop().notes["transcript"]
+	rel, err := filepath.Rel(claudeRootOf(d), old)
+	if err != nil {
+		return err
+	}
+	moved := filepath.Join(d.home, profile, rel)
+	if err := os.MkdirAll(filepath.Dir(moved), 0o755); err != nil {
+		return err
+	}
+	if err := os.Rename(old, moved); err != nil {
+		return err
+	}
+	w.loop().notes["transcript"] = moved
+	return nil
+}
+
+func (w *world) profileSearched(profile, method string) error {
+	out := w.output()
+	searched := regexp.MustCompile(`(?m)^  searched .*~/` + regexp.QuoteMeta(profile) + `(,|$)`)
+	if !searched.MatchString(out) {
+		return fmt.Errorf("preview does not list ~/%s as searched:\n%s", profile, out)
+	}
+	if !strings.Contains(out, transcriptID+".jsonl") || !strings.Contains(out, "matched by "+method) {
+		return fmt.Errorf("transcript in ~/%s not matched by %s:\n%s", profile, method, out)
+	}
+	return nil
 }
 
 func (w *world) extraTranscriptDir() error {

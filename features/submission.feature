@@ -89,6 +89,11 @@ Feature: Submission
     Then the preview warns "no transcripts found: process and efficiency will score 0"
     And she can pass "--transcripts <dir>" to add a location
 
+  Scenario: Transcripts from another Claude Code profile
+    Given her Claude Code transcripts live in "~/.claude-hub" instead of "~/.claude"
+    When Ada runs "agentmark submit" and answers "n"
+    Then the preview says it searched "~/.claude-hub" and lists the transcript matched by "root_commit"
+
   Scenario: Non-interactive submit
     When Ada runs "agentmark submit --yes"
     Then the preview is printed and the upload happens without a prompt
