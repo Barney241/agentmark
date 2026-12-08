@@ -14,6 +14,8 @@ import (
 	"strings"
 
 	"github.com/BurntSushi/toml"
+
+	"github.com/Barney241/agentmark/internal/toolchain"
 )
 
 type ImageInspector interface {
@@ -168,6 +170,16 @@ func (t *Task) validateDefinition() {
 		}
 	}
 	t.validateSetup()
+	t.parseRequires()
+}
+
+func (t *Task) parseRequires() {
+	requirements, err := toolchain.ParseList(t.Definition.Requires)
+	if err != nil {
+		t.addProblem(ReasonInvalidRequires, err.Error())
+		return
+	}
+	t.Requirements = requirements
 }
 
 func (t *Task) validateSetup() {

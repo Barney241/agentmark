@@ -9,6 +9,7 @@ protected_paths = ["go.mod"]
 deps = []
 image = "golang:1.27"
 test_cmd = "go test ./..."
+requires = ["go>=1.27"]
 
 [[runner]]
 kind = "go"

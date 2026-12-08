@@ -137,6 +137,9 @@ func Breakages() []Breakage {
 		{`grade is "tests" and no [[runner]]`, "no runner", func(t testing.TB, d string) {
 			Replace(t, d, "task.toml", "[[runner]]\nkind = \"go\"\ndir = \".\"\n", "")
 		}},
+		{`requires lists "go>1.27"`, "invalid requires", func(t testing.TB, d string) {
+			Replace(t, d, "task.toml", `requires = ["go>=1.27"]`, `requires = ["go>1.27"]`)
+		}},
 		{"repo/ contains a symlink", "symlink in task", func(t testing.TB, d string) {
 			if err := os.Symlink("../hidden/greet_test.go", filepath.Join(d, "repo", "linked_test.go")); err != nil {
 				t.Fatal(err)
