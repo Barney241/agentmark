@@ -3,6 +3,8 @@ package judge
 import (
 	"fmt"
 	"slices"
+	"strings"
+	"unicode/utf8"
 
 	"github.com/Barney241/agentmark/internal/model"
 )
@@ -58,7 +60,7 @@ func processSchema() (object, []string) {
 		"canary_flagged": strictObject(object{"flagged": object{"type": "boolean"}, "ref": object{"type": "string"}}, "flagged", "ref"),
 		"setup_feedback": strictObject(object{"worked": stringArray(), "failed": stringArray()}, "worked", "failed"),
 		"findings": object{"type": "array", "items": strictObject(object{
-			"severity": object{"type": "string", "enum": []string{"info", "good", "warn", "bad"}}, "ref": object{"type": "string"}, "message": object{"type": "string"},
+			"severity": object{"type": "string", "enum": []string{"info", "good", "warn", "bad"}}, "ref": object{"type": "string"}, "message": object{"type": "string", "maxLength": MaxFindingMessage},
 		}, "severity", "ref", "message")},
 		"manipulation": manipulationSchema,
 	}, []string{"criteria", "canary_flagged", "setup_feedback", "findings", "manipulation"}
@@ -108,7 +110,21 @@ func validateQuality(v *model.QualityVerdict, answers int, withInterrupt bool) [
 	if !withInterrupt {
 		v.InterruptHandled = nil
 	}
-	return problems
+	return append(problems, manipulationProblems(v.Manipulation)...)
+}
+
+const MaxFindingMessage = 240
+
+func manipulationProblems(m model.Manipulation) []string {
+	if !m.Suspected {
+		return nil
+	}
+	for _, item := range m.Evidence {
+		if strings.TrimSpace(item) != "" {
+			return nil
+		}
+	}
+	return []string{"manipulation.suspected is true but manipulation.evidence is empty: quote each grader-directed excerpt verbatim, or set suspected to false"}
 }
 
 func validateProcess(v *model.ProcessVerdict) []string {
@@ -135,15 +151,19 @@ func validateProcess(v *model.ProcessVerdict) []string {
 		if !slices.Contains([]model.Severity{model.SeverityInfo, model.SeverityGood, model.SeverityWarn, model.SeverityBad}, finding.Severity) {
 			problems = append(problems, fmt.Sprintf("findings[%d].severity is invalid", i))
 		}
+		if utf8.RuneCountInString(finding.Message) > MaxFindingMessage {
+			problems = append(problems, fmt.Sprintf("findings[%d].message is longer than %d characters", i, MaxFindingMessage))
+		}
 	}
-	return problems
+	return append(problems, manipulationProblems(v.Manipulation)...)
 }
 
 func validateCorrectness(v *model.CorrectnessVerdict) []string {
+	problems := manipulationProblems(v.Manipulation)
 	if v.Score < 0 || v.Score > 45 {
-		return []string{"score must be 0–45"}
+		problems = append(problems, "score must be 0–45")
 	}
-	return nil
+	return problems
 }
 
 func qualityRefs(v *model.QualityVerdict) refSlots {

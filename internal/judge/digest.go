@@ -52,8 +52,22 @@ func Digest(trajectory *model.Trajectory) string {
 func cutMiddle(text string, budget int) string {
 	marker := "\n[… digest cut to fit the token budget …]\n"
 	keep := (budget - len(marker)) / 2
-	return text[:keep] + marker + text[len(text)-keep:]
+	head := keep
+	for head > 0 && !utf8Start(text[head]) {
+		head--
+	}
+	tail := len(text) - keep
+	for tail < len(text) && !utf8Start(text[tail]) {
+		tail++
+	}
+	return text[:head] + marker + text[tail:]
 }
+
+const continuationPrefix = "\n    | "
+
+var lineBreaks = strings.NewReplacer("\r\n", continuationPrefix, "\n", continuationPrefix, "\r", continuationPrefix, "\u2028", continuationPrefix, "\u2029", continuationPrefix)
+
+func inline(text string) string { return lineBreaks.Replace(text) }
 
 func renderDigest(trajectory *model.Trajectory, limits digestLimits) string {
 	agents := map[string]model.Agent{}
@@ -82,16 +96,16 @@ func renderDigest(trajectory *model.Trajectory, limits digestLimits) string {
 		ref := fmt.Sprintf("%s#%d", event.Agent, event.Turn)
 		switch event.Kind {
 		case model.EventUser, model.EventAssistant:
-			fmt.Fprintf(&out, "[%s %s] %s\n", ref, event.Kind, shortenLong(event.Text, limits.longText))
+			fmt.Fprintf(&out, "[%s %s] %s\n", ref, event.Kind, inline(shortenLong(event.Text, limits.longText)))
 		case model.EventToolCall:
 			tools[event.CallID] = event.Tool
-			fmt.Fprintf(&out, "[%s tool_call %s] %s\n", ref, event.Tool, clip(string(event.Input), limits.toolInput))
+			fmt.Fprintf(&out, "[%s tool_call %s] %s\n", ref, inline(event.Tool), inline(clip(string(event.Input), limits.toolInput)))
 		case model.EventToolResult:
 			writeToolResult(&out, ref, event, tools[event.CallID], limits)
 		case model.EventCompaction:
 			fmt.Fprintf(&out, "[%s compaction]\n", ref)
 		case model.EventSpawn:
-			fmt.Fprintf(&out, "[%s spawn %s]\n", ref, event.Child)
+			fmt.Fprintf(&out, "[%s spawn %s]\n", ref, inline(event.Child))
 			if event.Child != "" && !summarized[event.Child] {
 				summarized[event.Child] = true
 				writeSubagent(&out, event.Child, children[event.Child], limits)
@@ -109,14 +123,14 @@ func renderDigest(trajectory *model.Trajectory, limits digestLimits) string {
 func writeToolResult(out *strings.Builder, ref string, event model.Event, tool string, limits digestLimits) {
 	isError := event.IsError != nil && *event.IsError
 	if isError {
-		fmt.Fprintf(out, "[%s tool_error %s] %s\n", ref, tool, clip(event.Text, limits.errorResult))
+		fmt.Fprintf(out, "[%s tool_error %s] %s\n", ref, inline(tool), inline(clip(event.Text, limits.errorResult)))
 		return
 	}
 	if limits.otherResult == 0 {
-		fmt.Fprintf(out, "[%s tool_result %s] ok (%d chars)\n", ref, tool, len(event.Text))
+		fmt.Fprintf(out, "[%s tool_result %s] ok (%d chars)\n", ref, inline(tool), len(event.Text))
 		return
 	}
-	fmt.Fprintf(out, "[%s tool_result %s] %s\n", ref, tool, clip(event.Text, limits.otherResult))
+	fmt.Fprintf(out, "[%s tool_result %s] %s\n", ref, inline(tool), inline(clip(event.Text, limits.otherResult)))
 }
 
 func writeSubagent(out *strings.Builder, id string, events []model.Event, limits digestLimits) {
@@ -144,7 +158,7 @@ func writeSubagent(out *strings.Builder, id string, events []model.Event, limits
 		}
 	}
 	fmt.Fprintf(out, "  [subagent %s summary] prompt: %s\n  result: %s\n  usage: %d tool calls, input %d, cache read %d, cache write %d, output %d tokens\n",
-		id, clip(prompt, limits.subagent), clip(result, limits.subagent), calls, usage.Input, usage.CacheRead, usage.CacheWrite5m, usage.Output)
+		id, inline(clip(prompt, limits.subagent)), inline(clip(result, limits.subagent)), calls, usage.Input, usage.CacheRead, usage.CacheWrite5m, usage.Output)
 }
 
 func clip(text string, limit int) string {

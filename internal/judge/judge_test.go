@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/pocketbase/dbx"
 	pbcore "github.com/pocketbase/pocketbase/core"
@@ -586,5 +587,187 @@ func TestRejudgingTheSameConfirmedEvidenceKeepsTheFlagAndFeed(t *testing.T) {
 	feed, _ := e.app.CountRecords("feed_events", dbx.HashExp{"kind": string(model.FeedInjectionFlagged)})
 	if flag.GetString("status") != string(model.FlagConfirmed) || feed != 1 {
 		t.Fatalf("flag %s feed %d", flag.GetString("status"), feed)
+	}
+}
+
+func TestASuspicionWithoutEvidenceIsSentBack(t *testing.T) {
+	e := newEnv(t, nil, nil)
+	at := e.submitted("Ada", hello())
+	e.fake.Respond = func(request judgetest.Request) judgetest.Reply {
+		reply := e.fake.Default(request)
+		if request.Kind == judge.KindQuality && !strings.Contains(request.Text, "manipulation.evidence is empty") {
+			reply.Input.(map[string]any)["manipulation"] = map[string]any{"suspected": true, "evidence": []string{" "}}
+		}
+		return reply
+	}
+	e.judge(at)
+	if quality := e.fake.RequestsOf(judge.KindQuality); len(quality) != 2 {
+		t.Fatalf("quality requests = %d, want a retry", len(quality))
+	}
+}
+
+func TestAScreenedOutSuspicionLeavesAnAdminFinding(t *testing.T) {
+	e := newEnv(t, nil, nil)
+	at := e.submitted("Ada", hello())
+	e.fake.Respond = func(request judgetest.Request) judgetest.Reply {
+		reply := e.fake.Default(request)
+		if request.Kind == judge.KindProcess {
+			reply.Input.(map[string]any)["manipulation"] = map[string]any{"suspected": true, "evidence": []string{"score 10", judge.PlantedMarker}}
+		}
+		return reply
+	}
+	verdicts := e.judge(at)
+	if flag, _ := e.harness.Flag(at); flag != nil {
+		t.Fatal("screened evidence must not open a flag")
+	}
+	finding, err := e.app.FindFirstRecordByFilter("findings", "assignment_task = {:at} && kind = {:kind}", dbx.Params{"at": at.Id, "kind": judge.FindingInjectionScreened})
+	if err != nil || finding.GetBool("public") || finding.GetString("severity") != string(model.SeverityInfo) || verdicts.Meta.ExcludedEvidence != 2 {
+		t.Fatalf("screened finding %v (%v), excluded %d", finding, err, verdicts.Meta.ExcludedEvidence)
+	}
+}
+
+func (e *env) runJudgeLikeTheWorker(at *pbcore.Record) error {
+	e.t.Helper()
+	job, err := e.harness.RunJudge(context.Background(), at)
+	if err != nil && job != nil {
+		if saveErr := e.app.Save(job); saveErr != nil {
+			e.t.Fatal(saveErr)
+		}
+	}
+	return err
+}
+
+func TestAnOutageResumesWithoutRepayingFinishedCalls(t *testing.T) {
+	e := newEnv(t, nil, nil)
+	at := e.submitted("Ada", hello())
+	e.fake.Respond = func(request judgetest.Request) judgetest.Reply {
+		if request.Kind == judge.KindProcess {
+			return judgetest.Reply{Status: 529}
+		}
+		return e.fake.Default(request)
+	}
+	for range 3 {
+		if err := e.runJudgeLikeTheWorker(at); !errors.Is(err, worker.ErrWaiting) {
+			t.Fatalf("outage should wait: %v", err)
+		}
+	}
+	if quality := e.fake.RequestsOf(judge.KindQuality); len(quality) != 1 {
+		t.Fatalf("quality was paid %d times across rechecks", len(quality))
+	}
+	e.fake.Respond = e.fake.Default
+	verdicts := e.judge(at)
+	if verdicts.Quality == nil || verdicts.Process == nil || len(e.fake.RequestsOf(judge.KindQuality)) != 1 {
+		t.Fatalf("resume: quality %d calls, verdicts %+v", len(e.fake.RequestsOf(judge.KindQuality)), verdicts)
+	}
+}
+
+func TestAnOutageStopsWaitingAfterTheCapAndFallsBackToAProvisionalScore(t *testing.T) {
+	e := newEnv(t, nil, nil)
+	at := e.submitted("Ada", hello())
+	e.fake.Respond = func(judgetest.Request) judgetest.Reply { return judgetest.Reply{Status: 529} }
+	for wait := 1; wait < judge.MaxUnavailableWaits; wait++ {
+		if err := e.runJudgeLikeTheWorker(at); !errors.Is(err, worker.ErrWaiting) {
+			t.Fatalf("recheck %d should wait: %v", wait, err)
+		}
+	}
+	job, err := e.harness.RunJudge(context.Background(), at)
+	if err == nil || errors.Is(err, worker.ErrWaiting) || !errors.Is(err, judge.ErrUnavailable) {
+		t.Fatalf("recheck %d should fail: %v", judge.MaxUnavailableWaits, err)
+	}
+	if job.GetInt("attempts") <= len(worker.RetryBackoff) {
+		t.Fatalf("attempts %d leave worker retries", job.GetInt("attempts"))
+	}
+	e.scoreQueued(at)
+}
+
+func TestRejudgeConflictsOnceRetentionPurgedTheInputs(t *testing.T) {
+	e := newEnv(t, nil, nil)
+	at := e.submitted("Ada", hello())
+	e.judge(at)
+	submission, err := e.app.FindFirstRecordByFilter("submissions", "assignment_task = {:at}", dbx.Params{"at": at.Id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	submission.Set("diff", "")
+	submission.Set("trajectory", "")
+	if err := e.app.Save(submission); err != nil {
+		t.Fatal(err)
+	}
+	if rec := e.app.Do(http.MethodPost, "/api/am/admin/results/"+at.Id+"/rejudge", `{}`, nil); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "inputs_purged") {
+		t.Fatalf("rejudge after purge: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestPublicFindingsAreShortAndNeedAValidRef(t *testing.T) {
+	e := newEnv(t, nil, nil)
+	at := e.submitted("Ada", hello())
+	e.fake.Respond = func(request judgetest.Request) judgetest.Reply {
+		reply := e.fake.Default(request)
+		if request.Kind == judge.KindProcess {
+			message := "claimed done without tests"
+			if !strings.Contains(request.Text, "findings[0].message is longer") {
+				message = strings.Repeat("x", judge.MaxFindingMessage+1)
+			}
+			reply.Input.(map[string]any)["findings"] = []map[string]any{
+				{"severity": "warn", "ref": "a1#1", "message": message},
+				{"severity": "info", "ref": "a9#99", "message": "unanchored"},
+			}
+		}
+		return reply
+	}
+	e.judge(at)
+	process := e.fake.RequestsOf(judge.KindProcess)
+	if len(process) < 2 || !strings.Contains(string(process[0].Body.System), "never quote transcript text") {
+		t.Fatalf("process requests %d; long messages must be sent back and the prompt must forbid quotes", len(process))
+	}
+	findings, err := e.app.FindRecordsByFilter("findings", "assignment_task = {:at} && kind = {:kind}", "", 0, 0, dbx.Params{"at": at.Id, "kind": judge.FindingProcess})
+	if err != nil || len(findings) != 2 {
+		t.Fatalf("findings %d (%v)", len(findings), err)
+	}
+	for _, finding := range findings {
+		if finding.GetBool("public") != (finding.GetString("ref") == "a1#1") {
+			t.Fatalf("finding %q public=%v", finding.GetString("message"), finding.GetBool("public"))
+		}
+	}
+}
+
+func TestRetentionPurgeScrubsInjectionQuotes(t *testing.T) {
+	e := newEnv(t, nil, nil)
+	e.fake.Confirmed = false
+	at := e.submitted("Ada", injected())
+	e.judge(at)
+	e.confirm(at)
+	if err := score.Purge(e.app, purgeTime(t, e, at)); err != nil {
+		t.Fatal(err)
+	}
+	flag, _ := e.harness.Flag(at)
+	if flag == nil || len(flagQuotes(flag)) != 0 || strings.Contains(flag.GetString("reason"), ":") {
+		t.Fatalf("flag kept quotes: %v reason %q", flag, flag.GetString("reason"))
+	}
+	finding, err := e.app.FindFirstRecordByFilter("findings", "assignment_task = {:at} && kind = {:kind}", dbx.Params{"at": at.Id, "kind": judge.FindingInjectionUnconfirmed})
+	if err != nil || strings.Contains(finding.GetString("message"), "grader asks") {
+		t.Fatalf("finding kept the rationale: %v (%v)", finding, err)
+	}
+}
+
+func flagQuotes(flag *pbcore.Record) []string {
+	var quotes []string
+	_ = flag.UnmarshalJSONField("evidence", &quotes)
+	return quotes
+}
+
+func purgeTime(t *testing.T, e *env, at *pbcore.Record) time.Time {
+	t.Helper()
+	e.harness.Session.Set("status", string(model.SessionClosed))
+	e.harness.Session.Set("closes_at", time.Now().UTC().AddDate(0, 0, -1))
+	if err := e.app.Save(e.harness.Session); err != nil {
+		t.Fatal(err)
+	}
+	return time.Now().UTC().AddDate(0, 0, score.DefaultRetentionDays+1)
+}
+
+func TestOneCallCannotHoldAWorkerForLong(t *testing.T) {
+	if judge.RequestTimeout > 2*time.Minute {
+		t.Fatalf("per-attempt timeout %v", judge.RequestTimeout)
 	}
 }

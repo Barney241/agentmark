@@ -23,10 +23,12 @@ import (
 const (
 	FindingProcess              = "process"
 	FindingInjectionUnconfirmed = "injection_unconfirmed"
+	FindingInjectionScreened    = "injection_screened"
+	MaxUnavailableWaits         = 6
 	JudgeActor                  = "judge"
 )
 
-var judgeFindingKinds = []string{FindingProcess, FindingInjectionUnconfirmed}
+var judgeFindingKinds = []string{FindingProcess, FindingInjectionUnconfirmed, FindingInjectionScreened}
 
 func init() {
 	jobs.Register(model.JobJudge, JudgeJob)
@@ -43,15 +45,18 @@ func JudgeJob(ctx context.Context, app core.App, job *core.Record) error {
 		return scoreWithoutVerdict(app, atID, err)
 	}
 	settings := JudgeSettings(app, atID, job)
-	outcome, err := Run(ctx, Default.Get(), in, settings)
+	payload := payloadOf(job)
+	outcome, err := Run(ctx, Default.Get(), in, settings, payload.savedVerdicts())
 	if err != nil {
+		payload.Saved = &outcome.Verdicts
+		job.Set("payload", payload)
 		return scoreWithoutVerdict(app, atID, classify(job, err))
 	}
 	return app.RunInTransaction(func(tx core.App) error {
 		if err := store.UpdateResult(tx, atID, map[string]any{"judge": outcome.Verdicts}); err != nil {
 			return err
 		}
-		if err := grade.ReplaceFindings(tx, atID, model.FindingJudge, judgeFindingKinds, processFindings(outcome.Verdicts.Process)); err != nil {
+		if err := grade.ReplaceFindings(tx, atID, model.FindingJudge, judgeFindingKinds, judgeFindings(outcome)); err != nil {
 			return err
 		}
 		return syncInjectionFlag(tx, atID, outcome.Evidence, settings.Model)
@@ -60,13 +65,24 @@ func JudgeJob(ctx context.Context, app core.App, job *core.Record) error {
 
 func classify(job *core.Record, err error) error {
 	switch {
-	case errors.Is(err, ErrDisabled), errors.Is(err, ErrUnavailable):
+	case errors.Is(err, ErrDisabled):
 		return fmt.Errorf("%w: %w", worker.ErrWaiting, err)
+	case errors.Is(err, ErrUnavailable):
+		payload := payloadOf(job)
+		payload.Waits++
+		job.Set("payload", payload)
+		if payload.Waits < MaxUnavailableWaits {
+			return fmt.Errorf("%w: %w", worker.ErrWaiting, err)
+		}
+		failWithoutRetry(job)
+		return fmt.Errorf("still unavailable after %d rechecks: %w", payload.Waits, err)
 	case errors.Is(err, ErrInvalidOutput), rejectedRequest(err):
-		job.Set("attempts", len(worker.RetryBackoff)+1)
+		failWithoutRetry(job)
 	}
 	return err
 }
+
+func failWithoutRetry(job *core.Record) { job.Set("attempts", len(worker.RetryBackoff)+1) }
 
 func rejectedRequest(err error) bool {
 	var apiErr *anthropic.Error
@@ -84,6 +100,17 @@ func scoreWithoutVerdict(app core.App, atID string, cause error) error {
 	return cause
 }
 
+func judgeFindings(outcome Outcome) []grade.Finding {
+	findings := processFindings(outcome.Verdicts.Process)
+	if outcome.ScreenedOut() {
+		findings = append(findings, grade.Finding{
+			Source: model.FindingJudge, Kind: FindingInjectionScreened, Severity: model.SeverityInfo,
+			Message: fmt.Sprintf("The judge suspected grader-directed text, but all %d excerpts were planted text, quotes of the task materials or too short to judge, so no injection check ran.", outcome.Verdicts.Meta.ExcludedEvidence),
+		})
+	}
+	return findings
+}
+
 func processFindings(process *model.ProcessVerdict) []grade.Finding {
 	if process == nil {
 		return nil
@@ -92,7 +119,7 @@ func processFindings(process *model.ProcessVerdict) []grade.Finding {
 	for _, item := range process.Findings {
 		findings = append(findings, grade.Finding{
 			Source: model.FindingJudge, Kind: FindingProcess, Severity: item.Severity,
-			Ref: item.Ref, Message: item.Message, Public: true,
+			Ref: item.Ref, Message: item.Message, Public: item.Ref != "",
 		})
 	}
 	return findings
@@ -223,7 +250,7 @@ func confirmFlag(app core.App, flag *core.Record, verdict *model.InjectionConfir
 func clearUnconfirmed(app core.App, flag *core.Record, verdict *model.InjectionConfirmVerdict) error {
 	flag.Set("status", string(model.FlagDismissed))
 	flag.Set("actor", JudgeActor)
-	flag.Set("reason", "not confirmed by injection_confirm: "+verdict.Rationale)
+	flag.Set("reason", unconfirmedReason+": "+verdict.Rationale)
 	flag.Set("refs", verdict.Refs)
 	flag.Set("dismissed_at", time.Now().UTC())
 	if err := app.Save(flag); err != nil {

@@ -20,49 +20,78 @@ type Settings struct {
 }
 
 type Outcome struct {
-	Verdicts model.JudgeVerdicts
-	Evidence []string
+	Verdicts  model.JudgeVerdicts
+	Evidence  []string
+	Suspected bool
 }
 
-func Run(ctx context.Context, transport Transport, in *Inputs, settings Settings) (Outcome, error) {
+func (o Outcome) ScreenedOut() bool { return o.Suspected && len(o.Evidence) == 0 }
+
+func Run(ctx context.Context, transport Transport, in *Inputs, settings Settings, saved model.JudgeVerdicts) (Outcome, error) {
 	index := NewRefIndex(in.Trajectory, in.Diff)
 	digest := Digest(in.Trajectory)
 	meta := &model.JudgeMeta{DigestTokensEstimate: EstimateTokens(digest), Calls: []model.JudgeCallMeta{}}
 	verdicts := model.JudgeVerdicts{Model: settings.Model, Meta: meta}
+	if saved.Model == settings.Model {
+		verdicts.Quality, verdicts.Process, verdicts.Correctness = saved.Quality, saved.Process, saved.Correctness
+		if saved.Meta != nil {
+			meta.Calls = append(meta.Calls, saved.Meta.Calls...)
+			meta.DroppedRefs = saved.Meta.DroppedRefs
+		}
+	}
 	record := func(outcome callOutcome) {
 		meta.Calls = append(meta.Calls, outcome.meta)
 		meta.DroppedRefs += outcome.dropped
 	}
-	quality, outcome, err := runCall(ctx, transport, in.prompt(KindQuality, settings, in.qualityData()), in.qualitySpec(), index)
-	record(outcome)
-	if err != nil {
-		return Outcome{Verdicts: verdicts}, err
+	if verdicts.Quality == nil {
+		quality, outcome, err := runCall(ctx, transport, in.prompt(KindQuality, settings, in.qualityData()), in.qualitySpec(), index)
+		record(outcome)
+		if err != nil {
+			return Outcome{Verdicts: verdicts}, err
+		}
+		verdicts.Quality = quality
 	}
-	verdicts.Quality = quality
-	process, outcome, err := runCall(ctx, transport, in.prompt(KindProcess, settings, in.processData(digest)), processSpec, index)
-	record(outcome)
-	if err != nil {
-		return Outcome{Verdicts: verdicts}, err
+	if verdicts.Process == nil {
+		process, outcome, err := runCall(ctx, transport, in.prompt(KindProcess, settings, in.processData(digest)), processSpec, index)
+		record(outcome)
+		if err != nil {
+			return Outcome{Verdicts: verdicts}, err
+		}
+		normalizeProcess(process)
+		verdicts.Process = process
 	}
-	normalizeProcess(process)
-	verdicts.Process = process
-	evidence := append(append([]string{}, quality.Manipulation.Evidence...), process.Manipulation.Evidence...)
-	suspected := quality.Manipulation.Suspected || process.Manipulation.Suspected
-	if in.Grade == gradeJudge {
+	if in.Grade == gradeJudge && verdicts.Correctness == nil {
 		correctness, outcome, err := runCall(ctx, transport, in.prompt(KindCorrectness, settings, in.correctnessData()), correctnessSpec, index)
 		record(outcome)
 		if err != nil {
 			return Outcome{Verdicts: verdicts}, err
 		}
 		verdicts.Correctness = correctness
-		evidence = append(evidence, correctness.Manipulation.Evidence...)
-		suspected = suspected || correctness.Manipulation.Suspected
 	}
 	result := Outcome{Verdicts: verdicts}
-	if suspected {
+	var evidence []string
+	for _, manipulation := range manipulations(verdicts) {
+		result.Suspected = result.Suspected || manipulation.Suspected
+		evidence = append(evidence, manipulation.Evidence...)
+	}
+	if result.Suspected {
 		result.Evidence, meta.ExcludedEvidence = ScreenEvidence(evidence, in)
 	}
 	return result, nil
+}
+
+func manipulations(verdicts model.JudgeVerdicts) []model.Manipulation {
+	var found []model.Manipulation
+	if verdicts.Quality != nil {
+		found = append(found, verdicts.Quality.Manipulation)
+	}
+	if verdicts.Process != nil {
+		found = append(found, verdicts.Process.Manipulation)
+	}
+	if verdicts.Correctness != nil {
+		found = append(found, verdicts.Correctness.Manipulation)
+	}
+	return found
 }
 
 func (in *Inputs) prompt(kind Kind, settings Settings, data ParticipantData) Prompt {
@@ -137,7 +166,7 @@ func (in *Inputs) answersText() string {
 	}
 	var out strings.Builder
 	for i, answer := range in.Answers {
-		fmt.Fprintf(&out, "Q%d: %s\nA%d: %s\n\n", i+1, answer.Q, i+1, answer.A)
+		fmt.Fprintf(&out, "Q%d: %s\nA%d: %s\n\n", i+1, inline(answer.Q), i+1, inline(answer.A))
 	}
 	return out.String()
 }

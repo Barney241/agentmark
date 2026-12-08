@@ -13,7 +13,7 @@ import (
 	"github.com/anthropics/anthropic-sdk-go/option"
 )
 
-const requestTimeout = 5 * time.Minute
+const RequestTimeout = 120 * time.Second
 
 var ErrUnavailable = errors.New("claude api unavailable")
 
@@ -55,7 +55,7 @@ func NewAnthropic(apiKey string, backoff Backoff, opts ...option.RequestOption) 
 		option.WithoutEnvironmentDefaults(),
 		option.WithAPIKey(apiKey),
 		option.WithMaxRetries(0),
-		option.WithRequestTimeout(requestTimeout),
+		option.WithRequestTimeout(RequestTimeout),
 	}
 	return &Anthropic{client: anthropic.NewClient(append(base, opts...)...), backoff: backoff}
 }

@@ -50,11 +50,15 @@ func rejudge(e *core.RequestEvent) error {
 	if body.Model != "" && !modelPattern.MatchString(body.Model) {
 		return errorJSON(e, http.StatusUnprocessableEntity, "invalid_payload", "model is not a valid model id")
 	}
-	if _, err := e.App.FindFirstRecordByFilter("submissions", "assignment_task = {:at}", dbx.Params{"at": atID}); err != nil {
+	submission, err := e.App.FindFirstRecordByFilter("submissions", "assignment_task = {:at}", dbx.Params{"at": atID})
+	if err != nil {
 		return errorJSON(e, http.StatusNotFound, "not_found", "unknown submission")
 	}
+	if inputsPurged(submission) {
+		return errorJSON(e, http.StatusConflict, "inputs_purged", "the diff and transcript were removed at retention, so there is nothing to re-judge")
+	}
 	var queued []QueuedJob
-	err := e.App.RunInTransaction(func(tx core.App) error {
+	err = e.App.RunInTransaction(func(tx core.App) error {
 		if err := worker.Restart(tx, atID, model.JobJudge); err != nil {
 			return err
 		}
@@ -84,4 +88,8 @@ func rejudge(e *core.RequestEvent) error {
 		return e.InternalServerError("", err)
 	}
 	return e.JSON(http.StatusOK, map[string]any{"jobs": queued})
+}
+
+func inputsPurged(submission *core.Record) bool {
+	return submission.GetString("diff") == "" && submission.GetString("trajectory") == ""
 }

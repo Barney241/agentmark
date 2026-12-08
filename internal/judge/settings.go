@@ -1,6 +1,7 @@
 package judge
 
 import (
+	"github.com/Barney241/agentmark/internal/model"
 	"strings"
 
 	"github.com/pocketbase/pocketbase/core"
@@ -9,7 +10,16 @@ import (
 )
 
 type jobPayload struct {
-	Model string `json:"model,omitempty"`
+	Model string               `json:"model,omitempty"`
+	Waits int                  `json:"waits,omitempty"`
+	Saved *model.JudgeVerdicts `json:"saved,omitempty"`
+}
+
+func (p jobPayload) savedVerdicts() model.JudgeVerdicts {
+	if p.Saved == nil {
+		return model.JudgeVerdicts{}
+	}
+	return *p.Saved
 }
 
 func payloadOf(job *core.Record) jobPayload {
