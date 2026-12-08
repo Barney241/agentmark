@@ -9,7 +9,7 @@ const os = require('node:os')
 const path = require('node:path')
 const { after, before, describe, it } = require('node:test')
 
-const { archiveName, cacheRoot, ensureBinary, releaseDownloadURL, releaseTarget, RELEASES_URL } = require('../lib/agentmark.js')
+const { archiveName, cacheRoot, ensureBinary, releaseDownloadURL, releaseTarget, tarCommand, RELEASES_URL } = require('../lib/agentmark.js')
 
 const VERSION = '9.8.7'
 const PACKAGE_DIR = path.join(__dirname, '..')
@@ -109,6 +109,13 @@ describe('release target', () => {
     assert.equal(releaseDownloadURL({ AGENTMARK_DOWNLOAD_BASE: 'http://127.0.0.1:9/' }, '1.2.3', 'x.tar.gz'), 'http://127.0.0.1:9/v1.2.3/x.tar.gz')
   })
 
+  it('unpacks with the Windows tar so a GNU tar earlier on PATH cannot break the zip', () => {
+    assert.equal(tarCommand('win32', { SystemRoot: 'D:\\Win' }), 'D:\\Win\\System32\\tar.exe')
+    assert.equal(tarCommand('win32', {}), 'C:\\Windows\\System32\\tar.exe')
+    assert.equal(tarCommand('linux', { SystemRoot: 'D:\\Win' }), 'tar')
+    assert.equal(tarCommand('darwin', {}), 'tar')
+  })
+
   it('caches under the platform cache directory', () => {
     assert.equal(cacheRoot('linux', { XDG_CACHE_HOME: '/xdg' }, '/home/ada'), '/xdg')
     assert.equal(cacheRoot('linux', {}, '/home/ada'), path.join('/home/ada', '.cache'))
@@ -167,6 +174,22 @@ describe('wrapper against a fake release', posixOnly, () => {
     assert.doesNotMatch(run.output, /fake agentmark/)
     const versionDir = path.join(cacheRoot(process.platform, { XDG_CACHE_HOME: path.join(home, '.cache') }, home), 'agentmark', VERSION)
     assert.deepEqual(fs.existsSync(versionDir) ? fs.readdirSync(versionDir) : [], [])
+  })
+
+  it('lets two first runs at once both succeed with one intact cached binary', async () => {
+    const home = fs.mkdtempSync(path.join(workdir, 'home-'))
+    const entry = installedPackage(fs.mkdtempSync(path.join(workdir, 'pkg-')))
+    const runs = await Promise.all([
+      runWrapper(entry, home, good.base, ['status']),
+      runWrapper(entry, home, good.base, ['status']),
+    ])
+    for (const run of runs) {
+      assert.equal(run.code, 3, run.output)
+      assert.match(run.output, /fake agentmark status/)
+    }
+    const versionDir = path.join(cacheRoot(process.platform, { XDG_CACHE_HOME: path.join(home, '.cache') }, home), 'agentmark', VERSION)
+    assert.deepEqual(fs.readdirSync(versionDir), [target.binary])
+    assert.equal(fs.readFileSync(path.join(versionDir, target.binary), 'utf8'), FAKE_BINARY)
   })
 
   it('fails clearly when the release has no such version', async () => {

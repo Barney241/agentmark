@@ -12,6 +12,7 @@ const RELEASES_URL = 'https://github.com/Barney241/agentmark/releases'
 const GO_OS = { linux: 'linux', darwin: 'darwin', win32: 'windows' }
 const GO_ARCH = { x64: 'amd64', arm64: 'arm64' }
 const MAX_REDIRECTS = 5
+const DOWNLOAD_TIMEOUT_MS = 60000
 
 function releaseTarget(platform, arch) {
   const goos = GO_OS[platform]
@@ -71,6 +72,9 @@ function download(url, redirectsLeft = MAX_REDIRECTS) {
       response.on('end', () => resolve(Buffer.concat(chunks)))
       response.on('error', (error) => reject(new Error(`download ${url} failed: ${error.message}`)))
     })
+    request.setTimeout(DOWNLOAD_TIMEOUT_MS, () => {
+      request.destroy(new Error(`no response for ${DOWNLOAD_TIMEOUT_MS / 1000}s; behind a proxy, use the install script from your agentmark server instead`))
+    })
     request.on('error', (error) => reject(new Error(`download ${url} failed: ${error.message}`)))
   })
 }
@@ -93,8 +97,15 @@ function verifyChecksum(content, checksums, archive) {
   }
 }
 
-function extract(directory, archive) {
-  const result = spawnSync('tar', ['-xf', archive], { cwd: directory, encoding: 'utf8' })
+function tarCommand(platform, env) {
+  if (platform === 'win32') {
+    return path.win32.join(env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe')
+  }
+  return 'tar'
+}
+
+function extract(directory, archive, tar) {
+  const result = spawnSync(tar, ['-xf', archive], { cwd: directory, encoding: 'utf8' })
   if (result.error) {
     throw new Error(`cannot run tar to unpack ${archive}: ${result.error.message}`)
   }
@@ -121,17 +132,27 @@ async function ensureBinary({ version, platform, arch, env, home, log = () => {}
   const staging = fs.mkdtempSync(path.join(versionDir, '.download-'))
   try {
     fs.writeFileSync(path.join(staging, archive), content)
-    extract(staging, archive)
+    extract(staging, archive, tarCommand(platform, env))
     const unpacked = path.join(staging, target.binary)
     if (!fs.existsSync(unpacked)) {
       throw new Error(`${archive} does not contain ${target.binary}`)
     }
     fs.chmodSync(unpacked, 0o755)
-    fs.renameSync(unpacked, binary)
+    moveIntoCache(unpacked, binary)
   } finally {
     fs.rmSync(staging, { recursive: true, force: true })
   }
   return binary
+}
+
+function moveIntoCache(unpacked, binary) {
+  try {
+    fs.renameSync(unpacked, binary)
+  } catch (error) {
+    if (!fs.existsSync(binary)) {
+      throw error
+    }
+  }
 }
 
 function packageVersion() {
@@ -176,4 +197,4 @@ async function main(args) {
   runBinary(binary, args)
 }
 
-module.exports = { releaseTarget, archiveName, releaseDownloadURL, cacheRoot, ensureBinary, main, RELEASES_URL }
+module.exports = { releaseTarget, archiveName, releaseDownloadURL, cacheRoot, tarCommand, ensureBinary, main, RELEASES_URL }

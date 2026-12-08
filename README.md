@@ -44,7 +44,7 @@ The script comes from your agentmark server with its URL and release version bak
 
 ### Other ways to install
 
-Each of these works on linux and macOS. Then run `agentmark join --server https://<server> <JOIN-CODE>`; it asks who you are on the terminal.
+Each of these works on linux and macOS; npx and the release binary also work on Windows x64. Then run `agentmark join --server https://<server> <JOIN-CODE>`; it asks who you are on the terminal.
 
 - **Nix** (flakes): `nix run github:Barney241/agentmark -- join --server https://<server> <JOIN-CODE>` runs it once; `nix shell github:Barney241/agentmark` puts `agentmark` on your `PATH`. This builds from source and prints its version as `dev (<commit>)`.
 - **npx** (Node.js 18 or newer): `npx @barney241/agentmark join --server https://<server> <JOIN-CODE>`. The package downloads the release binary for your OS and CPU, checks its SHA-256 against `checksums.txt`, caches it per version in your user cache directory, and runs it.

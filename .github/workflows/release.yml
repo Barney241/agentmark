@@ -106,11 +106,11 @@ jobs:
             echo "present=false" >> "$GITHUB_OUTPUT"
           fi
       - if: steps.token.outputs.present == 'true'
-        uses: actions/checkout@v7.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - if: steps.token.outputs.present == 'true'
-        uses: actions/setup-node@v7.2.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "24"
           registry-url: https://registry.npmjs.org
@@ -121,6 +121,10 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
         run: |
           version="${GITHUB_REF_NAME#v}"
+          if npm view "@barney241/agentmark@$version" version >/dev/null 2>&1; then
+            echo "::notice title=npm publish skipped::@barney241/agentmark@$version is already published"
+            exit 0
+          fi
           npm version --no-git-tag-version "$version"
           case "$version" in
             *-*) npm publish --access public --tag next ;;
