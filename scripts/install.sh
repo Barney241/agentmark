@@ -1,5 +1,6 @@
 #!/bin/sh
 # usage: curl -fsSL <server>/install.sh | sh -s [JOIN-CODE [YOUR NAME]]; AGENTMARK_BIN_DIR picks the install dir (default ~/.local/bin)
+# AGENTMARK_PAIR=<pair code from the join page> before sh signs that browser in once the join succeeds (agentmark join reads it)
 # test-only: AGENTMARK_DOWNLOAD_BASE replaces the GitHub release download URL, AGENTMARK_INSTALL_UNAME="<os> <arch>" replaces uname
 set -eu
 

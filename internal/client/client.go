@@ -92,6 +92,13 @@ type JoinResult struct {
 	Session      Session     `json:"session"`
 	LinkRequired bool        `json:"-"`
 	Message      string      `json:"message"`
+	Paired       bool        `json:"paired"`
+}
+
+type WebSignin struct {
+	SigninURL string    `json:"signin_url"`
+	Expires   time.Time `json:"expires"`
+	Paired    bool      `json:"paired"`
 }
 
 type RunSummary struct {
@@ -226,6 +233,7 @@ type JoinRequest struct {
 	Name       string `json:"name,omitempty"`
 	Email      string `json:"email,omitempty"`
 	DeviceName string `json:"device_name"`
+	Pair       string `json:"pair,omitempty"`
 }
 
 func (c *Client) Join(ctx context.Context, req JoinRequest) (JoinResult, error) {
@@ -252,6 +260,12 @@ func (c *Client) ClaimLink(ctx context.Context, code, deviceName string) (string
 func (c *Client) Session(ctx context.Context) (SessionState, error) {
 	var out SessionState
 	_, err := c.call(ctx, http.MethodGet, "/api/am/session", nil, &out, http.StatusOK)
+	return out, err
+}
+
+func (c *Client) OpenWeb(ctx context.Context, pair string) (WebSignin, error) {
+	var out WebSignin
+	_, err := c.call(ctx, http.MethodPost, "/api/am/session", map[string]string{"pair": pair}, &out, http.StatusOK)
 	return out, err
 }
 

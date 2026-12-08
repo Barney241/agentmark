@@ -14,7 +14,8 @@ import (
 )
 
 const (
-	joinUsage  = "agentmark join [--server URL] [--name NAME | --email EMAIL] CODE"
+	joinUsage  = "agentmark join [--server URL] [--name NAME | --email EMAIL] [--pair CODE] CODE"
+	pairEnv    = "AGENTMARK_PAIR"
 	namePrompt = "Your name (shown on the leaderboard): "
 )
 
@@ -28,6 +29,7 @@ func runJoin(ctx context.Context, env *clicmd.Env, args []string) error {
 	server := flags.String("server", "", "agentmark server URL")
 	name := flags.String("name", "", "the name shown on the leaderboard (prompted when neither --name nor --email is given)")
 	email := flags.String("email", "", "your roster email, for sessions where the organizer loaded one")
+	pair := flags.String("pair", getenv(pairEnv), "browser pairing code from the join page, so that page signs you in")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -47,10 +49,10 @@ func runJoin(ctx context.Context, env *clicmd.Env, args []string) error {
 	if env.Server == "" {
 		return errors.New("pass the server URL the organizer gave you: agentmark join --server URL " + code)
 	}
-	if joined, err := alreadyJoined(ctx, env, code, *name); err != nil || joined {
+	if joined, err := alreadyJoined(ctx, env, code, *name, *pair); err != nil || joined {
 		return err
 	}
-	request := client.JoinRequest{Code: code, Name: *name, Email: *email, DeviceName: deviceName()}
+	request := client.JoinRequest{Code: code, Name: *name, Email: *email, DeviceName: deviceName(), Pair: strings.TrimSpace(*pair)}
 	if request.Name == "" && request.Email == "" {
 		answer, err := newPrompter(env).ask(namePrompt)
 		if err != nil {
@@ -76,6 +78,10 @@ func runJoin(ctx context.Context, env *clicmd.Env, args []string) error {
 		return err
 	}
 	fmt.Fprintf(env.Stdout, "Joined %s as %s\nRun `agentmark start` when you are ready.\n", sessionLabel(result.Session), sentence(result.Participant.DisplayName))
+	if result.Paired {
+		fmt.Fprintln(env.Stdout, pairedLine)
+	}
+	printBrowserLink(ctx, env, client.New(env.Server, result.DeviceToken, env.Version), "")
 	return nil
 }
 
@@ -100,11 +106,12 @@ func joinFailure(err error) error {
 	return err
 }
 
-func alreadyJoined(ctx context.Context, env *clicmd.Env, code, requestedName string) (bool, error) {
+func alreadyJoined(ctx context.Context, env *clicmd.Env, code, requestedName, pair string) (bool, error) {
 	if env.Config.DeviceToken == "" || !strings.EqualFold(env.Config.SessionCode, code) {
 		return false, nil
 	}
-	state, err := client.New(env.Server, env.Config.DeviceToken, env.Version).Session(ctx)
+	c := client.New(env.Server, env.Config.DeviceToken, env.Version)
+	state, err := c.Session(ctx)
 	if client.Revoked(err) {
 		return false, nil
 	}
@@ -116,6 +123,7 @@ func alreadyJoined(ctx context.Context, env *clicmd.Env, code, requestedName str
 	if requestedName != "" && nameKey(requestedName) != nameKey(joinedName) {
 		fmt.Fprintf(env.Stdout, "--name %q was not used: this machine keeps the name it joined with. Ask the organizer if your name needs to change.\n", requestedName)
 	}
+	printBrowserLink(ctx, env, c, strings.TrimSpace(pair))
 	return true, nil
 }
 

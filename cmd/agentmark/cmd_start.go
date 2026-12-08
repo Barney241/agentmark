@@ -67,6 +67,7 @@ func runStart(ctx context.Context, env *clicmd.Env, args []string) error {
 	if result.Run.ReportURL != "" {
 		fmt.Fprintf(env.Stdout, "Your report: %s\n", result.Run.ReportURL)
 	}
+	printBrowserLink(ctx, env, c, "")
 	return nil
 }
 
