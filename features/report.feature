@@ -13,6 +13,9 @@ Feature: Report page /r/<slug>
   Scenario: Header
     Then the report shows display name, session title, total score, rank of N, status (live, partial, final) and share button
 
+  Scenario: Layout
+    Then the report opens with the total, rank and one summary sentence, then up to three key takeaways drawn from the scores and findings, then one summary card per task with its details behind a disclosure, then cost and context charts behind tabs
+
   Scenario: Per task scores
     Then each task card shows title, area, tier, status, total, a breakdown bar of correctness/quality/process/efficiency/context-use, penalties and badges
     And hidden tests "9/9 passed"
@@ -36,10 +39,10 @@ Feature: Report page /r/<slug>
 
   Scenario: Report fills in live
     Given Ada just submitted
-    Then the task card shows "rules ✓, tests running, judge queued" and fills in as each stage lands, without reload
+    Then the task card shows "Rules done, Tests running, AI review queued" and fills in as each stage lands, without reload
 
   Scenario: Expired task
-    Then an unsubmitted task shows "Not submitted · 0" with no charts
+    Then an unsubmitted task shows "Not submitted · 0 points" with no charts
 
   Scenario: Deleted data
     Given Ada deleted her data

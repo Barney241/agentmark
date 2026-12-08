@@ -3,6 +3,7 @@ import { emptyState } from "../../lib/ui.js";
 import { initAdmin, get, post, patch, listOf, card, table, field, input, button, busy, notify, errorMessage, dialog } from "../admin.js";
 
 const page = initAdmin();
+const view = { query: "", open: null };
 const RATES = [
   ["input", "Input"],
   ["output", "Output"],
@@ -63,21 +64,77 @@ async function recompute(ev) {
   });
 }
 
+function priceColumns() {
+  return [
+    { label: "Model", render: (r) => h("div", { class: "cell-main" }, h("span", { class: "mono" }, r.price.model), h("span", { class: "muted small" }, r.price.origin === "admin" ? "edited" : "seed")) },
+    ...RATES.map(([, label], i) => ({ label, num: true, render: (r) => r.inputs[i] })),
+    { label: "", render: (r) => r.save },
+  ];
+}
+
+function groupByProvider(rows) {
+  const groups = new Map();
+  for (const row of rows) {
+    const name = row.price.provider || "other";
+    if (!groups.has(name)) groups.set(name, []);
+    groups.get(name).push(row);
+  }
+  return [...groups.entries()].sort(([a], [b]) => a.localeCompare(b));
+}
+
+function providerGroup(name, rows) {
+  const edited = rows.filter((r) => r.price.origin === "admin").length;
+  const group = h("details", { class: "disclosure price-group", open: view.open.has(name) },
+    h("summary", null,
+      h("span", { class: "disclosure-title" }, name),
+      h("span", { class: "disclosure-hint" }, [`${rows.length} model${rows.length === 1 ? "" : "s"}`, edited ? `${edited} edited` : null].filter(Boolean).join(" · "))),
+    h("div", { class: "disclosure-body" }, table({ caption: `${name} model prices`, rows, columns: priceColumns() })));
+  group.addEventListener("toggle", () => {
+    if (view.query) return;
+    if (group.open) view.open.add(name);
+    else view.open.delete(name);
+  });
+  return { name, rows, group };
+}
+
+function applyFilter(groups, query, counter, total) {
+  const q = query.trim().toLowerCase();
+  let shown = 0;
+  groups.forEach((g) => {
+    let matches = 0;
+    for (const r of g.rows) {
+      const hit = !q || r.price.model.toLowerCase().includes(q) || g.name.toLowerCase().includes(q);
+      r.inputs[0].closest("tr").hidden = !hit;
+      if (hit) matches++;
+    }
+    shown += matches;
+    g.group.hidden = matches === 0;
+    g.group.open = q ? matches > 0 : view.open.has(g.name);
+  });
+  counter.textContent = q ? `${shown} of ${total} models` : `${total} models`;
+}
+
 function pricesCard(prices, reload) {
   const rows = prices.map((p) => priceRow(p, reload));
+  if (!rows.length) {
+    return card("Model prices", emptyState({ title: "No prices", text: "Add a price row so costs can be computed." }),
+      h("div", { class: "toolbar" }, button("Add price", { icon: "plus", onClick: () => addPrice(reload) })));
+  }
+  const grouped = groupByProvider(rows);
+  if (!view.open) view.open = new Set(grouped.slice(0, 1).map(([name]) => name));
+  const groups = grouped.map(([name, list]) => providerGroup(name, list));
+  const counter = h("span", { class: "toolbar-end muted small", "aria-live": "polite" }, `${prices.length} models`);
+  const search = input({ type: "search", placeholder: "Filter models", "aria-label": "Filter models", class: "input input-sm toolbar-search" });
+  search.value = view.query;
+  search.addEventListener("input", () => {
+    view.query = search.value;
+    applyFilter(groups, search.value, counter, prices.length);
+  });
+  if (view.query) applyFilter(groups, view.query, counter, prices.length);
   return card("Model prices",
     h("p", { class: "card-sub" }, "USD per million tokens. The default row prices any model without its own row. Edits only change new costs until you recompute."),
-    h("div", { class: "toolbar" }, button("Add price", { icon: "plus", onClick: () => addPrice(reload) }), button("Recompute all costs", { onClick: recompute }), h("span", { class: "toolbar-end muted small" }, `${prices.length} models`)),
-    table({
-      caption: "Model prices",
-      rows,
-      empty: emptyState({ title: "No prices", text: "Add a price row so costs can be computed." }),
-      columns: [
-        { label: "Model", render: (r) => h("div", { class: "cell-main" }, h("span", { class: "mono" }, r.price.model), h("span", { class: "muted small" }, [r.price.provider, r.price.origin === "admin" ? "edited" : "seed"].filter(Boolean).join(" · "))) },
-        ...RATES.map(([, label], i) => ({ label, num: true, render: (r) => r.inputs[i] })),
-        { label: "", render: (r) => r.save },
-      ],
-    }));
+    h("div", { class: "toolbar" }, search, button("Add price", { icon: "plus", onClick: () => addPrice(reload) }), button("Recompute all costs", { onClick: recompute }), counter),
+    h("div", { class: "price-groups" }, groups.map((g) => g.group)));
 }
 
 function judgeCard(settings, reload) {
@@ -124,8 +181,8 @@ async function load() {
   try {
     const [prices, settings] = await Promise.all([get("/prices").then((d) => listOf(d, "prices")), get("/settings").catch((err) => ({ error: err }))]);
     page.render(h("div", { class: "stack-4" },
-      pricesCard(prices, load),
-      settings.error ? card("Judge and workers", h("p", { class: "muted" }, icon("info"), " ", errorMessage(settings.error))) : judgeCard(settings, load)));
+      settings.error ? card("Judge and workers", h("p", { class: "muted" }, icon("info"), " ", errorMessage(settings.error))) : judgeCard(settings, load),
+      pricesCard(prices, load)));
   } catch (err) {
     page.fail(err, load);
   }

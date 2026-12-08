@@ -28,13 +28,17 @@ type pageCase struct {
 	ready  string
 	admin  bool
 	mobile bool
+	then   string
 }
+
+const expandFirstBoardRow = `document.querySelector(".board-row .row-main").click()`
 
 func publicPages() []pageCase {
 	return []pageCase{
 		{name: "landing", path: "/", ready: `.hero`, mobile: true},
 		{name: "tasks", path: "/tasks", ready: `.task-card`},
 		{name: "board", path: "/s/" + devseed.WorkshopCode, ready: `.board-row`, mobile: true},
+		{name: "board-expanded", path: "/s/" + devseed.WorkshopCode, ready: `.board-row`, mobile: true, then: expandFirstBoardRow},
 		{name: "board-closed", path: "/s/" + devseed.ClosedCode, ready: `.board-row`},
 		{name: "board-private", path: "/s/" + devseed.PrivateCode, ready: `.state`},
 		{name: "projector", path: "/s/" + devseed.WorkshopCode + "/projector", ready: `.proj-row`, mobile: true},
@@ -69,7 +73,11 @@ func settle() chromedp.Action[chromedp.Void] {
 func open(ctx context.Context, base string, p pageCase) error {
 	limited, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	if err := chromedp.Do(limited, chromedp.Navigate(base+p.path), chromedp.WaitVisible(p.ready), settle()); err != nil {
+	steps := []chromedp.Action[chromedp.Void]{chromedp.Navigate(base + p.path), chromedp.WaitVisible(p.ready), settle()}
+	if p.then != "" {
+		steps = append(steps, chromedp.Evaluate[chromedp.Void](p.then), settle())
+	}
+	if err := chromedp.Do(limited, steps...); err != nil {
 		errs, _ := pageErrors(ctx)
 		text, _ := chromedp.Run(ctx, chromedp.Evaluate[string](`document.body.innerText.slice(0, 300)`))
 		return fmt.Errorf("%w (page errors %v, text %q)", err, errs, text)
@@ -277,6 +285,33 @@ func TestKeyboardReachesSkipLinkAndMain(t *testing.T) {
 	}
 	if outline == "none" {
 		t.Fatalf("skip link has no visible focus outline")
+	}
+}
+
+func TestBoardRowExpandsFromTheKeyboard(t *testing.T) {
+	s := startSite(t)
+	ctx := newBrowser(t)
+	if err := chromedp.Do(ctx, viewport(1280, 900, false), chromedp.Navigate(s.server.URL+"/s/"+devseed.WorkshopCode), chromedp.WaitVisible(`.board-row`),
+		chromedp.Evaluate[chromedp.Void](`document.querySelector(".board-row .row-main").focus()`), chromedp.KeyEvent("\r"), settle()); err != nil {
+		t.Fatal(err)
+	}
+	state := `(() => { const b = document.querySelector(".board-row .row-main"); const d = document.getElementById(b.getAttribute("aria-controls")); return b.getAttribute("aria-expanded") + " " + (d && !d.hidden && d.getBoundingClientRect().height > 0) + " " + (document.activeElement === b); })()`
+	opened, err := chromedp.Run(ctx, chromedp.Evaluate[string](state))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if opened != "true true true" {
+		t.Fatalf("Enter on the first row should expand it and keep focus, got %q", opened)
+	}
+	if err := chromedp.Do(ctx, chromedp.KeyEvent("\r"), settle()); err != nil {
+		t.Fatal(err)
+	}
+	closed, err := chromedp.Run(ctx, chromedp.Evaluate[string](state))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if closed != "false false true" {
+		t.Fatalf("second Enter should collapse the row, got %q", closed)
 	}
 }
 

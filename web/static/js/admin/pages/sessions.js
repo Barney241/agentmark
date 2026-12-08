@@ -7,7 +7,7 @@ const page = initAdmin();
 
 function newSession() {
   const title = input({ name: "title", required: true, maxlength: 120, placeholder: "Brno AI Engineering Workshop" });
-  const code = input({ name: "code", required: true, maxlength: 16, placeholder: "BRNO-7K2Q", mono: true, autocapitalize: "characters", spellcheck: "false" });
+  const code = input({ name: "code", required: true, maxlength: 16, placeholder: "BRNO-7K2Q", mono: true, class: "input input-mono input-code", autocapitalize: "characters", spellcheck: "false" });
   dialog({
     title: "New session",
     confirmLabel: "Create session",

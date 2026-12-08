@@ -28,10 +28,40 @@ function statusActions(session, reload) {
   const list = [];
   if (session.status === "draft" || session.status === "stopped") list.push(act("open", "Open session", "primary"));
   if (session.status === "open") list.push(act("stop", "Pause joins", "secondary", "New joins and starts are blocked. Running clocks keep going."));
-  if (session.status === "open" || session.status === "stopped") list.push(act("close", "Close session", "danger", "Closing ends every run, finalizes scores and publishes report links on the board."));
   if (session.code) list.push(h("a", { class: "btn btn-ghost", href: `/s/${session.code}`, target: "_blank", rel: "noopener" }, "Board", icon("external")));
   if (session.code) list.push(h("a", { class: "btn btn-ghost", href: `/s/${session.code}/projector`, target: "_blank", rel: "noopener" }, "Projector", icon("external")));
   return list;
+}
+
+function closeCard(session, reload) {
+  if (session.status !== "open" && session.status !== "stopped") return null;
+  const close = button("Close session", {
+    kind: "danger",
+    onClick: async (ev) => {
+      const target = ev.currentTarget;
+      if (!(await dialog({ title: "Close session?", body: h("p", { class: "muted" }, "Closing ends every run, finalizes scores and publishes report links on the board."), confirmLabel: "Close session", danger: true }))) return;
+      await busy(target, async () => {
+        try {
+          await post(`/sessions/${session.id}/close`);
+          notify("Session closed");
+          reload();
+        } catch (err) {
+          notify(errorMessage(err), "bad");
+        }
+      });
+    },
+  });
+  return h("section", { class: "card danger-zone" },
+    h("div", { class: "card-head" }, h("h2", { class: "card-title" }, "Close session")),
+    h("p", { class: "card-sub" }, "Ends every run, finalizes scores and publishes report links on the board. This cannot be undone."),
+    h("div", { class: "form-actions" }, close));
+}
+
+function lockedSection(title, summary, ...children) {
+  return card(title,
+    h("details", { class: "disclosure" },
+      h("summary", null, h("span", { class: "disclosure-title" }, "Locked"), h("span", { class: "disclosure-hint" }, summary)),
+      h("div", { class: "disclosure-body" }, ...children)));
 }
 
 function tierMix(session, locked) {
@@ -109,6 +139,13 @@ function interruptNow(session, tasks) {
   return card("Interrupt now", h("p", { class: "card-sub" }, "Sends the task's interrupt immediately to every running participant."), h("div", { class: "toolbar" }, task, send));
 }
 
+function taskSummary(session) {
+  const mix = session.tier_mix || {};
+  const tiers = ["easy", "medium", "hard"].filter((t) => mix[t]).map((t) => `${mix[t]} ${t}`).join(", ");
+  const pool = Array.isArray(session.task_pool) ? session.task_pool.length : 0;
+  return [`seed ${session.seed || "—"}`, tiers, pool ? `${pool} in pool` : null].filter(Boolean).join(" · ");
+}
+
 async function render() {
   const session = await loadSession(page.id);
   const catalog = await get("/tasks").then((res) => ({ ok: true, tasks: listOf(res, "tasks").filter((t) => t.active !== false) }), () => ({ ok: false, tasks: [] }));
@@ -119,7 +156,7 @@ async function render() {
   const locked = Number(session.runs) > 0;
   const f = {
     title: input({ value: session.title, maxlength: 120, required: true }),
-    code: input({ value: session.code, maxlength: 16, mono: true, required: true }),
+    code: input({ value: session.code, maxlength: 16, mono: true, class: "input input-mono input-code", required: true }),
     n_tasks: input({ type: "number", min: 1, max: 5, value: session.n_tasks, disabled: locked, inputmode: "numeric" }),
     time_box_min: input({ type: "number", min: 5, max: 480, value: session.time_box_min, inputmode: "numeric" }),
     seed: input({ value: session.seed, mono: true, disabled: locked }),
@@ -144,7 +181,9 @@ async function render() {
         field("Tasks per participant", f.n_tasks), field("Time box", f.time_box_min, "Minutes per participant from their start."),
       ),
       h("div", { class: "switch-row" }, publicBoard, trackChoice)),
-    card("Task selection", h("div", { class: "form-grid" }, field("Seed", f.seed, "Same seed, same assignments."), h("div")), mix.node, pool.node),
+    locked
+      ? lockedSection("Task selection", taskSummary(session), h("div", { class: "form-grid" }, field("Seed", f.seed, "Same seed, same assignments."), h("div")), mix.node, pool.node)
+      : card("Task selection", h("div", { class: "form-grid" }, field("Seed", f.seed, "Same seed, same assignments."), h("div")), mix.node, pool.node),
     card("Grading and data", h("div", { class: "form-grid" }, field("Judge model", f.judge_model, "Leave empty to use the server setting."), field("Retention (days)", f.retention_days, "Transcripts and diffs are purged this long after close.")), interrupts.node),
     h("div", { class: "form-actions sticky-actions" }, save));
   form.addEventListener("submit", async (ev) => {
@@ -166,7 +205,8 @@ async function render() {
       }
     });
   });
-  page.render(sessionNav(session.id, "edit"), h("div", { class: "stack-4" }, form, interruptNow(session, tasks)));
+  const reload = () => render().catch((err) => page.fail(err, render));
+  page.render(sessionNav(session.id, "edit"), h("div", { class: "stack-4" }, form, interruptNow(session, tasks), closeCard(session, reload)));
 }
 
 render().catch((err) => page.fail(err, () => render().catch((e) => page.fail(e))));

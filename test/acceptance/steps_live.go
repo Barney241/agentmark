@@ -192,7 +192,7 @@ func (w *world) registerLive(sc *godog.ScenarioContext) {
 	sc.Step(`^she answers "y"$`, w.answersYes)
 	sc.Step(`^Ada started session "([^"]*)"$`, w.adaStartedSession)
 	sc.Step(`^Ada runs "agentmark watch"$`, w.adaRunsWatch)
-	sc.Step(`^her row shows live cost and active agents updating about every 15 s$`, w.boardRowFollowsWatch)
+	sc.Step(`^her row shows live cost with a live marker and its details show active agents, updating about every 15 s$`, w.boardRowFollowsWatch)
 	sc.Step(`^it explains what is uploaded and asks "([^"]*)"$`, w.watchAsks)
 	sc.Step(`^it starts tailing$`, w.watchTails)
 	sc.Step(`^watch is running and Claude Code is writing to a matched transcript$`, w.watchWithGrowingTranscript)
