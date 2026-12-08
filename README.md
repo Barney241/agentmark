@@ -34,17 +34,17 @@ This works on a fresh clone with no secrets: the admin view and the judge stay d
 
 ## Install the CLI (participants)
 
-The organizer gives you a server URL and a join code. One line installs `agentmark` and joins:
+The organizer gives you a server URL and a join code. The easiest way is to open `https://<server>/join/<JOIN-CODE>`, type your name and copy the command it shows. Or run it yourself: one line installs `agentmark` and joins you under the name shown on the leaderboard:
 
 ```sh
-curl -fsSL https://<server>/install.sh | sh -s <JOIN-CODE>
+curl -fsSL https://<server>/install.sh | sh -s <JOIN-CODE> 'Your Name'
 ```
 
-The script comes from your agentmark server with its URL and release version baked in. It picks the archive for your OS and CPU (linux or macOS, amd64 or arm64) from [GitHub Releases](https://github.com/Barney241/agentmark/releases), checks its SHA-256 against `checksums.txt`, installs to `~/.local/bin` (or `$AGENTMARK_BIN_DIR`), and runs `agentmark join`, which asks for your roster email on the terminal. Without a code, or without a terminal (CI), it prints the join command instead. If the install dir is not on your `PATH`, it prints the `export PATH=…` line to add.
+The script comes from your agentmark server with its URL and release version baked in. It picks the archive for your OS and CPU (linux or macOS, amd64 or arm64) from [GitHub Releases](https://github.com/Barney241/agentmark/releases), checks its SHA-256 against `checksums.txt`, installs to `~/.local/bin` (or `$AGENTMARK_BIN_DIR`), and runs `agentmark join --name 'Your Name'` with no questions. Leave the name out and `agentmark join` asks for it on the terminal. If the organizer loaded a roster of emails, you can type your roster email there instead. If someone in the session already uses your name, pick another, for example add your surname initial. Without a code, or with no name and no terminal (CI), it prints the join command instead. If the install dir is not on your `PATH`, it prints the `export PATH=…` line to add.
 
 ### Other ways to install
 
-Each of these works on linux and macOS; npx and the release binary also work on Windows x64. Then run `agentmark join --server https://<server> <JOIN-CODE>`; it asks who you are on the terminal.
+Each of these works on linux and macOS; npx and the release binary also work on Windows x64. Then run `agentmark join --server https://<server> --name 'Your Name' <JOIN-CODE>`; without `--name` it asks for your name on the terminal.
 
 - **Nix** (flakes): `nix run github:Barney241/agentmark -- join --server https://<server> <JOIN-CODE>` runs it once; `nix shell github:Barney241/agentmark` puts `agentmark` on your `PATH`. This builds from source and prints its version as `dev (<commit>)`.
 - **npx** (Node.js 18 or newer): `npx @barney241/agentmark join --server https://<server> <JOIN-CODE>`. The package downloads the release binary for your OS and CPU, checks its SHA-256 against `checksums.txt`, caches it per version in your user cache directory, and runs it.

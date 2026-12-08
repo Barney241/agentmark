@@ -6,20 +6,24 @@
 <p class="hero-sub">Solve a few real tasks with the tools you already use. You get a scored report on correctness, code quality, how you steered the agent, and cost.</p>
 <div class="join">
 <section class="card join-card" aria-labelledby="join-title">
-<div><h2 id="join-title" class="join-title">Join a session</h2><p class="join-text">It takes about a minute. The installer sets up the agentmark CLI and joins you to the session.</p></div>
+<div><h2 id="join-title" class="join-title">Join a session</h2><p class="join-text">It takes about a minute and needs no account.</p></div>
+<form class="code-jump" data-code-jump="/join/">
+<label class="sr-only" for="join-code">Join code</label>
+<input id="join-code" class="input input-mono input-code" name="code" placeholder="BRNO-7K2Q" autocomplete="off" spellcheck="false" maxlength="16">
+<button type="submit" class="btn btn-primary">Continue</button>
+</form>
 <ol class="steps">
-<li class="step"><span><strong>Get the join code</strong> from the organizer’s screen.</span></li>
-<li class="step"><span><strong>Run this in your terminal</strong>, with your code in place of ABCD-1234:
-<span class="codeline"><code data-install>curl -fsSL /install.sh | sh -s ABCD-1234</code><button type="button" class="btn btn-secondary btn-sm" data-copy-install>Copy</button></span></span></li>
-<li class="step"><span><strong>Follow the prompts</strong>, then work with your usual agent: Claude Code, Codex, Cursor or any other setup.</span></li>
+<li class="step"><span><strong>Enter the join code</strong> from the organizer’s screen.</span></li>
+<li class="step"><span><strong>Add your name</strong> as you want it on the leaderboard.</span></li>
+<li class="step"><span><strong>Paste one command</strong> into your terminal, then work with your usual agent: Claude Code, Codex, Cursor or any other setup.</span></li>
 </ol>
 </section>
 <section class="card join-card" aria-labelledby="watch-title">
 <div><h2 id="watch-title" class="join-title">Follow a leaderboard</h2><p class="join-text">Enter the session code to see live standings.</p></div>
-<form class="code-jump" data-code-jump>
+<form class="code-jump" data-code-jump="/s/">
 <label class="sr-only" for="board-code">Session code</label>
-<input id="board-code" class="input input-mono input-code" name="code" placeholder="BRNO-7K2Q" autocomplete="off" spellcheck="false" maxlength="9">
-<button type="submit" class="btn btn-primary">Open</button>
+<input id="board-code" class="input input-mono input-code" name="code" placeholder="BRNO-7K2Q" autocomplete="off" spellcheck="false" maxlength="16">
+<button type="submit" class="btn btn-secondary">Open</button>
 </form>
 <p class="join-text">Want a preview first? <a href="/tasks">Browse the tasks</a> and their typical time and cost.</p>
 </section>

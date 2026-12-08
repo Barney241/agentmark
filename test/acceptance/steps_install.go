@@ -25,7 +25,8 @@ import (
 
 const (
 	installRunWait     = 3 * time.Minute
-	emailPrompt        = "Email:"
+	namePrompt         = "Your name (shown on the leaderboard):"
+	rosterName         = "Ada Lovelace"
 	joinedLine         = "Joined"
 	releasesPageURL    = "https://github.com/Barney241/agentmark/releases"
 	joinPath           = "/api/am/join"
@@ -94,8 +95,9 @@ func (w *world) registerInstall(sc *godog.ScenarioContext) {
 	sc.Step(`^I run "(curl -fsSL [^"]*)"$`, w.runInstallCommand)
 	sc.Step(`^the archive "([^"]*)" is downloaded and its SHA-256 matches checksums.txt$`, w.archiveDownloadedAndVerified)
 	sc.Step(`^"agentmark" is installed to "([^"]*)"$`, w.installedTo)
-	sc.Step(`^"agentmark join --server ([^ ]+) ([A-Z0-9-]+)(?: </dev/tty)?" starts and asks for my roster email on the terminal$`, w.joinAsksForEmail)
+	sc.Step(`^"agentmark join --server ([^ ]+) ([A-Z0-9-]+)(?: </dev/tty)?" starts and asks for my name on the terminal$`, w.joinAsksForName)
 	sc.Step(`^"agentmark" is installed$`, w.installedToDefault)
+	sc.Step(`^I am joined as "([^"]*)" without being asked anything$`, w.joinedByNameWithoutPrompt)
 	sc.Step(`^no join is attempted$`, w.noJoinAttempted)
 	sc.Step(`^the script prints "([^"]*)"$`, w.scriptPrints)
 	sc.Step(`^"/dev/tty" cannot be opened, as in a CI job$`, w.noTerminal)
@@ -240,7 +242,7 @@ func (w *world) ensureInstallServer() error {
 	if err := w.openLoopSession(iw.sessionCode); err != nil {
 		return err
 	}
-	rows := [][2]string{{iw.rosterEmail, "Ada Lovelace"}}
+	rows := [][2]string{{iw.rosterEmail, rosterName}}
 	for _, container := range installContainers {
 		rows = append(rows, [2]string{container.email, container.display})
 	}
@@ -344,7 +346,7 @@ func (iw *installWorld) runOnHost(command string) (installRun, error) {
 	return run, err
 }
 
-func (iw *installWorld) runInContainer(name, image, prepare, email, command string) (installRun, error) {
+func (iw *installWorld) runInContainer(name, image, prepare, answer, command string) (installRun, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), installRunWait)
 	defer cancel()
 	inner := prepare + ` && script -q -e -c "$INSTALL_COMMAND" /dev/null; status=$?; ` +
@@ -353,7 +355,7 @@ func (iw *installWorld) runInContainer(name, image, prepare, email, command stri
 		"-e", "INSTALL_COMMAND="+command,
 		"-e", "AGENTMARK_DOWNLOAD_BASE="+iw.release.URL,
 		image, "sh", "-c", inner)
-	run, err := iw.converse(cmd, email)
+	run, err := iw.converse(cmd, answer)
 	run.where = name
 	run.binDir = "/root/.local/bin"
 	for _, line := range strings.Split(run.output, "\n") {
@@ -364,19 +366,19 @@ func (iw *installWorld) runInContainer(name, image, prepare, email, command stri
 	return run, err
 }
 
-func (iw *installWorld) converse(cmd *exec.Cmd, email string) (installRun, error) {
+func (iw *installWorld) converse(cmd *exec.Cmd, answer string) (installRun, error) {
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return installRun{}, err
 	}
-	output := &promptWatcher{prompt: emailPrompt, answered: make(chan struct{})}
+	output := &promptWatcher{prompt: namePrompt, answered: make(chan struct{})}
 	cmd.Stdout, cmd.Stderr = output, output
 	if err := cmd.Start(); err != nil {
 		return installRun{}, err
 	}
 	go func() {
 		<-output.answered
-		_, _ = io.WriteString(stdin, email+"\n")
+		_, _ = io.WriteString(stdin, answer+"\n")
 	}()
 	waitErr := cmd.Wait()
 	output.close()
@@ -491,7 +493,7 @@ func (w *world) installedToDefault() error {
 	})
 }
 
-func (w *world) joinAsksForEmail(server, code string) error {
+func (w *world) joinAsksForName(server, code string) error {
 	iw := w.install()
 	if !iw.native() {
 		return fmt.Errorf("%w: running the installed %s binary needs a %s host; archive selection, checksum and install are verified", godog.ErrPending, iw.target, iw.target)
@@ -503,7 +505,7 @@ func (w *world) joinAsksForEmail(server, code string) error {
 		if run.code != 0 {
 			return fmt.Errorf("exit %d", run.code)
 		}
-		for _, want := range []string{emailPrompt, joinedLine} {
+		for _, want := range []string{namePrompt, joinedLine} {
 			if !strings.Contains(run.output, want) {
 				return fmt.Errorf("output lacks %q", want)
 			}
@@ -512,13 +514,36 @@ func (w *world) joinAsksForEmail(server, code string) error {
 	})
 }
 
+func (w *world) joinedByNameWithoutPrompt(name string) error {
+	iw := w.install()
+	if err := iw.eachRun(func(run installRun) error {
+		if run.code != 0 {
+			return fmt.Errorf("exit %d", run.code)
+		}
+		if strings.Contains(run.output, namePrompt) {
+			return errors.New("the install asked for a name it was already given")
+		}
+		return bodyContains(run.output, joinedLine+" ")
+	}); err != nil {
+		return err
+	}
+	participant, err := w.participantNamed(name)
+	if err != nil {
+		return err
+	}
+	if participant.GetString("display_name") != name || participant.GetDateTime("claimed_at").IsZero() {
+		return fmt.Errorf("participant shows %q, claimed_at %v", participant.GetString("display_name"), participant.GetDateTime("claimed_at"))
+	}
+	return nil
+}
+
 func (w *world) noJoinAttempted() error {
 	iw := w.install()
 	if count := w.loop().requestCount(http.MethodPost + " " + joinPath); count != 0 {
 		return fmt.Errorf("%d join requests reached the server", count)
 	}
 	return iw.eachRun(func(run installRun) error {
-		if strings.Contains(run.output, emailPrompt) {
+		if strings.Contains(run.output, namePrompt) {
 			return errors.New("the join prompt appeared")
 		}
 		return nil
@@ -588,7 +613,7 @@ func (w *world) joinRanWithAbsolutePath() error {
 	if _, err := exec.LookPath("agentmark"); err == nil {
 		return errors.New("an agentmark on the test PATH would hide a relative join")
 	}
-	return w.joinAsksForEmail(iw.publicURL, iw.sessionCode)
+	return w.joinAsksForName(iw.publicURL, iw.sessionCode)
 }
 
 func (w *world) windowsMachine() error {
@@ -678,7 +703,7 @@ func (w *world) runStartWithoutGit() error {
 	if err := w.ensureInstallServer(); err != nil {
 		return err
 	}
-	ada := w.personFor(iw.rosterEmail, "Ada Lovelace")
+	ada := w.personFor(iw.rosterEmail, rosterName)
 	if err := w.joined(ada); err != nil {
 		return err
 	}
@@ -703,7 +728,7 @@ func (w *world) exitsWithoutStartingClock(message string) error {
 	if count := w.loop().requestCount(http.MethodPost + " " + startPath); count != 0 {
 		return fmt.Errorf("%d start calls reached the server", count)
 	}
-	runs, err := w.runsOf(w.personFor(w.install().rosterEmail, "Ada Lovelace"))
+	runs, err := w.runsOf(w.personFor(w.install().rosterEmail, rosterName))
 	if err != nil {
 		return err
 	}

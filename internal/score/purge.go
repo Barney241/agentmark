@@ -87,7 +87,17 @@ func purgeParticipant(app core.App, participant *core.Record) error {
 			return err
 		}
 	}
-	return nil
+	return forgetIdentity(app, participant)
+}
+
+func forgetIdentity(app core.App, participant *core.Record) error {
+	if participant.GetString("display_name") == "" && participant.GetString("email") == "" && participant.GetString("github_id") == "" {
+		return nil
+	}
+	participant.Set("display_name", "")
+	participant.Set("email", "")
+	participant.Set("github_id", "")
+	return app.Save(participant)
 }
 
 func deleteReport(app core.App, run *core.Record) error {

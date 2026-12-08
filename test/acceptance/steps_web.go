@@ -45,6 +45,13 @@ func (w *world) registerWeb(sc *godog.ScenarioContext) {
 	sc.Step(`^a PB realtime subscription to board_rows for that session receives nothing$`, w.boardRowsHiddenFromAnonymous)
 	sc.Step(`^I open "([^"]*)"$`, w.openPage)
 	sc.Step(`^I see a friendly not-found page$`, w.seesFriendlyNotFound)
+	sc.Step(`^the page carries the join code "([^"]*)" and the server's public URL for the join form$`, w.joinPageCarriesCode)
+	sc.Step(`^"GET ([^"]*)" answers (\d+)$`, w.getAnswers)
+	sc.Step(`^once I enter my name it shows the one-line install command and the "agentmark join --name" command, each with a Copy button$`, pendingUntil(checkedInChrome("TestJoinPageQuotesTheNameForTheShell", "both commands appear once the code and name are filled")))
+	sc.Step(`^I open "([^"]*)" and enter the name "([^"]*)"$`, pendingUntil(checkedInChrome("TestJoinPageQuotesTheNameForTheShell", "typing the code and a name with a quote")))
+	sc.Step(`^the install command ends with "([^"]*)"$`, pendingUntil(checkedInChrome("TestJoinPageQuotesTheNameForTheShell", "exact install and join command text")))
+	sc.Step(`^a POSIX shell reads the name as one argument and runs none of it$`, pendingUntil(checkedInChrome("TestJoinPageQuotesTheNameForTheShell", "sh parses the copied command")))
+	sc.Step(`^the page says "We can't find that code" and shows no command$`, pendingUntil(checkedInChrome("TestJoinPageSaysWhenTheCodeIsUnknown", "status text and hidden command")))
 	sc.Step(`^board_rows and feed_events contain display names, task ids, scores, costs and badges only$`, w.boardCollectionsArePublicShaped)
 	sc.Step(`^no email, token, path or transcript text$`, w.boardCollectionsHoldNoPrivateFields)
 
@@ -79,13 +86,13 @@ func (w *world) registerWeb(sc *godog.ScenarioContext) {
 		`^the theme toggle switches to light and is remembered in localStorage$`:                                           partlyInChrome("TestThemeToggleSwitchesAndSurvivesReload", "dark theme from the OS, toggle to light, localStorage", "only the board page is toggled"),
 		`^I open "([^"]*)" at 375 px width$`:                                                                               partlyInChrome("TestPagesFitAPhoneWithoutSideScroll", "no horizontal scroll on every page", "stacked table cards and chart resize"),
 		`^nothing scrolls horizontally, tables become stacked cards and charts resize$`:                                    partlyInChrome("TestPagesFitAPhoneWithoutSideScroll", "no horizontal scroll on every page", "stacked table cards and chart resize"),
-		`^I see what agentmark measures in one sentence, the three join steps with the install command template, how each task is scored, and a link to the task registry$`: notAutomated,
-		`^each row shows rank, display name, one status signal, total and cost, with a live marker while agents run$`:                                                       notAutomated,
-		`^selecting a row with a click or Enter expands its per-task statuses and scores, plain-language notes for its badges, and active agents$`:                          partlyInChrome("TestBoardRowExpandsFromTheKeyboard", "Enter expands and collapses the first row", "detail contents"),
-		`^expanded rows stay expanded when realtime updates arrive$`:                                                                                                        notAutomated,
-		`^the header shows session title, time remaining, participants joined/started/finished, and median cost$`:                                                           notAutomated,
-		`^a session with no participants yet$`:                                                                                         notAutomated,
-		`^the leaderboard says "No one has joined yet" and shows the join command$`:                                                    notAutomated,
+		`^I see what agentmark measures in one sentence, a join form that continues to the join page, a secondary form to follow a leaderboard, how each task is scored, and a link to the task registry$`: notAutomated,
+		`^each row shows rank, display name, one status signal, total and cost, with a live marker while agents run$`:                                                                                      notAutomated,
+		`^selecting a row with a click or Enter expands its per-task statuses and scores, plain-language notes for its badges, and active agents$`:                                                         partlyInChrome("TestBoardRowExpandsFromTheKeyboard", "Enter expands and collapses the first row", "detail contents"),
+		`^expanded rows stay expanded when realtime updates arrive$`:                                                                                                                                       notAutomated,
+		`^the header shows session title, time remaining, participants joined/started/finished, and median cost$`:                                                                                          notAutomated,
+		`^a session with no participants yet$`: notAutomated,
+		`^the leaderboard says "No one has joined yet" and shows the join link "<host>/join/<CODE>" with a Copy button$`: notAutomated,
 		`^a report with no graded task yet$`:                                                                                           notAutomated,
 		`^it says "Grading starts when you submit your first task"$`:                                                                   notAutomated,
 		`^pages show skeleton rows while the first fetch is in flight, never a blank screen$`:                                          notAutomated,
@@ -190,6 +197,35 @@ func (w *world) boardRowsHiddenFromAnonymous() error {
 		if len(list.Items) != 0 {
 			return fmt.Errorf("anonymous %s list returned %d rows for a private board", collection, len(list.Items))
 		}
+	}
+	return nil
+}
+
+func checkedInChrome(test, checked string) string {
+	return "checked in Chrome by test/browser " + test + " (" + checked + ")"
+}
+
+func (w *world) joinPageCarriesCode(code string) error {
+	page := w.web().page
+	if page.Code != http.StatusOK {
+		return fmt.Errorf("join page status %d", page.Code)
+	}
+	body := page.Body.String()
+	publicURL := strings.TrimRight(w.env["AGENTMARK_PUBLIC_URL"], "/")
+	for _, want := range []string{`<meta name="am:code" content="` + code + `">`, `<meta name="am:public-url" content="` + publicURL + `">`, "/static/js/pages/join.js"} {
+		if !strings.Contains(body, want) {
+			return fmt.Errorf("join page lacks %s", want)
+		}
+	}
+	return nil
+}
+
+func (w *world) getAnswers(path string, status int) error {
+	if err := w.boot(); err != nil {
+		return err
+	}
+	if res := w.app.Do(http.MethodGet, path, "", nil); res.Code != status {
+		return fmt.Errorf("GET %s answered %d", path, res.Code)
 	}
 	return nil
 }

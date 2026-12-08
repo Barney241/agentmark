@@ -73,6 +73,7 @@ func (w *world) register(sc *godog.ScenarioContext) {
 	w.registerAdminTasks(sc)
 	w.registerSubmission(sc)
 	w.registerIdentity(sc)
+	w.registerNameJoin(sc)
 	w.registerSessions(sc)
 	w.registerMaterials(sc)
 	w.registerMCP(sc)

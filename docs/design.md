@@ -37,7 +37,7 @@ Contrast is checked in both themes; the dark set is tuned separately, not invert
 | Notes | `noteItem()` in `lib/ui.js` | Plain-language explanation of a badge |
 | Banner, toast | `.banner-*`, `.toast` | Page-level messages |
 
-Leaderboard rows collapse to rank, name, one status, total and cost. The row is a `button` with `aria-expanded`; its detail uses `hidden` while collapsed and keeps its state across realtime updates. The projector shows the top 10, the join code and the countdown at all times.
+Leaderboard rows collapse to rank, name, one status, total and cost. The row is a `button` with `aria-expanded`; its detail uses `hidden` while collapsed and keeps its state across realtime updates. The projector shows the top 10, the join address (`<host>/join/<CODE>`) and the countdown at all times. The join page puts the code and name side by side and, once both are valid, shows one copyable command with the name single-quoted.
 
 ## Copy voice
 

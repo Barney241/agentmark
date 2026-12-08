@@ -9,6 +9,7 @@
 <div class="topbar-inner">
 <a class="brand" href="/">{{template "mark"}}<span>agentmark</span></a>
 <nav class="topnav" aria-label="Main">
+<a href="/join"{{if eq .Section "join"}} aria-current="page"{{end}}>Join</a>
 <a href="/tasks"{{if eq .Section "tasks"}} aria-current="page"{{end}}>Tasks</a>
 </nav>
 <div class="topbar-end">

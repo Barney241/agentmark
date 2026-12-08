@@ -33,6 +33,7 @@ func init() {
 type joinRequest struct {
 	Code       string `json:"code"`
 	Email      string `json:"email"`
+	Name       string `json:"name"`
 	DeviceName string `json:"device_name"`
 }
 
@@ -67,84 +68,225 @@ func sessionView(session *core.Record) SessionView {
 	return view
 }
 
+type joinAttempt struct {
+	event      *core.RequestEvent
+	failureKey string
+	deviceName string
+}
+
 func join(e *core.RequestEvent) error {
 	var req joinRequest
 	if err := decodeJSON(e, &req); err != nil {
 		return fail(e, http.StatusBadRequest, ErrInvalidPayload, "invalid JSON body")
 	}
+	byName, byEmail := strings.TrimSpace(req.Name) != "", strings.TrimSpace(req.Email) != ""
+	if byName == byEmail {
+		return fail(e, http.StatusBadRequest, ErrBadRequest, "send either your name or your roster email, not both")
+	}
+	name, err := cleanNameIfGiven(req.Name, byName)
+	if err != nil {
+		return fail(e, http.StatusBadRequest, ErrBadRequest, err.Error())
+	}
 	code := normalizeCode(req.Code)
-	failureKey := ipKey(e, code)
-	failures, err := recentFailures(e.App, model.AuthFailureJoin, failureKey, joinFailureWindow)
+	attempt := joinAttempt{event: e, failureKey: ipKey(e, code), deviceName: req.DeviceName}
+	failures, err := recentFailures(e.App, model.AuthFailureJoin, attempt.failureKey, joinFailureWindow)
 	if err != nil {
 		return e.InternalServerError("", err)
 	}
 	if failures >= JoinFailureLimit {
 		return fail(e, http.StatusTooManyRequests, ErrRateLimited, "too many failed joins; wait a minute")
 	}
-	unknown := func() error {
-		if err := recordFailure(e.App, model.AuthFailureJoin, failureKey); err != nil {
-			return e.InternalServerError("", err)
-		}
-		return fail(e, http.StatusNotFound, ErrUnknownCode, unknownCodeMessage)
-	}
 	session, err := e.App.FindFirstRecordByFilter("sessions", "code = {:code}", dbx.Params{"code": code})
-	if err != nil {
-		return unknown()
+	if err != nil && byName {
+		return attempt.failed(http.StatusNotFound, ErrUnknownCode, unknownSessionMessage)
 	}
-	participant, err := e.App.FindFirstRecordByFilter("participants", "session = {:s} && email = {:email}",
-		dbx.Params{"s": session.Id, "email": NormalizeEmail(req.Email)})
 	if err != nil {
-		return unknown()
+		return attempt.failed(http.StatusNotFound, ErrUnknownCode, unknownCodeMessage)
+	}
+	if byName {
+		return attempt.byName(session, name)
+	}
+	return attempt.byEmail(session, NormalizeEmail(req.Email))
+}
+
+func cleanNameIfGiven(raw string, given bool) (string, error) {
+	if !given {
+		return "", nil
+	}
+	return CleanName(raw)
+}
+
+func (a joinAttempt) failed(status int, code, message string) error {
+	if err := recordFailure(a.event.App, model.AuthFailureJoin, a.failureKey); err != nil {
+		return a.event.InternalServerError("", err)
+	}
+	return fail(a.event, status, code, message)
+}
+
+func (a joinAttempt) byEmail(session *core.Record, email string) error {
+	e := a.event
+	participant, err := e.App.FindFirstRecordByFilter("participants", "session = {:s} && email = {:email}",
+		dbx.Params{"s": session.Id, "email": email})
+	if err != nil {
+		return a.failed(http.StatusNotFound, ErrUnknownCode, unknownCodeMessage)
 	}
 	if participant.GetBool("deleted") {
 		return fail(e, http.StatusConflict, ErrDeleted, "this roster row was deleted and cannot join again")
 	}
-	switch model.SessionStatus(session.GetString("status")) {
-	case model.SessionClosed, model.SessionArchived:
-		return fail(e, http.StatusConflict, ErrSessionClosed, "this session is closed")
-	case model.SessionDraft, model.SessionStopped:
-		return fail(e, http.StatusConflict, ErrNotOpen, "this session is not open yet")
+	if refused := joinRefusal(session); refused != nil {
+		return fail(e, http.StatusConflict, refused.code, refused.message)
 	}
-	var token string
-	linkRequired := false
+	var claim deviceClaim
 	err = e.App.RunInTransaction(func(tx core.App) error {
 		fresh, err := tx.FindRecordById("participants", participant.Id)
 		if err != nil {
 			return err
 		}
-		approved := fresh.GetDateTime("device_approved_until").Time()
-		switch {
-		case fresh.GetDateTime("claimed_at").IsZero():
-			fresh.Set("claimed_at", now())
-		case approved.After(now()):
-			fresh.Set("device_approved_until", nil)
-		default:
-			linkRequired = true
-			return nil
-		}
-		if err := tx.Save(fresh); err != nil {
-			return err
-		}
-		participant = fresh
-		token, err = IssueDevice(tx, fresh.Id, req.DeviceName)
+		claim, err = claimDevice(tx, fresh, a.deviceName)
 		return err
 	})
 	if err != nil {
 		return e.InternalServerError("", err)
 	}
-	if linkRequired {
+	if !claim.granted() {
 		return e.JSON(http.StatusAccepted, map[string]string{
 			"error":   ErrLinkRequired,
 			"message": "this roster row is claimed on another device: run `agentmark link` there, or ask the organizer to approve this device",
 		})
 	}
-	displayName := participant.GetString("display_name")
+	return joined(e, session, claim)
+}
+
+func (a joinAttempt) byName(session *core.Record, name string) error {
+	e := a.event
+	if refused := joinRefusal(session); refused != nil {
+		return fail(e, http.StatusConflict, refused.code, refused.message)
+	}
+	var claim deviceClaim
+	blocked := ""
+	err := e.App.RunInTransaction(func(tx core.App) error {
+		participant, err := ParticipantByName(tx, session.Id, name)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			participant, err = newNamedParticipant(tx, session.Id, name)
+		case err != nil:
+			return err
+		case participant.GetBool("deleted"):
+			blocked = nameUnavailableMessage(name)
+			return nil
+		case participant.GetString("email") != "":
+			blocked = rosterNameMessage(name, session.GetString("code"))
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		claim, err = claimDevice(tx, participant, a.deviceName)
+		if err == nil && !claim.granted() {
+			blocked = nameTakenMessage(name)
+		}
+		return err
+	})
+	switch {
+	case err != nil:
+		return e.InternalServerError("", err)
+	case blocked != "":
+		return fail(e, http.StatusConflict, ErrNameTaken, blocked)
+	}
+	return joined(e, session, claim)
+}
+
+const pickAnotherName = "Pick another name, for example add your surname initial."
+
+func nameTakenMessage(name string) string {
+	return "someone in this session already joined as \"" + name + "\". " + pickAnotherName + " " +
+		"If that is you, run `agentmark link` on the machine you joined from, or ask the organizer to approve this device."
+}
+
+func rosterNameMessage(name, code string) string {
+	return "\"" + name + "\" is on this session's roster with an email. " +
+		"If that is you, join with your roster email: agentmark join --email <your roster email> " + code + ". Otherwise: " + pickAnotherName
+}
+
+func nameUnavailableMessage(name string) string {
+	return "the name \"" + name + "\" is not available in this session. " + pickAnotherName
+}
+
+type refusal struct {
+	code    string
+	message string
+}
+
+func joinRefusal(session *core.Record) *refusal {
+	switch model.SessionStatus(session.GetString("status")) {
+	case model.SessionClosed, model.SessionArchived:
+		return &refusal{code: ErrSessionClosed, message: "this session is closed"}
+	case model.SessionDraft, model.SessionStopped:
+		return &refusal{code: ErrNotOpen, message: "this session is not open yet"}
+	}
+	return nil
+}
+
+func ParticipantByName(app core.App, sessionID, name string) (*core.Record, error) {
+	matches, err := app.FindRecordsByFilter("participants", "session = {:s} && name_key = {:k}", "deleted", 1, 0,
+		dbx.Params{"s": sessionID, "k": NameKey(name)})
+	if err != nil {
+		return nil, err
+	}
+	if len(matches) == 0 {
+		return nil, sql.ErrNoRows
+	}
+	return matches[0], nil
+}
+
+func NameInUse(app core.App, sessionID, name, exceptID string) bool {
+	holder, err := ParticipantByName(app, sessionID, name)
+	return err == nil && !holder.GetBool("deleted") && holder.Id != exceptID
+}
+
+func newNamedParticipant(app core.App, sessionID, name string) (*core.Record, error) {
+	collection, err := app.FindCollectionByNameOrId("participants")
+	if err != nil {
+		return nil, err
+	}
+	participant := core.NewRecord(collection)
+	participant.Set("session", sessionID)
+	participant.Set("display_name", name)
+	participant.Set("name_key", NameKey(name))
+	return participant, nil
+}
+
+type deviceClaim struct {
+	participant *core.Record
+	token       string
+}
+
+func (c deviceClaim) granted() bool { return c.token != "" }
+
+func claimDevice(app core.App, participant *core.Record, deviceName string) (deviceClaim, error) {
+	switch {
+	case participant.GetDateTime("claimed_at").IsZero():
+		participant.Set("claimed_at", now())
+	case participant.GetDateTime("device_approved_until").Time().After(now()):
+		participant.Set("device_approved_until", nil)
+	default:
+		return deviceClaim{}, nil
+	}
+	if err := app.Save(participant); err != nil {
+		return deviceClaim{}, err
+	}
+	token, err := IssueDevice(app, participant.Id, deviceName)
+	return deviceClaim{participant: participant, token: token}, err
+}
+
+func joined(e *core.RequestEvent, session *core.Record, claim deviceClaim) error {
+	displayName := claim.participant.GetString("display_name")
 	if err := Feed(e.App, session.Id, model.FeedJoined, displayName, "", displayName+" joined"); err != nil {
 		e.App.Logger().Warn("feed event failed", "error", err)
 	}
 	return e.JSON(http.StatusOK, map[string]any{
-		"device_token": token,
-		"participant":  ParticipantView{DisplayName: displayName, Track: participant.GetString("track")},
+		"device_token": claim.token,
+		"participant":  ParticipantView{DisplayName: displayName, Track: claim.participant.GetString("track")},
 		"session":      sessionView(session),
 	})
 }

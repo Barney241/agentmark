@@ -13,6 +13,7 @@ Feature: Web design
       | /s/BRNO-7K2Q/projector  |
       | /r/k3j9x2m4q8w1z0a      |
       | /tasks                  |
+      | /join/BRNO-7K2Q          |
       | /admin                  |
 
   Scenario Outline: Mobile layout
@@ -24,10 +25,26 @@ Feature: Web design
       | /s/BRNO-7K2Q       |
       | /r/k3j9x2m4q8w1z0a |
       | /tasks             |
+      | /join/BRNO-7K2Q    |
 
   Scenario: Landing page
     When I open "/"
-    Then I see what agentmark measures in one sentence, the three join steps with the install command template, how each task is scored, and a link to the task registry
+    Then I see what agentmark measures in one sentence, a join form that continues to the join page, a secondary form to follow a leaderboard, how each task is scored, and a link to the task registry
+
+  Scenario: Join page
+    When I open "/join/brno-7k2q"
+    Then the page carries the join code "BRNO-7K2Q" and the server's public URL for the join form
+    And once I enter my name it shows the one-line install command and the "agentmark join --name" command, each with a Copy button
+
+  Scenario: The join command quotes the name for the shell
+    When I open "/join/BRNO-7K2Q" and enter the name "Mary O'Brien"
+    Then the install command ends with "sh -s BRNO-7K2Q 'Mary O'\''Brien'"
+    And a POSIX shell reads the name as one argument and runs none of it
+
+  Scenario: Join page with an unknown code
+    When I open "/join/NOPE-0000"
+    Then "GET /api/am/board/NOPE-0000" answers 404
+    And the page says "We can't find that code" and shows no command
 
   Scenario: Public task registry
     When I open "/tasks"
@@ -44,7 +61,7 @@ Feature: Web design
 
   Scenario: Empty states
     Given a session with no participants yet
-    Then the leaderboard says "No one has joined yet" and shows the join command
+    Then the leaderboard says "No one has joined yet" and shows the join link "<host>/join/<CODE>" with a Copy button
     Given a report with no graded task yet
     Then it says "Grading starts when you submit your first task"
 

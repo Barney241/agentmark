@@ -45,9 +45,14 @@ const (
 	ErrUnsafeDiff       = "unsafe_diff"
 	ErrPayloadTooLarge  = "payload_too_large"
 	ErrNotStarted       = "not_started"
+	ErrBadRequest       = "bad_request"
+	ErrNameTaken        = "name_taken"
 )
 
-const unknownCodeMessage = "no open session with that code and email"
+const (
+	unknownCodeMessage    = "no open session with that code and email"
+	unknownSessionMessage = "no session with that code: check the code the organizer gave you"
+)
 
 var crockford = base32.NewEncoding("0123456789ABCDEFGHJKMNPQRSTVWXYZ").WithPadding(base32.NoPadding)
 

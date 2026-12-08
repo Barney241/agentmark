@@ -107,6 +107,42 @@ func TestRosterWithoutNamesGetsNeutralStableHandles(t *testing.T) {
 	}
 }
 
+func TestRosterPreloadsNamesWithoutEmails(t *testing.T) {
+	c := loggedIn(t)
+	sessionID := c.session(t, nil)
+	result := c.importRoster(t, sessionID, "email,display_name\n,Grace  Hopper\n,Alan Turing\nada@example.com,Ada\n")
+	if result.Added != 3 || len(result.Rejected) != 0 {
+		t.Fatalf("import %+v", result)
+	}
+	grace, err := c.app.FindFirstRecordByFilter("participants", "session = {:s} && name_key = 'grace hopper'", map[string]any{"s": sessionID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if grace.GetString("email") != "" || grace.GetString("display_name") != "Grace Hopper" {
+		t.Fatalf("preloaded row email=%q name=%q", grace.GetString("email"), grace.GetString("display_name"))
+	}
+	again := c.importRoster(t, sessionID, "name\ngrace hopper\nbob@example.com\nAda\nLinus\n")
+	if again.Added != 1 || again.Updated != 2 || len(again.Rejected) != 1 || again.Rejected[0].Line != 3 || !strings.HasPrefix(again.Rejected[0].Reason, admin.ReasonInvalidName) {
+		t.Fatalf("names-only re-import %+v", again)
+	}
+	if count, _ := c.app.CountRecords("participants"); count != 4 {
+		t.Fatalf("participants after re-import = %d", count)
+	}
+}
+
+func TestRosterRejectsASecondPersonWithTheSameName(t *testing.T) {
+	c := loggedIn(t)
+	sessionID := c.session(t, nil)
+	c.importRoster(t, sessionID, "ada@example.com,Ada L.\n")
+	result := c.importRoster(t, sessionID, "eve@example.com,ada  l.\nada@example.com,Ada Lovelace\n")
+	if result.Updated != 1 || len(result.Rejected) != 1 || result.Rejected[0] != (admin.Rejected{Line: 1, Reason: admin.ReasonDuplicateName}) {
+		t.Fatalf("import %+v", result)
+	}
+	if name := participant(t, c.app, sessionID, "ada@example.com").GetString("name_key"); name != "ada lovelace" {
+		t.Fatalf("renamed row keeps name key %q", name)
+	}
+}
+
 func TestRosterRejectsUnknownTracksPerRow(t *testing.T) {
 	c := loggedIn(t)
 	sessionID := c.session(t, []map[string]any{{"key": "fe", "area": []string{"frontend"}}, {"key": "be", "area": []string{"backend"}}})

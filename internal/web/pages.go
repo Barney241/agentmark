@@ -24,6 +24,8 @@ func init() {
 	routes.Register(routes.Route{Audience: routes.Public, Method: http.MethodGet, Path: staticPath, Handle: serveStatic})
 	routes.Register(routes.Route{Audience: routes.Public, Method: http.MethodGet, Path: "/{$}", Handle: landingPage})
 	routes.Register(routes.Route{Audience: routes.Public, Method: http.MethodGet, Path: "/tasks", Handle: tasksPage})
+	routes.Register(routes.Route{Audience: routes.Public, Method: http.MethodGet, Path: "/join", Handle: joinPage})
+	routes.Register(routes.Route{Audience: routes.Public, Method: http.MethodGet, Path: "/join/{code}", Handle: joinPage})
 	routes.Register(routes.Route{Audience: routes.Public, Method: http.MethodGet, Path: "/s/{code}", Handle: boardPage})
 	routes.Register(routes.Route{Audience: routes.Public, Method: http.MethodGet, Path: "/s/{code}/projector", Handle: projectorPage})
 	routes.Register(routes.Route{Audience: routes.Public, Method: http.MethodGet, Path: "/r/{slug}", Handle: reportPage})
@@ -50,6 +52,37 @@ func landingPage(e *core.RequestEvent) error {
 		Meta:        map[string]string{"public-url": publicURL(e.App)},
 		Scripts:     []string{"/static/js/pages/landing.js"},
 	})
+}
+
+func joinPage(e *core.RequestEvent) error {
+	return render(e, Page{
+		Template:    "join",
+		Title:       "Join a session · agentmark",
+		Description: "Enter your join code and name to get the one command that installs agentmark and joins you to the session.",
+		Section:     "join",
+		Meta: map[string]string{
+			"code":       joinCodeFrom(e.Request.PathValue("code")),
+			"public-url": publicURL(e.App),
+		},
+		Scripts: []string{"/static/js/pages/join.js"},
+	})
+}
+
+const maxJoinCodeLength = 16
+
+func joinCodeFrom(raw string) string {
+	code := strings.Map(func(r rune) rune {
+		switch {
+		case r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-':
+			return r
+		default:
+			return -1
+		}
+	}, strings.ToUpper(raw))
+	if len(code) > maxJoinCodeLength {
+		return code[:maxJoinCodeLength]
+	}
+	return code
 }
 
 func tasksPage(e *core.RequestEvent) error {

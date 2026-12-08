@@ -1,5 +1,5 @@
 Feature: Identity and one try
-  Workshop identity is an admin-loaded roster plus a session join code. A device token is issued on first join.
+  Workshop identity is a session join code plus either a name or an admin-loaded roster email. A device token is issued on first join.
   Every person gets exactly one run per session and one submission per task.
 
   Background:
@@ -13,6 +13,43 @@ Feature: Identity and one try
     And the server stores only the SHA-256 of the token
     And the roster row "ada@example.com" has claimed_at set
     And the feed shows "Ada L. joined"
+
+  Scenario: Joining with just a name creates the participant
+    When I run "agentmark join BRNO-7K2Q" and enter the name "Cara M."
+    Then the server returns a device token starting with "amd_"
+    And the session has a participant "Cara M." with no email, claimed on this device
+    And the feed shows "Cara M. joined"
+
+  Scenario: Name matching ignores case and extra spaces, so a taken name is refused
+    Given "Cara M." joined by name on laptop A
+    When someone joins "BRNO-7K2Q" by name as "  cara   m. " from laptop B
+    Then they get 409 "name_taken" with a hint to add a surname initial or run "agentmark link"
+    And no device token is issued for laptop B
+
+  Scenario: A name the organizer pre-loaded is claimed on first join
+    Given the organizer pre-loaded the name "Dan P." with no email
+    When I join "BRNO-7K2Q" by name as "dan p."
+    Then I get 200 and a device token
+    And the pre-loaded row "Dan P." is claimed instead of a new participant being created
+
+  Scenario: A roster name that has an email cannot be claimed by name
+    When someone joins "BRNO-7K2Q" by name as "ada l." from laptop B
+    Then they get 409 "name_taken" with a hint to join with "agentmark join --email"
+    And the roster row "ada@example.com" is still unclaimed
+
+  Scenario: Roster email join still works next to name joins
+    Given "Cara M." joined by name on laptop A
+    When I join with "ada@example.com"
+    Then I am joined as "Ada L."
+
+  Scenario Outline: A join sends exactly one of name or email
+    When I post a join for "BRNO-7K2Q" with <fields>
+    Then I get 400 "bad_request"
+
+    Examples:
+      | fields                                     |
+      | name "Ada L." and email "ada@example.com"  |
+      | neither name nor email                     |
 
   Scenario: Email matching is case-insensitive and trimmed
     When I join with " Ada@Example.com "

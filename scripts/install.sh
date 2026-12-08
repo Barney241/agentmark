@@ -1,5 +1,5 @@
 #!/bin/sh
-# usage: curl -fsSL <server>/install.sh | sh -s [JOIN-CODE]; AGENTMARK_BIN_DIR picks the install dir (default ~/.local/bin)
+# usage: curl -fsSL <server>/install.sh | sh -s [JOIN-CODE [YOUR NAME]]; AGENTMARK_BIN_DIR picks the install dir (default ~/.local/bin)
 # test-only: AGENTMARK_DOWNLOAD_BASE replaces the GitHub release download URL, AGENTMARK_INSTALL_UNAME="<os> <arch>" replaces uname
 set -eu
 
@@ -129,13 +129,26 @@ print_path_hint() {
 join_session() {
 	if [ -z "$code" ]; then
 		printf 'Run: agentmark join --server %s <CODE>\n' "$AGENTMARK_URL"
-		return
-	fi
-	if (: </dev/tty) 2>/dev/null; then
+	elif [ -n "$name" ]; then
+		join_with_name
+	elif (: </dev/tty) 2>/dev/null; then
 		"$binary" join --server "$AGENTMARK_URL" "$code" </dev/tty
 	else
 		printf 'Run: agentmark join --server %s %s\n' "$AGENTMARK_URL" "$code"
 	fi
+}
+
+join_with_name() {
+	if ! "$binary" join --server "$AGENTMARK_URL" --name "$name" "$code" </dev/null; then
+		printf 'agentmark is installed. To try another name, run:\n' >&2
+		printf "  agentmark join --server %s --name '<your name>' %s\n" "$AGENTMARK_URL" "$code" >&2
+		exit 1
+	fi
+}
+
+words_as_one_line() {
+	IFS=' '
+	printf '%s' "$*"
 }
 
 main() {
@@ -143,6 +156,10 @@ main() {
 	case "$code" in
 	*[!A-Za-z0-9-]*) fail "join code may only contain letters, digits and dashes" ;;
 	esac
+	if [ $# -gt 0 ]; then
+		shift
+	fi
+	name=$(words_as_one_line "$@")
 	detect_platform
 	workdir=$(mktemp -d)
 	trap 'rm -rf "$workdir"' EXIT

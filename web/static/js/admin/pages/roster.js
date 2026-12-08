@@ -39,11 +39,17 @@ function actions(p, reload) {
       notify(errorMessage(err), "bad");
     }
   }) }) : null;
-  return h("div", { class: "row-actions" }, approve, p.claimed && !p.deleted ? reset : null);
+  return h("div", { class: "row-actions" }, p.deleted ? null : approve, p.claimed && !p.deleted ? reset : null);
+}
+
+function participantName(p) {
+  if (!p.deleted) return h("span", null, p.display_name || "—");
+  if (!p.display_name) return h("span", { class: "muted" }, "Deleted participant");
+  return h("span", { class: "strike" }, p.display_name);
 }
 
 function importCard(reload) {
-  const area = textarea({ rows: 6, name: "paste", spellcheck: "false", class: "textarea mono", placeholder: "email,display_name\nada@example.com,Ada L.\nbob@example.com,Bob K." });
+  const area = textarea({ rows: 6, name: "paste", spellcheck: "false", class: "textarea mono", placeholder: "email,display_name\nada@example.com,Ada L.\n,Bob K." });
   const result = h("div", { "aria-live": "polite" });
   const go = button("Import", { kind: "primary", onClick: async (ev) => {
     if (!area.value.trim()) return notify("Paste at least one row", "bad");
@@ -61,7 +67,7 @@ function importCard(reload) {
       }
     });
   } });
-  return card("Add participants", h("p", { class: "card-sub" }, "Paste CSV with an email column and an optional display_name. Existing emails are updated."), field("Roster CSV", area), h("div", { class: "form-actions" }, go), result);
+  return card("Add participants", h("p", { class: "card-sub" }, "Paste CSV with email and display_name columns. Leave the email empty to pre-load a name; people then join with that name. Existing emails and names are updated."), field("Roster CSV", area), h("div", { class: "form-actions" }, go), result);
 }
 
 async function load() {
@@ -76,9 +82,9 @@ async function load() {
     table({
       caption: "Roster",
       rows: people,
-      empty: emptyState({ title: "Nobody on the roster yet", text: "Paste a CSV below to invite participants by email." }),
+      empty: emptyState({ title: "Nobody on the roster yet", text: "People who join with a name appear here. Paste a CSV below to pre-load names or emails." }),
       columns: [
-        { label: "Participant", render: (p) => h("div", { class: "cell-main" }, h("span", { class: p.deleted ? "strike" : null }, p.display_name || "—"), h("span", { class: "muted" }, p.email)) },
+        { label: "Participant", render: (p) => h("div", { class: "cell-main" }, participantName(p), p.email ? h("span", { class: "muted" }, p.email) : null) },
         { label: "Joined", render: (p) => (p.claimed_at ? relTime(parsePBDate(p.claimed_at)) : h("span", { class: "muted" }, "not yet")) },
         { label: "Devices", render: (p) => devices(p, refresh) },
         { label: "Last seen", render: (p) => (p.last_seen ? relTime(parsePBDate(p.last_seen)) : h("span", { class: "muted" }, "—")) },

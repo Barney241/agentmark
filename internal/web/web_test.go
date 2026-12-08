@@ -24,7 +24,7 @@ func htmlGet(app *apptest.App, target string) *http.Response {
 func TestSecurityHeadersOnEveryResponse(t *testing.T) {
 	app := newSite(t, nil)
 	apptest.Save(t, app, "sessions", map[string]any{"code": "HEAD-0001", "status": "open", "n_tasks": 1, "public_board": true, "title": "Headers"})
-	for _, target := range []string{"/", "/tasks", "/s/HEAD-0001", "/s/NOPE-0000", "/r/missing", "/static/js/pages/board.js", "/static/css/app.css", "/api/health", "/api/am/board/HEAD-0001", "/api/am/board/NOPE-0000", "/definitely/not/here", "/admin"} {
+	for _, target := range []string{"/", "/tasks", "/s/HEAD-0001", "/s/NOPE-0000", "/join", "/join/HEAD-0001", "/r/missing", "/static/js/pages/board.js", "/static/css/app.css", "/api/health", "/api/am/board/HEAD-0001", "/api/am/board/NOPE-0000", "/definitely/not/here", "/admin"} {
 		res := htmlGet(app, target)
 		if got := res.Header.Get("Content-Security-Policy"); got != web.ContentSecurityPolicy {
 			t.Errorf("%s: Content-Security-Policy = %q", target, got)
@@ -95,6 +95,26 @@ func TestSessionPagesReturnNotFoundForUnknownCodes(t *testing.T) {
 	for _, target := range []string{"/s/NOPE-0000", "/s/NOPE-0000/projector"} {
 		if res := htmlGet(app, target); res.StatusCode != http.StatusNotFound {
 			t.Errorf("%s: status %d", target, res.StatusCode)
+		}
+	}
+}
+
+func TestJoinPagePrefillsTheCodeFromTheAddress(t *testing.T) {
+	app := newSite(t, nil)
+	cases := map[string]string{
+		"/join":                     `<meta name="am:code" content="">`,
+		"/join/brno-7k2q":           `<meta name="am:code" content="BRNO-7K2Q">`,
+		"/join/NOPE-0000":           `<meta name="am:code" content="NOPE-0000">`,
+		"/join/%22%3E%3Cscript%3Ex": `<meta name="am:code" content="SCRIPTX">`,
+	}
+	for target, want := range cases {
+		rec := app.Do(http.MethodGet, target, "", map[string]string{"Accept": "text/html"})
+		if rec.Code != http.StatusOK {
+			t.Errorf("%s: status %d", target, rec.Code)
+			continue
+		}
+		if page := rec.Body.String(); !strings.Contains(page, want) {
+			t.Errorf("%s: page lacks %s", target, want)
 		}
 	}
 }
