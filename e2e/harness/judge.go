@@ -1,4 +1,4 @@
-package main
+package harness
 
 import (
 	"bufio"
@@ -12,9 +12,9 @@ import (
 )
 
 const (
-	judgeReplay     = "replay"
-	judgeReal       = "real"
-	judgeNone       = "none"
+	JudgeReplay     = "replay"
+	JudgeReal       = "real"
+	JudgeNone       = "none"
 	anthropicAPI    = "https://api.anthropic.com"
 	replayAPIKey    = "sk-e2e-replay-not-a-key"
 	judgeBaseURLEnv = "AGENTMARK_JUDGE_BASE_URL"
@@ -23,22 +23,22 @@ const (
 	maxMarkerPrefix = 120
 )
 
-type judgeRig struct {
+type JudgeRig struct {
 	Env    []string
 	mode   string
 	fake   *fakeanthropic.Server
 	record string
 }
 
-func (j *judgeRig) Close() {
+func (j *JudgeRig) Close() {
 	if j.fake != nil {
 		j.fake.Close()
 	}
 }
 
-func (j *judgeRig) RecordedDir() string { return j.record }
+func (j *JudgeRig) RecordedDir() string { return j.record }
 
-func (j *judgeRig) Report() error {
+func (j *JudgeRig) Report() error {
 	if j.fake == nil {
 		return nil
 	}
@@ -67,12 +67,12 @@ func (j *judgeRig) Report() error {
 	return nil
 }
 
-func startJudge(mode, tasksDir string, fixtures []*fixture.Fixture, recordDir string) (*judgeRig, error) {
-	rig := &judgeRig{mode: mode}
+func StartJudge(mode, tasksDir string, fixtures []*fixture.Fixture, recordDir string) (*JudgeRig, error) {
+	rig := &JudgeRig{mode: mode}
 	switch mode {
-	case judgeNone:
+	case JudgeNone:
 		return rig, nil
-	case judgeReplay:
+	case JudgeReplay:
 		sets := make([]fakeanthropic.Set, 0, len(fixtures))
 		for _, fx := range fixtures {
 			marker, err := briefMarker(filepath.Join(tasksDir, fx.Meta.TaskID, briefFile))
@@ -88,7 +88,7 @@ func startJudge(mode, tasksDir string, fixtures []*fixture.Fixture, recordDir st
 		rig.fake = fake
 		rig.Env = []string{judgeBaseURLEnv + "=" + fake.URL, "ANTHROPIC_API_KEY=" + replayAPIKey}
 		return rig, nil
-	case judgeReal:
+	case JudgeReal:
 		keyFile := os.Getenv(apiKeyFileEnv)
 		if keyFile == "" {
 			return nil, fmt.Errorf("-judge real needs %s", apiKeyFileEnv)

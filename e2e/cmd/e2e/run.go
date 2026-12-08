@@ -34,38 +34,16 @@ func (c *common) bind(flags interface {
 	root := packtest.RepoRoot()
 	flags.StringVar(&c.tasks, "tasks", envOr("AGENTMARK_TASKS_DIR", filepath.Join(root, "examples", "tasks")), "task pack dir holding the fixture tasks (AGENTMARK_TASKS_DIR)")
 	flags.StringVar(&c.fixtures, "fixtures", envOr("AGENTMARK_E2E_FIXTURES", filepath.Join(root, "e2e", "fixtures")), "fixtures dir laid out as <task>/<run>/ (AGENTMARK_E2E_FIXTURES)")
-	flags.StringVar(&c.judge, "judge", envOr("AGENTMARK_E2E_JUDGE", judgeReplay), "judge: replay (fake Anthropic server replaying judge/*.json), real (ANTHROPIC_API_KEY_FILE), none")
+	flags.StringVar(&c.judge, "judge", envOr("AGENTMARK_E2E_JUDGE", harness.JudgeReplay), "judge: replay (fake Anthropic server replaying judge/*.json), real (ANTHROPIC_API_KEY_FILE), none")
 	flags.BoolVar(&c.keep, "keep", false, "keep the work dir (pb_data, participant home, agentmarkd.log)")
 	flags.DurationVar(&c.timeout, "timeout", harness.DefaultGradeTimeout, "how long to wait for grading")
 }
 
 func (c *common) prepare(ctx context.Context) (harness.Config, func(), error) {
-	work, err := os.MkdirTemp("", "agentmark-e2e-")
-	if err != nil {
-		return harness.Config{}, nil, err
-	}
-	cleanup := func() {
-		if c.keep {
-			fmt.Fprintf(os.Stderr, "kept %s\n", work)
-			return
-		}
-		_ = os.RemoveAll(work)
-	}
 	logf("building agentmarkd and agentmark")
-	bins, err := harness.Build(ctx, packtest.RepoRoot(), filepath.Join(work, "bin"), "e2e")
-	if err != nil {
-		cleanup()
-		return harness.Config{}, nil, err
-	}
-	tasks, err := filepath.Abs(c.tasks)
-	if err != nil {
-		cleanup()
-		return harness.Config{}, nil, err
-	}
-	return harness.Config{
-		RepoRoot: packtest.RepoRoot(), TasksDir: tasks, WorkRoot: work, Binaries: bins,
-		GradeTimeout: c.timeout, Log: os.Stdout,
-	}, cleanup, nil
+	cfg, cleanup, err := harness.Prepare(ctx, packtest.RepoRoot(), c.tasks, c.keep)
+	cfg.GradeTimeout, cfg.Log = c.timeout, os.Stdout
+	return cfg, cleanup, err
 }
 
 func logf(format string, args ...any) { fmt.Printf(format+"\n", args...) }
@@ -83,7 +61,7 @@ func runReplay(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	if *rebaseline && (c.judge != judgeReal || len(fixtures) != 1) {
+	if *rebaseline && (c.judge != harness.JudgeReal || len(fixtures) != 1) {
 		return fmt.Errorf("-rebaseline needs -judge real and exactly one fixture (-runs task/run)")
 	}
 	cfg, cleanup, err := c.prepare(ctx)
@@ -91,13 +69,13 @@ func runReplay(ctx context.Context, args []string) error {
 		return err
 	}
 	defer cleanup()
-	judge, err := startJudge(c.judge, cfg.TasksDir, fixtures, "")
+	judge, err := harness.StartJudge(c.judge, cfg.TasksDir, fixtures, "")
 	if err != nil {
 		return err
 	}
 	defer judge.Close()
 	cfg.ServerEnv = judge.Env
-	cfg.NoJudge = c.judge == judgeNone
+	cfg.NoJudge = c.judge == harness.JudgeNone
 	replay := &harness.Replay{Fixtures: fixtures, Log: logf}
 	if *rebaseline {
 		replay.Rebaseline = judge.RecordedDir()
@@ -175,13 +153,13 @@ func runRecord(ctx context.Context, args []string) error {
 	}
 	defer cleanup()
 	judgeDir := filepath.Join(cfg.WorkRoot, "judge-recorded")
-	judge, err := startJudge(c.judge, cfg.TasksDir, nil, judgeDir)
+	judge, err := harness.StartJudge(c.judge, cfg.TasksDir, nil, judgeDir)
 	if err != nil {
 		return err
 	}
 	defer judge.Close()
 	cfg.ServerEnv = judge.Env
-	cfg.NoJudge = c.judge == judgeNone
+	cfg.NoJudge = c.judge == harness.JudgeNone
 	recorder := &harness.Recorder{
 		TaskID: *task, Run: *run, OutDir: *out, ClaudeBin: *claude, Model: *model, BudgetUSD: *budget,
 		APIKeyFile: *keyFile, JudgeDir: judge.RecordedDir(), Log: logf,
