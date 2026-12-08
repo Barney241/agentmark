@@ -1,0 +1,62 @@
+name: e2e-live
+
+on:
+  workflow_dispatch:
+    inputs:
+      task:
+        description: task id under examples/tasks to solve with a fresh claude run
+        default: hello-api
+      budget_usd:
+        description: max USD for the claude run (the judge adds a few cents)
+        default: "0.60"
+      claude_version:
+        description: "@anthropic-ai/claude-code version"
+        default: latest
+
+permissions:
+  contents: read
+
+concurrency:
+  group: e2e-live
+  cancel-in-progress: false
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      ANTHROPIC_API_KEY_FILE: ${{ runner.temp }}/anthropic_api_key
+      FIXTURES: ${{ runner.temp }}/fixtures
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: install claude code
+        run: npm install -g "@anthropic-ai/claude-code@${{ inputs.claude_version }}"
+      - name: write the API key file
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          test -n "$ANTHROPIC_API_KEY" || { echo "set the ANTHROPIC_API_KEY repository secret"; exit 1; }
+          umask 077
+          printf '%s' "$ANTHROPIC_API_KEY" > "$ANTHROPIC_API_KEY_FILE"
+      - name: fresh claude trial, real sandbox, real judge
+        run: |
+          go run ./e2e/cmd/e2e record -judge real -task "${{ inputs.task }}" -run live -budget "${{ inputs.budget_usd }}" -out "$FIXTURES/${{ inputs.task }}/live" | tee "$RUNNER_TEMP/record.txt"
+      - name: replay the fresh fixture against its recorded judge
+        run: |
+          go run ./e2e/cmd/e2e run -judge replay -fixtures "$FIXTURES" | tee "$RUNNER_TEMP/replay.txt"
+      - name: scores and cost
+        if: always()
+        run: |
+          {
+            echo '## live e2e'
+            echo '```'
+            sed -n '/== e2e result ==/,$p' "$RUNNER_TEMP/record.txt" 2>/dev/null || true
+            grep -h -E '^(claude|judge)' "$RUNNER_TEMP/record.txt" 2>/dev/null || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: remove the API key file
+        if: always()
+        run: rm -f "$ANTHROPIC_API_KEY_FILE"

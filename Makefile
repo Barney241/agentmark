@@ -2,7 +2,7 @@ VERSION ?= dev
 LDFLAGS := -s -w -X main.version=$(VERSION)
 DOCKER_GID ?= $(shell stat -c %g /var/run/docker.sock 2>/dev/null || echo 999)
 
-.PHONY: build test vet fmt acceptance acceptance-docker browser seed pack-validate check up down prices
+.PHONY: build test vet fmt acceptance acceptance-docker browser seed pack-validate check up down prices e2e e2e-check e2e-record
 
 build:
 	CGO_ENABLED=0 go build -trimpath -ldflags "$(LDFLAGS)" -o bin/agentmarkd ./cmd/agentmarkd
@@ -22,6 +22,15 @@ acceptance:
 
 acceptance-docker:
 	AGENTMARK_ACCEPTANCE_DOCKER=1 go test -count=1 -run TestFeatures -v ./test/acceptance
+
+e2e:
+	AGENTMARK_E2E=1 go test -count=1 -timeout 30m -run TestEndToEnd -v ./e2e
+
+e2e-check:
+	go run ./e2e/cmd/e2e check
+
+e2e-record:
+	go run ./e2e/cmd/e2e record -judge real -task $(or $(TASK),hello-api) -run $(or $(RUN),r1)
 
 browser:
 	go test -tags dev -count=1 ./internal/web/... ./test/browser
