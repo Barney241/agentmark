@@ -90,12 +90,33 @@ type Participant struct {
 }
 
 type JoinResult struct {
-	DeviceToken  string                  `json:"device_token"`
-	Participant  Participant             `json:"participant"`
-	Session      Session                 `json:"session"`
-	Requirements []toolchain.Requirement `json:"requirements"`
-	LinkRequired bool                    `json:"-"`
-	Message      string                  `json:"message"`
+	DeviceToken   string                  `json:"device_token"`
+	Participant   Participant             `json:"participant"`
+	Session       Session                 `json:"session"`
+	Requirements  []toolchain.Requirement `json:"requirements"`
+	LinkRequired  bool                    `json:"-"`
+	Message       string                  `json:"message"`
+	Paired        bool                    `json:"paired"`
+	PairedBrowser *PairedBrowser          `json:"paired_browser"`
+}
+
+type PairedBrowser struct {
+	OpenedAt time.Time `json:"opened_at"`
+	Browser  string    `json:"browser"`
+}
+
+type WebSignin struct {
+	SigninURL string    `json:"signin_url"`
+	Expires   time.Time `json:"expires"`
+}
+
+type WebPairing struct {
+	Paired        bool           `json:"paired"`
+	PairedBrowser *PairedBrowser `json:"paired_browser"`
+}
+
+type WebSignout struct {
+	SignedOut int `json:"signed_out"`
 }
 
 type RunSummary struct {
@@ -245,6 +266,7 @@ type JoinRequest struct {
 	Name       string `json:"name,omitempty"`
 	Email      string `json:"email,omitempty"`
 	DeviceName string `json:"device_name"`
+	Pair       string `json:"pair,omitempty"`
 }
 
 func (c *Client) Join(ctx context.Context, req JoinRequest) (JoinResult, error) {
@@ -271,6 +293,24 @@ func (c *Client) ClaimLink(ctx context.Context, code, deviceName string) (string
 func (c *Client) Session(ctx context.Context) (SessionState, error) {
 	var out SessionState
 	_, err := c.call(ctx, http.MethodGet, "/api/am/session", nil, &out, http.StatusOK)
+	return out, err
+}
+
+func (c *Client) OpenWeb(ctx context.Context) (WebSignin, error) {
+	var out WebSignin
+	_, err := c.call(ctx, http.MethodPost, "/api/am/session", map[string]string{}, &out, http.StatusOK)
+	return out, err
+}
+
+func (c *Client) PairBrowser(ctx context.Context, pair string) (WebPairing, error) {
+	var out WebPairing
+	_, err := c.call(ctx, http.MethodPost, "/api/am/session", map[string]string{"pair": pair}, &out, http.StatusOK)
+	return out, err
+}
+
+func (c *Client) SignOutEverywhere(ctx context.Context) (WebSignout, error) {
+	var out WebSignout
+	_, err := c.call(ctx, http.MethodPost, "/api/am/session", map[string]string{"signout": "all"}, &out, http.StatusOK)
 	return out, err
 }
 

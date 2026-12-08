@@ -4,6 +4,7 @@ import { client, LiveView } from "../lib/live.js";
 import { initTheme, emptyState, errorState, statusPill, badge, badgeInfo, copyText, toast, tabs } from "../lib/ui.js";
 import { initNextPanel } from "../lib/nextpanel.js";
 import { DIMENSIONS, breakdown, costTimeline, scatter, swimlanes, contextBars, costVsMedian } from "../lib/charts.js";
+import { reportOwnerPanel } from "../lib/viewer.js";
 
 initTheme();
 initNextPanel(meta("slug"));
@@ -430,6 +431,7 @@ function render() {
   const graded = tasks.some((t) => hasScore(t) || t.adjusted);
   replace(root,
     header(doc),
+    reportOwnerPanel(),
     graded ? takeawaysSection(doc) : null,
     summary(doc),
     graded ? null : h("div", { class: "card report-section" }, emptyState({ title: "Grading starts when you submit your first task", text: "This page fills in by itself as each stage finishes. There is no need to reload." })),

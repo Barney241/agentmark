@@ -10,7 +10,10 @@ func init() {
 }
 
 func createCollections(app core.App) error {
-	specs := schema()
+	return createFromSpecs(app, schema())
+}
+
+func createFromSpecs(app core.App, specs []collectionSpec) error {
 	for _, spec := range specs {
 		collection := core.NewBaseCollection(spec.name)
 		for _, field := range spec.fields {
@@ -55,7 +58,10 @@ func createCollections(app core.App) error {
 }
 
 func dropCollections(app core.App) error {
-	specs := schema()
+	return dropFromSpecs(app, schema())
+}
+
+func dropFromSpecs(app core.App, specs []collectionSpec) error {
 	for _, spec := range specs {
 		collection, err := app.FindCollectionByNameOrId(spec.name)
 		if err != nil {

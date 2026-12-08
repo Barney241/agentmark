@@ -75,6 +75,7 @@ func runStart(ctx context.Context, env *clicmd.Env, args []string) error {
 		fmt.Fprintln(env.Stderr, "warning: could not write "+startHereFile+":", err)
 	}
 	fmt.Fprint(env.Stdout, startGuide.terminal())
+	printBrowserLink(ctx, env, c)
 	return nil
 }
 

@@ -64,6 +64,8 @@ Each of these works on linux and macOS; npx and the release binary also work on 
 
 Working on agentmark itself: `nix develop` gives a shell with Go, make, git and the docker client.
 
+**Your session in the browser.** After you join, the join page signs that browser in by itself and opens your session page. On any other browser run `agentmark open`: it opens a one-time sign-in link (`agentmark open --print` shows the link instead, valid once for 10 minutes). `/me` shows your tasks, time left, scores and report links; "Sign out" in the header ends it. When the terminal signs a browser in, it says which one ("opened 10:42, Firefox on Linux"); if that was not yours, `agentmark signout --all` ends every browser session.
+
 `git` is required for `agentmark start`. If the server needs a newer CLI, every command says so; rerun the install line.
 
 ## Releases

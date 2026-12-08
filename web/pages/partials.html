@@ -17,6 +17,13 @@
 {{template "theme-toggle"}}
 </div>
 </div>
+{{with .Viewer}}<div class="viewer-bar" data-viewer>
+<div class="viewer-bar-inner">
+<span class="viewer-who">Signed in as <strong data-viewer-name>{{.Name}}</strong></span>
+<span class="viewer-actions"><a href="/me"{{if eq $.Section "me"}} aria-current="page"{{end}}>My session</a>
+<form class="viewer-signout" method="post" action="/signout"><button type="submit" class="link-btn">Sign out</button></form></span>
+</div>
+</div>{{end}}
 </header>{{end}}
 
 {{define "footer"}}<footer class="footer">

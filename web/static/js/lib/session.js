@@ -144,12 +144,14 @@ export function shellQuote(value) {
   return `'${String(value).replace(/'/g, `'\\''`)}'`;
 }
 
-export function installCommand(base, code, name) {
-  return `curl -fsSL ${base}/install.sh | sh -s ${code} ${shellQuote(name)}`;
+export function installCommand(base, code, name, pair = "") {
+  const env = pair ? `AGENTMARK_PAIR=${pair} ` : "";
+  return `curl -fsSL ${base}/install.sh | ${env}sh -s ${code} ${shellQuote(name)}`;
 }
 
-export function joinCommand(base, code, name) {
-  return `agentmark join --server ${base} --name ${shellQuote(name)} ${code}`;
+export function joinCommand(base, code, name, pair = "") {
+  const flag = pair ? ` --pair ${pair}` : "";
+  return `agentmark join --server ${base}${flag} --name ${shellQuote(name)} ${code}`;
 }
 
 export function liveSpend(row) {

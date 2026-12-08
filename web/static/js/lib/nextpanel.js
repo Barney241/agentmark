@@ -1,12 +1,13 @@
 import { h, $, replace } from "./dom.js";
 import { getJSON } from "./live.js";
 import { timeOfDay } from "./format.js";
+import { viewerOwnsReport } from "./viewer.js";
 
 const REFRESH_MS = 30000;
 const TICK_MS = 1000;
 
 export function showsNextPanel(progress) {
-  return Boolean(progress && progress.active);
+  return viewerOwnsReport() && Boolean(progress && progress.active);
 }
 
 function timeLeft(ms) {

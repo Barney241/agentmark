@@ -24,7 +24,7 @@ func TestRateLimitRulesAndTrustedProxy(t *testing.T) {
 	if !settings.RateLimits.Enabled {
 		t.Fatal("rate limits disabled")
 	}
-	want := map[string]int{"POST /api/am/join": 60, "POST /api/am/link/claim": 20, "POST /api/am/admin/login": 10}
+	want := map[string]int{"POST /api/am/join": 60, "POST /api/am/link/claim": 20, "POST /api/am/admin/login": 10, "GET /signin/": 60, "POST /api/am/web/pairing": 120}
 	for _, rule := range settings.RateLimits.Rules {
 		if rule.Label == "/api/" {
 			t.Errorf("blanket per-IP /api/ rule is still present")
@@ -41,6 +41,21 @@ func TestRateLimitRulesAndTrustedProxy(t *testing.T) {
 	}
 	if headers := settings.TrustedProxy.Headers; len(headers) != 1 || headers[0] != "X-Forwarded-For" {
 		t.Errorf("trusted proxy headers = %v", headers)
+	}
+}
+
+func TestApplySettingsTwiceKeepsOneRulePerLabel(t *testing.T) {
+	app := apptest.New(t, apptest.Config(t, nil))
+	cfg := config.From(app.Store())
+	if err := core.ApplySettings(app, cfg); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]int{}
+	for _, rule := range app.Settings().RateLimits.Rules {
+		seen[rule.Label]++
+		if seen[rule.Label] > 1 {
+			t.Errorf("duplicate rate limit rule %q", rule.Label)
+		}
 	}
 }
 

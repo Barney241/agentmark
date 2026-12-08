@@ -40,6 +40,10 @@ var expected = map[string]expectation{
 	"feed_events":      {listRule: ptr("session.public_board = true"), viewRule: ptr("session.public_board = true")},
 	"reports":          {viewRule: ptr("deleted = false")},
 	"admin_sessions":   {unique: []string{"token_hash"}},
+	"web_signins":      {unique: []string{"code_hash"}},
+	"web_pairings":     {unique: []string{"browser_hash"}},
+	"web_pair_codes":   {unique: []string{"code_hash"}},
+	"web_sessions":     {unique: []string{"token_hash"}},
 	"audit_log":        {},
 	"settings":         {},
 }

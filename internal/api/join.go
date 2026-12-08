@@ -11,6 +11,7 @@ import (
 	"github.com/pocketbase/pocketbase/core"
 
 	"github.com/Barney241/agentmark/internal/model"
+	"github.com/Barney241/agentmark/internal/registry"
 	"github.com/Barney241/agentmark/internal/registry/routes"
 )
 
@@ -35,6 +36,7 @@ type joinRequest struct {
 	Email      string `json:"email"`
 	Name       string `json:"name"`
 	DeviceName string `json:"device_name"`
+	Pair       string `json:"pair"`
 }
 
 type SessionView struct {
@@ -72,6 +74,7 @@ type joinAttempt struct {
 	event      *core.RequestEvent
 	failureKey string
 	deviceName string
+	pair       string
 }
 
 func join(e *core.RequestEvent) error {
@@ -88,7 +91,7 @@ func join(e *core.RequestEvent) error {
 		return fail(e, http.StatusBadRequest, ErrBadRequest, err.Error())
 	}
 	code := normalizeCode(req.Code)
-	attempt := joinAttempt{event: e, failureKey: ipKey(e, code), deviceName: req.DeviceName}
+	attempt := joinAttempt{event: e, failureKey: ipKey(e, code), deviceName: req.DeviceName, pair: strings.TrimSpace(req.Pair)}
 	failures, err := recentFailures(e.App, model.AuthFailureJoin, attempt.failureKey, joinFailureWindow)
 	if err != nil {
 		return e.InternalServerError("", err)
@@ -154,7 +157,7 @@ func (a joinAttempt) byEmail(session *core.Record, email string) error {
 			"message": "this roster row is claimed on another device: run `agentmark link` there, or ask the organizer to approve this device",
 		})
 	}
-	return joined(e, session, claim)
+	return a.joined(session, claim)
 }
 
 func (a joinAttempt) byName(session *core.Record, name string) error {
@@ -193,7 +196,7 @@ func (a joinAttempt) byName(session *core.Record, name string) error {
 	case blocked != "":
 		return fail(e, http.StatusConflict, ErrNameTaken, blocked)
 	}
-	return joined(e, session, claim)
+	return a.joined(session, claim)
 }
 
 const pickAnotherName = "Pick another name, for example add your surname initial."
@@ -279,8 +282,10 @@ func claimDevice(app core.App, participant *core.Record, deviceName string) (dev
 	return deviceClaim{participant: participant, token: token}, err
 }
 
-func joined(e *core.RequestEvent, session *core.Record, claim deviceClaim) error {
+func (a joinAttempt) joined(session *core.Record, claim deviceClaim) error {
+	e := a.event
 	displayName := claim.participant.GetString("display_name")
+	browser := pairBrowser(e.App, a.pair, claim)
 	if err := Feed(e.App, session.Id, model.FeedJoined, displayName, "", displayName+" joined"); err != nil {
 		e.App.Logger().Warn("feed event failed", "error", err)
 	}
@@ -289,11 +294,37 @@ func joined(e *core.RequestEvent, session *core.Record, claim deviceClaim) error
 		return e.InternalServerError("", err)
 	}
 	return e.JSON(http.StatusOK, map[string]any{
-		"device_token": claim.token,
-		"participant":  ParticipantView{DisplayName: displayName, Track: claim.participant.GetString("track")},
-		"session":      sessionView(session),
-		"requirements": requirements,
+		"device_token":   claim.token,
+		"participant":    ParticipantView{DisplayName: displayName, Track: claim.participant.GetString("track")},
+		"session":        sessionView(session),
+		"requirements":   requirements,
+		"paired":         browser != nil,
+		"paired_browser": browser,
 	})
+}
+
+type PairedBrowser struct {
+	OpenedAt time.Time `json:"opened_at"`
+	Browser  string    `json:"browser"`
+}
+
+type PairingBinder func(app core.App, pairCode, participantID, deviceID string) (*PairedBrowser, error)
+
+var BrowserPairing = registry.NewSlot[PairingBinder](func(core.App, string, string, string) (*PairedBrowser, error) { return nil, nil })
+
+func pairBrowser(app core.App, pairCode string, claim deviceClaim) *PairedBrowser {
+	if pairCode == "" {
+		return nil
+	}
+	device, err := app.FindFirstRecordByFilter("devices", "token_hash = {:h}", dbx.Params{"h": Hash(claim.token)})
+	if err != nil {
+		return nil
+	}
+	browser, err := BrowserPairing.Get()(app, pairCode, claim.participant.Id, device.Id)
+	if err != nil {
+		app.Logger().Warn("browser pairing failed", "error", err)
+	}
+	return browser
 }
 
 func recentFailures(app core.App, kind model.AuthFailureKind, key string, window time.Duration) (int, error) {

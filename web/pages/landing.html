@@ -4,6 +4,10 @@
 <p class="eyebrow">Benchmark for AI-assisted engineering</p>
 <h1 id="hero-title" class="hero-title">Measure how you and your AI setup handle real engineering tasks.</h1>
 <p class="hero-sub">Solve a few real tasks with the tools you already use. You get a scored report on correctness, code quality, how you steered the agent, and cost.</p>
+{{with .Viewer}}<section class="card continue-card" aria-labelledby="continue-title" data-continue>
+<div><h2 id="continue-title" class="join-title">Continue to your session</h2><p class="join-text">You are signed in as <strong>{{.Name}}</strong>{{with .SessionCode}} in session <span class="mono">{{.}}</span>{{end}}. Your tasks, deadline and report are on one page.</p></div>
+<a class="btn btn-primary" href="/me">Open my session</a>
+</section>{{end}}
 <div class="join">
 <section class="card join-card" aria-labelledby="join-title">
 <div><h2 id="join-title" class="join-title">Join a session</h2><p class="join-text">It takes about a minute and needs no account.</p></div>

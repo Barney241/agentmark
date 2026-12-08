@@ -117,6 +117,21 @@ func TestAgentmarkDeviceToken(t *testing.T) {
 	}
 }
 
+func TestAgentmarkWebSecrets(t *testing.T) {
+	r := mustNew(t, redact.Options{})
+	for _, secret := range []string{
+		"ams_Q2xhdWRlIHNpZ25pbiBjb2RlIGV4YW1wbGU",
+		"amw_c2Vzc2lvbi10b2tlbi1leGFtcGxlLXZhbHVlLWhlcmU",
+		"amp_mfrggzdfmztwq2lknnwg23tpobyxe43u",
+		"amb_YnJvd3Nlci1pZC1leGFtcGxlLXZhbHVlLWhlcmU",
+	} {
+		out := r.String("GET /signin/" + secret + " cookie=" + secret)
+		if strings.Contains(out, secret[4:12]) || !strings.Contains(out, "[REDACTED:agentmark]") {
+			t.Errorf("%s leaked: %q", secret[:4], out)
+		}
+	}
+}
+
 func TestCustomPatterns(t *testing.T) {
 	r := mustNew(t, redact.Options{Extra: []string{"ACME-[0-9]{6}"}})
 	if got := r.String("ticket ACME-123456 open"); got != "ticket [REDACTED:custom] open" {

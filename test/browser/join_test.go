@@ -5,6 +5,7 @@ package browser
 import (
 	"context"
 	"os/exec"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -44,16 +45,17 @@ func TestJoinPageQuotesTheNameForTheShell(t *testing.T) {
 		t.Run(c.want, func(t *testing.T) {
 			s := startSite(t)
 			got := typeJoinName(t, s, c.typed)
-			if wantInstall := "curl -fsSL " + s.server.URL + "/install.sh | sh -s " + devseed.WorkshopCode + " " + c.quoted; got.Install != wantInstall {
+			pair := pairCodeIn(t, got.Install)
+			if wantInstall := "curl -fsSL " + s.server.URL + "/install.sh | AGENTMARK_PAIR=" + pair + " sh -s " + devseed.WorkshopCode + " " + c.quoted; got.Install != wantInstall {
 				t.Errorf("install command\n got %s\nwant %s", got.Install, wantInstall)
 			}
-			if wantJoin := "agentmark join --server " + s.server.URL + " --name " + c.quoted + " " + devseed.WorkshopCode; got.Join != wantJoin {
+			if wantJoin := "agentmark join --server " + s.server.URL + " --pair " + pair + " --name " + c.quoted + " " + devseed.WorkshopCode; got.Join != wantJoin {
 				t.Errorf("join command\n got %s\nwant %s", got.Join, wantJoin)
 			}
 			if got.Path != "/join/"+devseed.WorkshopCode {
 				t.Errorf("address bar shows %s, want the code in the path", got.Path)
 			}
-			if parsed := shellWords(t, strings.TrimPrefix(got.Join, "agentmark join ")); len(parsed) != 5 || parsed[3] != c.want {
+			if parsed := shellWords(t, strings.TrimPrefix(got.Join, "agentmark join ")); len(parsed) != 7 || parsed[5] != c.want {
 				t.Errorf("a shell reads the join command as %q, want the name %q as one argument", parsed, c.want)
 			}
 		})
@@ -62,7 +64,11 @@ func TestJoinPageQuotesTheNameForTheShell(t *testing.T) {
 
 func typeJoinName(t *testing.T, s *site, name string) joinCommands {
 	t.Helper()
-	ctx := newBrowser(t)
+	return typeJoinNameIn(t, newBrowser(t), s, name)
+}
+
+func typeJoinNameIn(t *testing.T, ctx context.Context, s *site, name string) joinCommands {
+	t.Helper()
 	limited, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	if err := chromedp.Do(limited,
@@ -73,6 +79,7 @@ func typeJoinName(t *testing.T, s *site, name string) joinCommands {
 		chromedp.WaitVisible(`.join-status-ok`),
 		chromedp.SendKeys(`#join-name`, name),
 		chromedp.WaitVisible(`[data-join-result]`),
+		chromedp.Poll[chromedp.Void](commandsCarryPairCode, chromedp.WithPollingTimeout(10*time.Second)),
 	); err != nil {
 		t.Fatal(err)
 	}
@@ -81,6 +88,19 @@ func typeJoinName(t *testing.T, s *site, name string) joinCommands {
 		t.Fatal(err)
 	}
 	return got
+}
+
+const commandsCarryPairCode = `document.querySelector("[data-install-command]").textContent.includes("AGENTMARK_PAIR=amp_")`
+
+var pairCodePattern = regexp.MustCompile(`AGENTMARK_PAIR=(amp_[a-z2-7]+) `)
+
+func pairCodeIn(t *testing.T, install string) string {
+	t.Helper()
+	match := pairCodePattern.FindStringSubmatch(install)
+	if match == nil {
+		t.Fatalf("install command %q carries no pair code", install)
+	}
+	return match[1]
 }
 
 func shellWords(t *testing.T, args string) []string {
@@ -335,6 +355,7 @@ func TestRunningReportSaysWhatToDoNow(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := newBrowser(t)
+	signInAs(t, ctx, s, "Ada L.")
 	limited, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	if err := chromedp.Do(limited,

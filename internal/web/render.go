@@ -32,6 +32,7 @@ type Page struct {
 	Status      int
 	Heading     string
 	Message     string
+	Viewer      *Viewer
 	Guide       []guide.Step
 	NextSteps   []guide.Line
 }
@@ -73,7 +74,12 @@ func parseTemplates(pages fs.FS) (map[string]*template.Template, error) {
 	return parsed, nil
 }
 
+func Render(e *core.RequestEvent, page Page) error { return render(e, page) }
+
 func render(e *core.RequestEvent, page Page) error {
+	if page.Viewer == nil && !strings.HasPrefix(page.Template, "admin/") {
+		page.Viewer = currentViewer(e)
+	}
 	set, err := loadTemplates()
 	if err != nil {
 		return e.InternalServerError("", err)

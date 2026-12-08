@@ -36,6 +36,11 @@ Contrast is checked in both themes; the dark set is tuned separately, not invert
 | Empty state | `.state` with `.state-title`, `.state-text`, `.state-actions` | Says what happens next |
 | Notes | `noteItem()` in `lib/ui.js` | Plain-language explanation of a badge |
 | Banner, toast | `.banner-*`, `.toast` | Page-level messages |
+| Viewer bar | `.viewer-bar` inside the topbar | "Signed in as <name>", "My session", "Sign out" (a `.link-btn` form). Only with an attendee session |
+| Continue card | `.continue-card` | Landing page shortcut back to `/me` for a signed-in attendee |
+| You tag | `.you-tag`, `.board-row.is-you` | Marks the viewer's own leaderboard row |
+| Session clock | `.me-clock` | Time left and "submitted X of N", pinned under the header on `/me` |
+| Task card | `.card.me-task` | One task on `/me`: number, folder, title, tier, status, live agents and cost, score, brief disclosure |
 
 Leaderboard rows collapse to rank, name, one status, total and cost. The row is a `button` with `aria-expanded`; its detail uses `hidden` while collapsed and keeps its state across realtime updates. The projector shows the top 10, the join address (`<host>/join/<CODE>`) and the countdown at all times. The join page puts the code and name side by side and, once both are valid, shows one copyable command with the name single-quoted.
 

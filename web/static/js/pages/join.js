@@ -2,6 +2,7 @@ import { $, $$, h, meta, replace } from "../lib/dom.js";
 import { initTheme, bindCopy } from "../lib/ui.js";
 import { getJSON } from "../lib/live.js";
 import { publicBase, installCommand, joinCommand } from "../lib/session.js";
+import { browserPairing } from "../lib/pairing.js";
 
 initTheme();
 
@@ -27,6 +28,7 @@ const CLOSED = new Set(["closed", "archived"]);
 const NOT_OPEN = new Set(["draft", "stopped"]);
 const RECHECK_MS = 15000;
 const state = { code: "", lookup: "idle", title: "", status: "", request: 0, timer: null };
+const pairing = browserPairing({ status: $("[data-pair-status]"), onCode: () => render() });
 
 function cleanCode(raw) {
   return String(raw || "").toUpperCase().replace(/[^A-Z0-9-]/g, "").slice(0, 16);
@@ -74,8 +76,9 @@ function render() {
   waiting.hidden = ready;
   loadRequirements(state.lookup === "found" ? state.code : "");
   if (!ready) return;
-  installEl.textContent = installCommand(base, state.code, name);
-  joinEl.textContent = joinCommand(base, state.code, name);
+  pairing.want();
+  installEl.textContent = installCommand(base, state.code, name, pairing.code);
+  joinEl.textContent = joinCommand(base, state.code, name, pairing.code);
 }
 
 function rememberCode(code) {
