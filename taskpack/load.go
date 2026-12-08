@@ -171,6 +171,7 @@ func (t *Task) validateDefinition() {
 	}
 	t.validateSetup()
 	t.parseRequires()
+	t.checkRequiresIsStrippable()
 }
 
 func (t *Task) parseRequires() {

@@ -57,7 +57,7 @@ func hashedContent(dir, rel string) ([]byte, error) {
 	if err != nil || rel != DefinitionFile {
 		return content, err
 	}
-	return WithoutSandboxTable(content), nil
+	return hashedDefinition(content), nil
 }
 
 func isHashSkippedDir(name string) bool {
