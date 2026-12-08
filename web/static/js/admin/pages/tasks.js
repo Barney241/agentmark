@@ -71,10 +71,10 @@ async function load() {
         { label: "Area", render: (t) => h("div", { class: "cell-main" }, t.area, h("span", { class: "muted small" }, (t.stack || []).join(", "))) },
         { label: "Time box", num: true, render: (t) => minutes(t.minutes) },
         { label: "Calibration", render: calibration },
-        { label: "Active", render: (t) => flagToggle(t, "active", "Active") },
+        { label: "Active", render: (t) => (t.available ? flagToggle(t, "active", "Active") : h("span", { class: "muted small" }, "Unavailable: fix it in the pack and sync")) },
         { label: "Public card", render: (t) => flagToggle(t, "public", "Public") },
       ],
-    }), h("p", { class: "table-foot muted small" }, icon("info"), "Inactive tasks are never assigned. Public tasks get a card on /tasks."));
+    }), h("p", { class: "table-foot muted small" }, icon("info"), "Inactive tasks are never assigned, and a sync never re-enables a task you turned off. Public tasks get a card on /tasks."));
   } catch (err) {
     page.fail(err, load);
   }

@@ -1,6 +1,7 @@
 package taskreg_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"testing"
@@ -62,8 +63,8 @@ func TestAdminTogglesActiveAndPublicWithAnAuditEntry(t *testing.T) {
 		t.Fatalf("patched row = %+v, %v", updated, err)
 	}
 	stored, err := app.FindRecordById("tasks", task.Id)
-	if err != nil || stored.GetBool("active") || stored.GetBool("public") {
-		t.Fatalf("stored row active=%v public=%v, %v", stored.GetBool("active"), stored.GetBool("public"), err)
+	if err != nil || !stored.GetBool("disabled") || stored.GetBool("public") {
+		t.Fatalf("stored row disabled=%v public=%v, %v", stored.GetBool("disabled"), stored.GetBool("public"), err)
 	}
 	entry, err := app.FindFirstRecordByFilter("audit_log", "action = 'task.update' && target = {:target}", dbx.Params{"target": "tasks/" + task.Id})
 	if err != nil {
@@ -92,5 +93,97 @@ func TestAdminTaskPatchRejectsAnythingButTheTwoFlags(t *testing.T) {
 	stored, err := app.FindRecordById("tasks", task.Id)
 	if err != nil || stored.GetString("title") == "renamed" || !stored.GetBool("active") {
 		t.Fatalf("rejected patches changed the row: %v", err)
+	}
+}
+
+func patchTask(t *testing.T, app *apptest.App, id, body string) (int, taskreg.AdminTask) {
+	t.Helper()
+	rec := app.Do(http.MethodPatch, "/api/am/admin/tasks/"+id, body, map[string]string{"Content-Type": "application/json"})
+	var row taskreg.AdminTask
+	if rec.Code == http.StatusOK {
+		if err := json.Unmarshal(rec.Body.Bytes(), &row); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return rec.Code, row
+}
+
+func TestAdminDisabledTaskStaysOffAcrossSyncs(t *testing.T) {
+	app := adminApp(t)
+	task, err := app.FindFirstRecordByData("tasks", "task_id", packtest.ExampleTaskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, row := patchTask(t, app, task.Id, `{"active":false}`); code != http.StatusOK || row.Active || !row.Available {
+		t.Fatalf("disable: %d %+v", code, row)
+	}
+	if _, err := taskreg.Sync(context.Background(), app); err != nil {
+		t.Fatal(err)
+	}
+	if cards, err := taskreg.PublicCards(app); err != nil || len(cards) != 0 {
+		t.Fatalf("a disabled task is listed publicly after a sync: %+v %v", cards, err)
+	}
+	rec := app.Do(http.MethodGet, "/api/am/admin/tasks", "", nil)
+	var body struct {
+		Tasks []taskreg.AdminTask `json:"tasks"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil || len(body.Tasks) != 1 || body.Tasks[0].Active {
+		t.Fatalf("sync re-enabled the task: %+v %v", body.Tasks, err)
+	}
+	if code, row := patchTask(t, app, task.Id, `{"active":true}`); code != http.StatusOK || !row.Active {
+		t.Fatalf("enable: %d %+v", code, row)
+	}
+}
+
+func TestAdminCannotEnableATaskTheSyncDeactivated(t *testing.T) {
+	app := adminApp(t)
+	task, err := app.FindFirstRecordByData("tasks", "task_id", packtest.ExampleTaskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	task.Set("active", false)
+	if err := app.Save(task); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := patchTask(t, app, task.Id, `{"active":true}`); code != http.StatusConflict {
+		t.Fatalf("enabling an unavailable task: %d, want 409", code)
+	}
+	stored, err := app.FindRecordById("tasks", task.Id)
+	if err != nil || stored.GetBool("active") || stored.GetBool("disabled") {
+		t.Fatalf("a rejected enable changed the row: %v", err)
+	}
+}
+
+func TestAdminTaskPatchWithoutAChangeWritesNoAudit(t *testing.T) {
+	app := adminApp(t)
+	task, err := app.FindFirstRecordByData("tasks", "task_id", packtest.ExampleTaskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, row := patchTask(t, app, task.Id, `{"active":true,"public":true}`); code != http.StatusOK || !row.Active || !row.Public {
+		t.Fatalf("no-op patch: %d %+v", code, row)
+	}
+	if count, err := app.CountRecords("audit_log", dbx.HashExp{"action": "task.update"}); err != nil || count != 0 {
+		t.Fatalf("no-op patch wrote %d audit rows, %v", count, err)
+	}
+}
+
+func TestAdminTaskRoutesRefuseRequestsWithoutAnAdminSession(t *testing.T) {
+	examples := t.TempDir()
+	packtest.CopyExample(t, examples, packtest.ExampleTaskID)
+	app := apptest.New(t, apptest.Config(t, map[string]string{"AGENTMARK_EXAMPLES_DIR": examples}))
+	task, err := app.FindFirstRecordByData("tasks", "task_id", packtest.ExampleTaskID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec := app.Do(http.MethodGet, "/api/am/admin/tasks", "", nil); rec.Code != http.StatusUnauthorized {
+		t.Fatalf("list without admin: %d", rec.Code)
+	}
+	if code, _ := patchTask(t, app, task.Id, `{"active":false}`); code != http.StatusUnauthorized {
+		t.Fatalf("patch without admin: %d", code)
+	}
+	stored, err := app.FindRecordById("tasks", task.Id)
+	if err != nil || stored.GetBool("disabled") {
+		t.Fatalf("an unauthenticated patch changed the row: %v", err)
 	}
 }

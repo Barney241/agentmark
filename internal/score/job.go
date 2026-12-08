@@ -222,7 +222,7 @@ func ScoreAssignment(app core.App, atID string) (Scored, error) {
 }
 
 func stillUnscored(tx core.App, atID string) (bool, error) {
-	result, err := tx.FindFirstRecordByFilter("results", "assignment_task = {:at}", dbx.Params{"at": atID})
+	result, err := optional(tx.FindFirstRecordByFilter("results", "assignment_task = {:at}", dbx.Params{"at": atID}))
 	if err != nil {
 		return false, err
 	}

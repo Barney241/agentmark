@@ -99,7 +99,7 @@ Feature: Admin view for the organizer
     When I mark "hello-api" public
     Then its card appears on "/tasks" without brief, canary or hidden details
     When I disable "csv-import"
-    Then new sessions cannot pick it and existing runs keep it
+    Then new sessions cannot pick it, even after the next sync, and existing runs keep it
 
   Scenario: Live monitor
     Given session "BRNO-7K2Q" is running

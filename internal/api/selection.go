@@ -116,7 +116,7 @@ func areaLabel(areas []string) string {
 
 func candidatePool(app core.App, ids []string) ([]*core.Record, error) {
 	if len(ids) == 0 {
-		return app.FindRecordsByFilter("tasks", "active = true", "task_id", 0, 0)
+		return app.FindRecordsByFilter("tasks", "active = true && disabled = false", "task_id", 0, 0)
 	}
 	records, err := app.FindRecordsByIds("tasks", ids)
 	if err != nil {
@@ -124,7 +124,7 @@ func candidatePool(app core.App, ids []string) ([]*core.Record, error) {
 	}
 	active := records[:0]
 	for _, record := range records {
-		if record.GetBool("active") {
+		if record.GetBool("active") && !record.GetBool("disabled") {
 			active = append(active, record)
 		}
 	}

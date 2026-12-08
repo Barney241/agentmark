@@ -42,7 +42,7 @@ func listPublic(e *core.RequestEvent) error {
 }
 
 func PublicCards(app core.App) ([]Card, error) {
-	records, err := app.FindRecordsByFilter(tasksCollection, "public = true && active = true", "task_id", 0, 0)
+	records, err := app.FindRecordsByFilter(tasksCollection, "public = true && active = true && disabled = false", "task_id", 0, 0)
 	if err != nil {
 		return nil, err
 	}

@@ -44,6 +44,7 @@ type AdminTask struct {
 	Sandbox           taskpack.SandboxLimits `json:"sandbox"`
 	Public            bool                   `json:"public"`
 	Active            bool                   `json:"active"`
+	Available         bool                   `json:"available"`
 	Updated           string                 `json:"updated"`
 }
 
@@ -63,7 +64,8 @@ func adminTask(record *core.Record) AdminTask {
 		Calibration:       json.RawMessage("null"),
 		CalibrationStatus: record.GetString("calibration_status"),
 		Public:            record.GetBool("public"),
-		Active:            record.GetBool("active"),
+		Active:            selectable(record),
+		Available:         record.GetBool("active"),
 		Updated:           record.GetDateTime("updated").String(),
 	}
 	_ = record.UnmarshalJSONField("stack", &task.Stack)
@@ -88,32 +90,75 @@ func listAdminTasks(e *core.RequestEvent) error {
 	return e.JSON(http.StatusOK, map[string]any{"tasks": tasks})
 }
 
+var (
+	errUnknownTask     = errors.New("unknown task")
+	errTaskUnavailable = errors.New("task unavailable")
+)
+
+func selectable(record *core.Record) bool {
+	return record.GetBool("active") && !record.GetBool("disabled")
+}
+
+func taskFlag(record *core.Record, field string) bool {
+	if field == "active" {
+		return selectable(record)
+	}
+	return record.GetBool(field)
+}
+
+func setTaskFlag(record *core.Record, field string, value bool) error {
+	if field != "active" {
+		record.Set(field, value)
+		return nil
+	}
+	if value && !record.GetBool("active") {
+		return errTaskUnavailable
+	}
+	record.Set("disabled", !value)
+	return nil
+}
+
 func patchAdminTask(e *core.RequestEvent) error {
 	changes, ok := decodeTaskFlags(e.Request)
 	if !ok {
 		return e.JSON(http.StatusUnprocessableEntity, map[string]string{"error": "invalid_payload", "message": "send active and/or public as true or false"})
 	}
-	record, err := e.App.FindRecordById(tasksCollection, e.Request.PathValue("id"))
-	if errors.Is(err, sql.ErrNoRows) {
-		return e.JSON(http.StatusNotFound, map[string]string{"error": "not_found", "message": "unknown task"})
-	}
-	if err != nil {
-		return e.InternalServerError("", err)
-	}
-	before := map[string]any{}
-	after := map[string]any{}
-	for field, value := range changes {
-		before[field] = record.GetBool(field)
-		after[field] = value
-		record.Set(field, value)
-	}
-	err = e.App.RunInTransaction(func(tx core.App) error {
+	var record *core.Record
+	err := e.App.RunInTransaction(func(tx core.App) error {
+		found, err := tx.FindRecordById(tasksCollection, e.Request.PathValue("id"))
+		if errors.Is(err, sql.ErrNoRows) {
+			return errUnknownTask
+		}
+		if err != nil {
+			return err
+		}
+		record = found
+		before := map[string]any{}
+		after := map[string]any{}
+		for field, value := range changes {
+			if taskFlag(record, field) == value {
+				continue
+			}
+			before[field] = taskFlag(record, field)
+			after[field] = value
+			if err := setTaskFlag(record, field, value); err != nil {
+				return err
+			}
+		}
+		if len(after) == 0 {
+			return nil
+		}
 		if err := tx.Save(record); err != nil {
 			return err
 		}
 		return store.Audit(tx, e, store.AuditEntry{Action: "task.update", Target: "tasks/" + record.Id, Before: before, After: after})
 	})
-	if err != nil {
+	switch {
+	case errors.Is(err, errUnknownTask):
+		return e.JSON(http.StatusNotFound, map[string]string{"error": "not_found", "message": "unknown task"})
+	case errors.Is(err, errTaskUnavailable):
+		return e.JSON(http.StatusConflict, map[string]string{"error": "task_unavailable", "message": "the last sync deactivated this task; fix it in the pack and sync again"})
+	case err != nil:
 		return e.InternalServerError("", err)
 	}
 	return e.JSON(http.StatusOK, adminTask(record))

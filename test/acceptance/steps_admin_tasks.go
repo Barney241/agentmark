@@ -24,7 +24,7 @@ func (w *world) registerAdminTasks(sc *godog.ScenarioContext) {
 	sc.Step(`^I mark "([^"]*)" public$`, w.adminMarksPublic)
 	sc.Step(`^its card appears on "/tasks" without brief, canary or hidden details$`, w.publicCardWithoutSecrets)
 	sc.Step(`^I disable "([^"]*)"$`, w.adminDisablesTask)
-	sc.Step(`^new sessions cannot pick it and existing runs keep it$`, w.disabledTaskKeptByRuns)
+	sc.Step(`^new sessions cannot pick it, even after the next sync, and existing runs keep it$`, w.disabledTaskKeptByRuns)
 }
 
 func (w *world) adminTasks() ([]taskreg.AdminTask, error) {
@@ -148,6 +148,9 @@ func (w *world) existingRunOn(taskID string) error {
 func (w *world) disabledTaskKeptByRuns() error {
 	taskID := w.loop().notes["disabled-task"]
 	if err := w.auditedTaskUpdate(map[string]any{"active": false}); err != nil {
+		return err
+	}
+	if err := w.sync(); err != nil {
 		return err
 	}
 	var all []*core.Record
