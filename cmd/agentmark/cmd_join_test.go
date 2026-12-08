@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -89,6 +90,44 @@ func TestJoinExplainsATakenName(t *testing.T) {
 	code, _, stderr := runJoinCLI(t, "", "--server", server.URL, "--name", "Ada", "BRNO-7K2Q")
 	if code == 0 || stderr != "agentmark join: "+message+"\n" {
 		t.Fatalf("code=%d stderr=%q", code, stderr)
+	}
+}
+
+func runJoinedCLI(t *testing.T, args ...string) (int, string, string) {
+	t.Helper()
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/am/version":
+			_, _ = w.Write([]byte(`{"server":"dev","min_cli":"0.0.0"}`))
+		case "/api/am/session":
+			_, _ = w.Write([]byte(`{"session":{"code":"BRNO-7K2Q"},"participant":{"display_name":"Ada L."}}`))
+		default:
+			t.Errorf("unexpected request %s", r.URL.Path)
+			w.WriteHeader(http.StatusTeapot)
+		}
+	}))
+	t.Cleanup(server.Close)
+	config := filepath.Join(t.TempDir(), "config.json")
+	saved, _ := json.Marshal(map[string]string{"server": server.URL, "device_token": "amd_x", "session_code": "BRNO-7K2Q"})
+	if err := os.WriteFile(config, saved, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var stdout, stderr bytes.Buffer
+	code := run(context.Background(), append([]string{"--config", config, "join", "--server", server.URL}, args...), strings.NewReader(""), &stdout, &stderr)
+	return code, stdout.String(), stderr.String()
+}
+
+func TestJoinAgainWithADifferentNameSaysTheNameWasNotChanged(t *testing.T) {
+	code, stdout, stderr := runJoinedCLI(t, "--name", "Bob K.", "BRNO-7K2Q")
+	if code != 0 || !strings.Contains(stdout, "Already joined as Ada L.") || !strings.Contains(stdout, `--name "Bob K." was not used`) {
+		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
+	}
+}
+
+func TestJoinAgainWithTheSameNameStaysQuiet(t *testing.T) {
+	code, stdout, stderr := runJoinedCLI(t, "--name", "ada  l.", "BRNO-7K2Q")
+	if code != 0 || !strings.Contains(stdout, "Already joined as Ada L.") || strings.Contains(stdout, "was not used") {
+		t.Fatalf("code=%d stdout=%q stderr=%q", code, stdout, stderr)
 	}
 }
 

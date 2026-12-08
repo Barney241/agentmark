@@ -47,7 +47,7 @@ func runJoin(ctx context.Context, env *clicmd.Env, args []string) error {
 	if env.Server == "" {
 		return errors.New("pass the server URL the organizer gave you: agentmark join --server URL " + code)
 	}
-	if joined, err := alreadyJoined(ctx, env, code); err != nil || joined {
+	if joined, err := alreadyJoined(ctx, env, code, *name); err != nil || joined {
 		return err
 	}
 	request := client.JoinRequest{Code: code, Name: *name, Email: *email, DeviceName: deviceName()}
@@ -100,7 +100,7 @@ func joinFailure(err error) error {
 	return err
 }
 
-func alreadyJoined(ctx context.Context, env *clicmd.Env, code string) (bool, error) {
+func alreadyJoined(ctx context.Context, env *clicmd.Env, code, requestedName string) (bool, error) {
 	if env.Config.DeviceToken == "" || !strings.EqualFold(env.Config.SessionCode, code) {
 		return false, nil
 	}
@@ -111,8 +111,16 @@ func alreadyJoined(ctx context.Context, env *clicmd.Env, code string) (bool, err
 	if err != nil {
 		return false, err
 	}
-	fmt.Fprintf(env.Stdout, "Already joined as %s\n", sentence(state.Participant.DisplayName))
+	joinedName := state.Participant.DisplayName
+	fmt.Fprintf(env.Stdout, "Already joined as %s\n", sentence(joinedName))
+	if requestedName != "" && nameKey(requestedName) != nameKey(joinedName) {
+		fmt.Fprintf(env.Stdout, "--name %q was not used: this machine keeps the name it joined with. Ask the organizer if your name needs to change.\n", requestedName)
+	}
 	return true, nil
+}
+
+func nameKey(name string) string {
+	return strings.Join(strings.Fields(strings.ToLower(name)), " ")
 }
 
 func sessionLabel(session client.Session) string {
