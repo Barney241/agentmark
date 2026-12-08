@@ -76,6 +76,7 @@ func (w *world) register(sc *godog.ScenarioContext) {
 	w.registerNameJoin(sc)
 	w.registerSessions(sc)
 	w.registerMaterials(sc)
+	w.registerGuide(sc)
 	w.registerMCP(sc)
 	w.registerCanary(sc)
 	w.registerPrivacyLoop(sc)

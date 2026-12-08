@@ -13,6 +13,8 @@ import (
 	"github.com/cucumber/godog"
 	pbcore "github.com/pocketbase/pocketbase/core"
 
+	"github.com/Barney241/agentmark/internal/api"
+	"github.com/Barney241/agentmark/internal/guide"
 	"github.com/Barney241/agentmark/internal/web"
 	webfiles "github.com/Barney241/agentmark/web"
 )
@@ -46,6 +48,9 @@ func (w *world) registerWeb(sc *godog.ScenarioContext) {
 	sc.Step(`^I open "([^"]*)"$`, w.openPage)
 	sc.Step(`^I see a friendly not-found page$`, w.seesFriendlyNotFound)
 	sc.Step(`^the page carries the join code "([^"]*)" and the server's public URL for the join form$`, w.joinPageCarriesCode)
+	sc.Step(`^it lists six numbered steps: get your tools ready, install and join, start when the organizer says go, work on each task with your agent, submit each task, see your result$`, w.joinPageListsSteps)
+	sc.Step(`^"GET /api/am/requirements" lists git, go, node and corepack with macOS and Linux install steps$`, w.defaultRequirementsServed)
+	sc.Step(`^the tools step shows the session's list with a macOS or Linux switch that defaults to the browser's system$`, pendingUntil(checkedInChrome("TestJoinPageWalksThroughTheStepsWithTheSessionsTools", "the session's tools, the OS switch and no sideways scroll at 375px")))
 	sc.Step(`^"GET ([^"]*)" answers (\d+)$`, w.getAnswers)
 	sc.Step(`^once I enter my name it shows the one-line install command and the "agentmark join --name" command, each with a Copy button$`, pendingUntil(checkedInChrome("TestJoinPageQuotesTheNameForTheShell", "both commands appear once the code and name are filled")))
 	sc.Step(`^I open "([^"]*)" and enter the name "([^"]*)"$`, pendingUntil(checkedInChrome("TestJoinPageQuotesTheNameForTheShell", "typing the code and a name with a quote")))
@@ -216,6 +221,42 @@ func (w *world) joinPageCarriesCode(code string) error {
 		if !strings.Contains(body, want) {
 			return fmt.Errorf("join page lacks %s", want)
 		}
+	}
+	return nil
+}
+
+func (w *world) joinPageListsSteps() error {
+	body := w.web().page.Body.String()
+	at := 0
+	for i, step := range guide.Steps("") {
+		marker := fmt.Sprintf(`<span class="guide-num" aria-hidden="true">%d</span>%s</h2>`, i+1, step.Title)
+		next := strings.Index(body[at:], marker)
+		if next < 0 {
+			return fmt.Errorf("join page lacks step %d %q in order", i+1, step.Title)
+		}
+		at += next
+	}
+	return nil
+}
+
+func (w *world) defaultRequirementsServed() error {
+	res := w.app.Do(http.MethodGet, "/api/am/requirements", "", nil)
+	if res.Code != http.StatusOK {
+		return fmt.Errorf("GET /api/am/requirements answered %d", res.Code)
+	}
+	var body api.RequirementsResponse
+	if err := json.Unmarshal(res.Body.Bytes(), &body); err != nil {
+		return err
+	}
+	var tools []string
+	for _, hint := range body.Requirements {
+		if len(hint.MacOS) == 0 || len(hint.Linux) == 0 {
+			return fmt.Errorf("%s has no install steps for both systems", hint.Tool)
+		}
+		tools = append(tools, hint.Tool)
+	}
+	if strings.Join(tools, ",") != "git,go,node,corepack" {
+		return fmt.Errorf("requirements list %v", tools)
 	}
 	return nil
 }
