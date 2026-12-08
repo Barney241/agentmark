@@ -228,6 +228,7 @@ type joinGuide struct {
 	Tools    []string `json:"tools"`
 	Pressed  string   `json:"pressed"`
 	Fixes    string   `json:"fixes"`
+	Nix      string   `json:"nix"`
 	Overflow int      `json:"overflow"`
 }
 
@@ -237,6 +238,7 @@ const readJoinGuide = `({
   tools: Array.from(document.querySelectorAll(".req-item")).map((el) => el.dataset.tool),
   pressed: document.querySelector("[data-os][aria-pressed=true]").dataset.os,
   fixes: document.querySelector("[data-requirements]").innerText,
+  nix: document.querySelector("[data-requirements-nix]").hidden ? "" : document.querySelector("[data-requirements-nix]").innerText,
   overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth,
 })`
 
@@ -286,6 +288,22 @@ func TestJoinPageWalksThroughTheStepsWithTheSessionsTools(t *testing.T) {
 	got = readGuide(t, ctx)
 	if got.Pressed != "macos" || !strings.Contains(got.Fixes, "brew install go") || !strings.Contains(got.Fixes, "brew install node@24") {
 		t.Errorf("after choosing macOS, %s fixes:\n%s", got.Pressed, got.Fixes)
+	}
+	if got.Nix != "" {
+		t.Errorf("macOS shows the Nix setup:\n%s", got.Nix)
+	}
+	if err := chromedp.Do(limited, chromedp.Click(`[data-os="nixos"]`), settle()); err != nil {
+		t.Fatal(err)
+	}
+	got = readGuide(t, ctx)
+	if got.Pressed != "nixos" || !strings.Contains(got.Nix, "nix shell nixpkgs#git nixpkgs#go nixpkgs#nodejs_24 nixpkgs#corepack_24") || !strings.Contains(got.Nix, "with pkgs; [ git go nodejs_24 corepack_24 ]") {
+		t.Errorf("after choosing NixOS, %s Nix setup:\n%s", got.Pressed, got.Nix)
+	}
+	if !strings.Contains(got.Fixes, "nixpkgs as go") || strings.Contains(got.Fixes, "brew") || strings.Contains(got.Fixes, "go.dev/dl") {
+		t.Errorf("NixOS fixes:\n%s", got.Fixes)
+	}
+	if got.Overflow > 0 {
+		t.Errorf("the NixOS setup scrolls sideways by %dpx at 375px", got.Overflow)
 	}
 	if err := chromedp.Do(limited, chromedp.SendKeys(`#join-name`, "Ada L."), chromedp.WaitVisible(`[data-join-result]`), settle()); err != nil {
 		t.Fatal(err)

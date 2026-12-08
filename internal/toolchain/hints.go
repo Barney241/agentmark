@@ -10,6 +10,7 @@ type Platform string
 const (
 	MacOS Platform = "macos"
 	Linux Platform = "linux"
+	NixOS Platform = "nixos"
 )
 
 const (
@@ -27,17 +28,22 @@ type Step struct {
 }
 
 type Hint struct {
-	Tool       string `json:"tool"`
-	MinVersion string `json:"min_version,omitempty"`
-	Name       string `json:"name"`
-	Wanted     string `json:"wanted"`
-	MacOS      []Step `json:"macos"`
-	Linux      []Step `json:"linux"`
+	Tool       string   `json:"tool"`
+	MinVersion string   `json:"min_version,omitempty"`
+	Name       string   `json:"name"`
+	Wanted     string   `json:"wanted"`
+	MacOS      []Step   `json:"macos"`
+	Linux      []Step   `json:"linux"`
+	NixOS      []Step   `json:"nixos"`
+	Nix        []string `json:"nix,omitempty"`
 }
 
 func (h Hint) For(platform Platform) []Step {
-	if platform == MacOS {
+	switch platform {
+	case MacOS:
 		return h.MacOS
+	case NixOS:
+		return h.NixOS
 	}
 	return h.Linux
 }
@@ -48,11 +54,14 @@ type tool struct {
 	macOS       []Step
 	linux       []Step
 	linuxPinned []Step
+	nix         []string
+	nixNote     string
 }
 
 var tools = map[string]tool{
 	"git": {
 		name:  "Git",
+		nix:   []string{"git"},
 		macOS: []Step{{Text: "Install with Homebrew.", Command: "brew install git"}},
 		linux: []Step{
 			{Text: "Your distribution's package is fine. Debian or Ubuntu:", Command: "sudo apt install git"},
@@ -62,6 +71,8 @@ var tools = map[string]tool{
 	"go": {
 		name:        "Go",
 		versionArgs: []string{"version"},
+		nix:         []string{"go"},
+		nixNote:     "If your channel's Go is older than needed, take it from nixos-unstable: nix shell github:NixOS/nixpkgs/nixos-unstable#go",
 		macOS:       []Step{{Text: "Install with Homebrew.", Command: "brew install go"}},
 		linux: []Step{
 			{Text: "Download the Linux archive from https://go.dev/dl/ and follow https://go.dev/doc/install."},
@@ -76,6 +87,7 @@ var tools = map[string]tool{
 	},
 	"node": {
 		name: "Node.js",
+		nix:  []string{"nodejs_" + majorPlaceholder},
 		macOS: []Step{
 			{Text: "Install with Homebrew:", Command: "brew install node@" + majorPlaceholder},
 			{Text: "Homebrew keeps this version off your PATH. Add it (zsh, the macOS default shell):", Command: "echo 'export PATH=\"$(brew --prefix node@" + majorPlaceholder + ")/bin:$PATH\"' >> ~/.zshrc"},
@@ -88,17 +100,21 @@ var tools = map[string]tool{
 		},
 	},
 	"corepack": {
-		name:  "Corepack",
-		macOS: corepackSteps,
-		linux: corepackLinuxSteps,
+		name:    "Corepack",
+		nix:     []string{"nodejs_" + majorPlaceholder, "corepack_" + majorPlaceholder},
+		nixNote: "Node.js from nixpkgs includes the corepack command. corepack enable cannot write into the Nix store, so corepack_" + majorPlaceholder + " provides the pnpm and yarn commands instead.",
+		macOS:   corepackSteps,
+		linux:   corepackLinuxSteps,
 	},
 	"pnpm": {
 		name:  "pnpm",
+		nix:   []string{"pnpm"},
 		macOS: []Step{{Text: "Comes through Corepack:", Command: "corepack enable pnpm"}},
 		linux: []Step{{Text: "Comes through Corepack:", Command: "corepack enable pnpm"}},
 	},
 	"npm": {
 		name:  "npm",
+		nix:   []string{"nodejs_" + majorPlaceholder},
 		macOS: []Step{{Text: "Comes with Node.js."}},
 		linux: []Step{{Text: "Comes with Node.js."}},
 	},
@@ -134,6 +150,7 @@ func HintOn(requirement Requirement, arch string) Hint {
 		goPlaceholder, release,
 		archPlaceholder, linuxArch(arch),
 	)
+	nix := filledNames(known.nix, fill)
 	return Hint{
 		Tool:       requirement.Tool,
 		MinVersion: requirement.MinVersion,
@@ -141,7 +158,63 @@ func HintOn(requirement Requirement, arch string) Hint {
 		Wanted:     requirement.Wanted(),
 		MacOS:      filled(known.macOS, fill),
 		Linux:      filled(linux, fill),
+		NixOS:      nixSteps(known, nix, fill),
+		Nix:        nix,
 	}
+}
+
+func nixSteps(known tool, packages []string, fill *strings.Replacer) []Step {
+	if len(packages) == 0 {
+		return known.linux
+	}
+	steps := []Step{{Text: "In nixpkgs as " + strings.Join(packages, " and ") + ". The command above the list gets every tool at once."}}
+	if known.nixNote != "" {
+		steps = append(steps, Step{Text: fill.Replace(known.nixNote)})
+	}
+	return steps
+}
+
+func filledNames(names []string, fill *strings.Replacer) []string {
+	if len(names) == 0 {
+		return nil
+	}
+	out := make([]string, 0, len(names))
+	for _, name := range names {
+		out = append(out, fill.Replace(name))
+	}
+	return out
+}
+
+func NixPackages(hints []Hint) []string {
+	var packages []string
+	seen := map[string]bool{}
+	for _, hint := range hints {
+		for _, name := range hint.Nix {
+			if !seen[name] {
+				seen[name] = true
+				packages = append(packages, name)
+			}
+		}
+	}
+	return packages
+}
+
+func NixShellCommand(packages []string) string {
+	if len(packages) == 0 {
+		return ""
+	}
+	refs := make([]string, 0, len(packages))
+	for _, name := range packages {
+		refs = append(refs, "nixpkgs#"+name)
+	}
+	return "nix shell " + strings.Join(refs, " ")
+}
+
+func NixPackageList(packages []string) string {
+	if len(packages) == 0 {
+		return ""
+	}
+	return "with pkgs; [ " + strings.Join(packages, " ") + " ]"
 }
 
 func goRelease(minimum string) string {

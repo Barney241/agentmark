@@ -142,6 +142,32 @@ func TestHintsComeFromOneTable(t *testing.T) {
 	}
 }
 
+func TestNixOSHintsNameTheNixpkgsPackages(t *testing.T) {
+	hints := Hints([]Requirement{{Tool: "git"}, {Tool: "go", MinVersion: "1.27"}, {Tool: "node", MinVersion: "22.13"}, {Tool: "corepack"}, {Tool: "zig"}})
+	packages := NixPackages(hints)
+	if want := []string{"git", "go", "nodejs_24", "corepack_24"}; !reflect.DeepEqual(packages, want) {
+		t.Fatalf("packages %v, want %v", packages, want)
+	}
+	if got := NixShellCommand(packages); got != "nix shell nixpkgs#git nixpkgs#go nixpkgs#nodejs_24 nixpkgs#corepack_24" {
+		t.Fatalf("shell %q", got)
+	}
+	if got := NixPackageList(packages); got != "with pkgs; [ git go nodejs_24 corepack_24 ]" {
+		t.Fatalf("package list %q", got)
+	}
+	if NixShellCommand(nil) != "" || NixPackageList(nil) != "" {
+		t.Fatal("no packages must give no commands")
+	}
+	if steps := hints[0].For(NixOS); !strings.Contains(steps[0].Text, "nixpkgs as git") {
+		t.Fatalf("git on NixOS %+v", steps)
+	}
+	if newer := HintFor(Requirement{Tool: "node", MinVersion: "26"}); !reflect.DeepEqual(newer.Nix, []string{"nodejs_26"}) {
+		t.Fatalf("node 26 nix %v", newer.Nix)
+	}
+	if zig := hints[4]; zig.Nix != nil || !strings.Contains(zig.For(NixOS)[0].Text, "PATH") {
+		t.Fatalf("unknown tool on NixOS %+v", zig)
+	}
+}
+
 type fakeTool struct {
 	path   string
 	output string

@@ -59,6 +59,28 @@ func TestStaticScriptsAreServedAsJavaScript(t *testing.T) {
 	}
 }
 
+func TestPagesLoadAssetsFromVersionedAddresses(t *testing.T) {
+	app := newSite(t, nil)
+	version := webfiles.AssetVersion()
+	body := app.Do(http.MethodGet, "/join", "", map[string]string{"Accept": "text/html"}).Body.String()
+	for _, want := range []string{"/assets/" + version + "/css/app.css", "/assets/" + version + "/js/theme.js", "/assets/" + version + "/js/pages/join.js"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("join page lacks %s", want)
+		}
+	}
+	if strings.Contains(body, `"/static/`) {
+		t.Error("join page still loads an unversioned /static/ address")
+	}
+	current := htmlGet(app, "/assets/"+version+"/js/pages/join.js")
+	if current.StatusCode != http.StatusOK || !strings.Contains(current.Header.Get("Cache-Control"), "immutable") {
+		t.Fatalf("current asset: status %d, Cache-Control %q", current.StatusCode, current.Header.Get("Cache-Control"))
+	}
+	stale := htmlGet(app, "/assets/000000000000/js/pages/join.js")
+	if stale.StatusCode != http.StatusOK || strings.Contains(stale.Header.Get("Cache-Control"), "immutable") {
+		t.Fatalf("old version address: status %d, Cache-Control %q", stale.StatusCode, stale.Header.Get("Cache-Control"))
+	}
+}
+
 func TestBoardMetaHidesPrivateBoards(t *testing.T) {
 	app := newSite(t, nil)
 	apptest.Save(t, app, "sessions", map[string]any{"code": "OPEN-0001", "status": "open", "n_tasks": 3, "time_box_min": 75, "public_board": true, "title": "Open board"})

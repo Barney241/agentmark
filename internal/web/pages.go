@@ -18,12 +18,18 @@ const (
 	BoardMetaPath   = "/api/am/board/{code}"
 	ReportOwnerMeta = "report-owner"
 	staticPath      = "/static/{path...}"
+	assetPath       = "/assets/{version}/{path...}"
+	staticPrefix    = "/static/"
+	assetPrefix     = "/assets/"
+	staleAssetCache = "public, max-age=300"
+	assetCache      = "public, max-age=31536000, immutable"
 )
 
 func init() {
 	routes.Use(routes.Middleware{Name: "web.security_headers", Priority: headersPriority, Handle: securityHeaders})
 	routes.Register(routes.Route{Audience: routes.Public, Method: http.MethodGet, Path: BoardMetaPath, Handle: boardMetaRoute})
 	routes.Register(routes.Route{Audience: routes.Public, Method: http.MethodGet, Path: staticPath, Handle: serveStatic})
+	routes.Register(routes.Route{Audience: routes.Public, Method: http.MethodGet, Path: assetPath, Handle: serveAsset})
 	routes.Register(routes.Route{Audience: routes.Public, Method: http.MethodGet, Path: "/{$}", Handle: landingPage})
 	routes.Register(routes.Route{Audience: routes.Public, Method: http.MethodGet, Path: "/tasks", Handle: tasksPage})
 	routes.Register(routes.Route{Audience: routes.Public, Method: http.MethodGet, Path: "/join", Handle: joinPage})
@@ -37,8 +43,25 @@ func init() {
 var staticHandler = apis.Static(web.Static(), false)
 
 func serveStatic(e *core.RequestEvent) error {
-	e.Response.Header().Set("Cache-Control", "public, max-age=300")
+	e.Response.Header().Set("Cache-Control", staleAssetCache)
 	return staticHandler(e)
+}
+
+func serveAsset(e *core.RequestEvent) error {
+	cache := assetCache
+	if e.Request.PathValue("version") != web.AssetVersion() {
+		cache = staleAssetCache
+	}
+	e.Response.Header().Set("Cache-Control", cache)
+	return staticHandler(e)
+}
+
+func Asset(path string) string {
+	rest, ok := strings.CutPrefix(path, staticPrefix)
+	if !ok {
+		return path
+	}
+	return assetPrefix + web.AssetVersion() + "/" + rest
 }
 
 func publicURL(app core.App) string {

@@ -94,6 +94,30 @@ func TestDoctorOnLinuxWarnsThatDistroGoIsOftenTooOld(t *testing.T) {
 	}
 }
 
+func TestDoctorOnNixOSGivesOneNixShellForEverythingMissing(t *testing.T) {
+	system := fakeSystem(toolchain.NixOS, map[string]string{"git": "git version 2.47.1"})
+	var out bytes.Buffer
+	list := toolList{heading: "Not joined yet", requirements: toolchain.NotJoined()}
+	if err := reportDoctor(&out, list, checkTools(context.Background(), system, list.requirements)); err == nil {
+		t.Fatal("missing tools must fail doctor")
+	}
+	for _, want := range []string{
+		"How to fix on NixOS:",
+		"nix shell nixpkgs#go nixpkgs#nodejs_24 nixpkgs#corepack_24",
+		"with pkgs; [ go nodejs_24 corepack_24 ]",
+		"corepack enable cannot write into the Nix store",
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output lacks %q:\n%s", want, out.String())
+		}
+	}
+	for _, unwanted := range []string{"go.dev/dl", "brew install", "sudo"} {
+		if strings.Contains(out.String(), unwanted) {
+			t.Errorf("NixOS output mentions %q:\n%s", unwanted, out.String())
+		}
+	}
+}
+
 func sampleStart(now time.Time) client.StartResult {
 	return client.StartResult{
 		ServerNow: now,

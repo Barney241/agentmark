@@ -105,7 +105,7 @@ func (w *world) exitsListing(first, second, third string) error {
 
 func (w *world) explainsNodeInstall() error {
 	out := w.loop().result.output()
-	if !strings.Contains(out, "Node.js (24 or newer)") || !(strings.Contains(out, "brew install node@24") || strings.Contains(out, "fnm install 24")) {
+	if !strings.Contains(out, "Node.js (24 or newer)") || !(strings.Contains(out, "brew install node@24") || strings.Contains(out, "fnm install 24") || strings.Contains(out, "nixpkgs#nodejs_24")) {
 		return fmt.Errorf("no Node.js 24 fix in:\n%s", out)
 	}
 	return nil

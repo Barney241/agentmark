@@ -65,7 +65,7 @@ func parseTemplates(pages fs.FS) (map[string]*template.Template, error) {
 		if name == "layout.html" || name == "partials.html" {
 			continue
 		}
-		tmpl, err := template.New("layout.html").ParseFS(pages, append(shared, name)...)
+		tmpl, err := template.New("layout.html").Funcs(template.FuncMap{"asset": Asset}).ParseFS(pages, append(shared, name)...)
 		if err != nil {
 			return nil, err
 		}
@@ -88,6 +88,7 @@ func render(e *core.RequestEvent, page Page) error {
 	if !ok {
 		return e.InternalServerError("unknown page "+page.Template, nil)
 	}
+	page.Scripts = versioned(page.Scripts)
 	var out bytes.Buffer
 	if err := tmpl.Execute(&out, page); err != nil {
 		return e.InternalServerError("", err)
@@ -98,6 +99,14 @@ func render(e *core.RequestEvent, page Page) error {
 	}
 	e.Response.Header().Set("Cache-Control", "no-cache")
 	return e.HTML(status, out.String())
+}
+
+func versioned(scripts []string) []string {
+	out := make([]string, 0, len(scripts))
+	for _, script := range scripts {
+		out = append(out, Asset(script))
+	}
+	return out
 }
 
 func notFound(e *core.RequestEvent, heading, message string) error {

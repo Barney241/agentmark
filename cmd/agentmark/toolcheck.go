@@ -67,8 +67,14 @@ func (c toolCheck) writeFixes(w io.Writer) {
 		return
 	}
 	fmt.Fprintf(w, "\nHow to fix on %s:\n", platformName(c.system.Platform))
+	hints := make([]toolchain.Hint, 0, len(problems))
 	for _, problem := range problems {
-		hint := toolchain.HintOn(problem.Requirement, c.system.Arch)
+		hints = append(hints, toolchain.HintOn(problem.Requirement, c.system.Arch))
+	}
+	if c.system.Platform == toolchain.NixOS {
+		writeNixSetup(w, toolchain.NixPackages(hints))
+	}
+	for _, hint := range hints {
 		fmt.Fprintf(w, "  %s (%s):\n", hint.Name, hint.Wanted)
 		for _, step := range hint.For(c.system.Platform) {
 			fmt.Fprintln(w, "    "+step.Text)
@@ -79,9 +85,22 @@ func (c toolCheck) writeFixes(w io.Writer) {
 	}
 }
 
+func writeNixSetup(w io.Writer, packages []string) {
+	if len(packages) == 0 {
+		return
+	}
+	fmt.Fprintln(w, "  Everything for this terminal:")
+	fmt.Fprintln(w, "    "+toolchain.NixShellCommand(packages))
+	fmt.Fprintln(w, "  To keep them, add to environment.systemPackages or home.packages:")
+	fmt.Fprintln(w, "    "+toolchain.NixPackageList(packages))
+}
+
 func platformName(platform toolchain.Platform) string {
-	if platform == toolchain.MacOS {
+	switch platform {
+	case toolchain.MacOS:
 		return "macOS"
+	case toolchain.NixOS:
+		return "NixOS"
 	}
 	return "Linux"
 }
