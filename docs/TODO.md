@@ -155,9 +155,9 @@ Needs: M1 (binaries build).
 
 Needs: M2–M8.
 
-- [ ] [MVP] Fixture participant for `hello-api` in `e2e/fixtures/`: native transcripts with `{{TASK_DIR}}`/`{{TASK_TOKEN}}` and relative times, diff, answers, SHA-256 manifest; real-task fixtures stay in `agentmark-tasks`
-- [ ] [MVP] e2e harness substitutes the live task dir, token and start time after `agentmark start` and places fixtures under a temp config dir (trial_runs.feature)
-- [ ] [MVP] Public CI e2e on `hello-api`; `agentmark-tasks` CI runs the same e2e over its 3 tasks with itself as `AGENTMARK_TASKS_DIR`: join → start → submit via the CLI against a real agentmarkd, real sandbox, stubbed judge; scores within ±0.1; report + board verified
-- [ ] [MVP] Golden trajectories for parser regression
-- [ ] [MVP] Manual live e2e workflow with real agents and judge; manual check of 200 board subscribers (realtime.feature `@manual`)
+- [x] [MVP] Fixture participant for `hello-api` in `e2e/fixtures/`: native transcripts with `{{TASK_DIR}}`/`{{TASK_TOKEN}}` and relative times, diff, answers, SHA-256 manifest; real-task fixtures stay in `agentmark-tasks`
+- [x] [MVP] e2e harness substitutes the live task dir, token and start time after `agentmark start` and places fixtures under a temp config dir (trial_runs.feature)
+- [x] [MVP] Public CI e2e on `hello-api`; `agentmark-tasks` CI runs the same e2e over its 3 tasks with itself as `AGENTMARK_TASKS_DIR`: join → start → submit via the CLI against a real agentmarkd, real sandbox, stubbed judge; scores within ±0.1; report + board verified
+- [x] [MVP] Golden trajectories for parser regression
+- [x] [MVP] Manual live e2e workflow with real agents and judge; manual check of 200 board subscribers (realtime.feature `@manual`)
 - [ ] [later] Public mode hardening: separate grading host or gVisor/rootless runtime
