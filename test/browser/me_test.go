@@ -296,9 +296,9 @@ func TestJoinPageSignsTheBrowserInWhenTheTerminalJoins(t *testing.T) {
 		t.Errorf("pair status reads %q before the terminal joins", waiting)
 	}
 	dan := seededAttendee(t, s, "Dan P.")
-	bound, err := websession.Bind(s.app, pair, dan.participant, dan.device)
-	if err != nil || !bound {
-		t.Fatalf("bind the pairing: bound=%t err=%v", bound, err)
+	browser, err := websession.Bind(s.app, pair, dan.participant, dan.device)
+	if err != nil || browser == nil {
+		t.Fatalf("bind the pairing: browser=%v err=%v", browser, err)
 	}
 	limited, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()

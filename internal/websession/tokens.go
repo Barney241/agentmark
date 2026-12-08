@@ -58,9 +58,7 @@ func settings(app core.App) config.Config { return config.From(app.Store()) }
 
 func publicURL(app core.App) string { return strings.TrimRight(settings(app).PublicURL, "/") }
 
-func secureCookie(e *core.RequestEvent) bool {
-	return strings.HasPrefix(publicURL(e.App), "https://") || e.Request.TLS != nil
-}
+func secureCookie(e *core.RequestEvent) bool { return settings(e.App).SecureCookies() }
 
 func setCookie(e *core.RequestEvent, name, value, path string, lifetime time.Duration, sameSite http.SameSite) {
 	e.SetCookie(&http.Cookie{
@@ -82,7 +80,8 @@ func cookieValue(r *http.Request, name string) string {
 }
 
 func sameOrigin(e *core.RequestEvent) bool {
-	return e.Request.Header.Get("Origin") == publicURL(e.App)
+	origin := e.Request.Header.Get("Origin")
+	return origin != "" && origin == publicURL(e.App)
 }
 
 func fail(e *core.RequestEvent, status int, code, message string) error {

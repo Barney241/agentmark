@@ -37,32 +37,51 @@ func init() {
 	routes.Use(routes.Middleware{Name: logScrubMiddleware, Priority: logScrubMiddlewarePr, Handle: scrubSigninPath})
 }
 
+const SignoutAll = "all"
+
 type openRequest struct {
-	Pair string `json:"pair"`
+	Pair    string `json:"pair"`
+	Signout string `json:"signout"`
 }
 
 type OpenResponse struct {
-	SigninURL string    `json:"signin_url"`
-	Expires   time.Time `json:"expires"`
-	Paired    bool      `json:"paired"`
+	SigninURL     string             `json:"signin_url,omitempty"`
+	Expires       *time.Time         `json:"expires,omitempty"`
+	Paired        bool               `json:"paired"`
+	PairedBrowser *api.PairedBrowser `json:"paired_browser,omitempty"`
+	SignedOut     *int               `json:"signed_out,omitempty"`
 }
 
 func openWeb(e *core.RequestEvent) error {
 	var req openRequest
 	body := http.MaxBytesReader(e.Response, e.Request.Body, maxOpenBody)
 	if err := json.NewDecoder(body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
-		return fail(e, http.StatusBadRequest, api.ErrInvalidPayload, "send {} or {\"pair\": \"amp_…\"}")
+		return fail(e, http.StatusBadRequest, api.ErrInvalidPayload, `send {}, {"pair": "amp_…"} or {"signout": "all"}`)
 	}
 	participant, device := api.AuthedParticipant(e), api.AuthedDevice(e)
+	switch req.Signout {
+	case "":
+	case SignoutAll:
+		ended, err := EndAllSessions(e.App, participant.Id)
+		if err != nil {
+			return e.InternalServerError("", err)
+		}
+		return e.JSON(http.StatusOK, OpenResponse{SignedOut: &ended})
+	default:
+		return fail(e, http.StatusBadRequest, api.ErrInvalidPayload, `signout must be "all"`)
+	}
+	if pair := strings.TrimSpace(req.Pair); pair != "" {
+		browser, err := Bind(e.App, pair, participant.Id, device.Id)
+		if err != nil {
+			return e.InternalServerError("", err)
+		}
+		return e.JSON(http.StatusOK, OpenResponse{Paired: browser != nil, PairedBrowser: browser})
+	}
 	code, expires, err := MintSignin(e.App, participant.Id, device.Id)
 	if err != nil {
 		return e.InternalServerError("", err)
 	}
-	paired, err := Bind(e.App, strings.TrimSpace(req.Pair), participant.Id, device.Id)
-	if err != nil {
-		return e.InternalServerError("", err)
-	}
-	return e.JSON(http.StatusOK, OpenResponse{SigninURL: publicURL(e.App) + SigninPagePrefix + code, Expires: expires, Paired: paired})
+	return e.JSON(http.StatusOK, OpenResponse{SigninURL: publicURL(e.App) + SigninPagePrefix + code, Expires: &expires})
 }
 
 func MintSignin(app core.App, participantID, deviceID string) (string, time.Time, error) {

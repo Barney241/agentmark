@@ -24,7 +24,7 @@ func TestRateLimitRulesAndTrustedProxy(t *testing.T) {
 	if !settings.RateLimits.Enabled {
 		t.Fatal("rate limits disabled")
 	}
-	want := map[string]int{"POST /api/am/join": 60, "POST /api/am/link/claim": 20, "POST /api/am/admin/login": 10, "GET /signin/": 20, "POST /api/am/web/pairing": 30}
+	want := map[string]int{"POST /api/am/join": 60, "POST /api/am/link/claim": 20, "POST /api/am/admin/login": 10, "GET /signin/": 60, "POST /api/am/web/pairing": 120}
 	for _, rule := range settings.RateLimits.Rules {
 		if rule.Label == "/api/" {
 			t.Errorf("blanket per-IP /api/ rule is still present")

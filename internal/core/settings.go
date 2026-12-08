@@ -18,8 +18,8 @@ var IPRateLimits = []pbcore.RateLimitRule{
 	{Label: "POST /api/am/join", Duration: minute, MaxRequests: 60},
 	{Label: "POST /api/am/link/claim", Duration: minute, MaxRequests: 20},
 	{Label: "POST /api/am/admin/login", Duration: minute, MaxRequests: 10},
-	{Label: "GET /signin/", Duration: minute, MaxRequests: 20},
-	{Label: "POST /api/am/web/pairing", Duration: minute, MaxRequests: 30},
+	{Label: "GET /signin/", Duration: minute, MaxRequests: 60},
+	{Label: "POST /api/am/web/pairing", Duration: minute, MaxRequests: 120},
 }
 
 func ApplySettings(app pbcore.App, cfg config.Config) error {

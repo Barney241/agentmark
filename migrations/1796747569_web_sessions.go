@@ -30,12 +30,15 @@ func webSessionSchema() []collectionSpec {
 		},
 		{
 			name:      "web_pairings",
-			fields:    append(timestamps(), required("browser_hash"), required("code_hash"), date("expires"), date("bound_at"), boolean("used")),
+			fields:    append(timestamps(), required("browser_hash"), date("expires"), date("bound_at"), boolean("used")),
 			relations: participantAndDevice,
-			indexes: []index{
-				{name: "idx_web_pairings_browser_hash", unique: true, columns: "browser_hash"},
-				{name: "idx_web_pairings_code_hash", unique: true, columns: "code_hash"},
-			},
+			indexes:   []index{{name: "idx_web_pairings_browser_hash", unique: true, columns: "browser_hash"}},
+		},
+		{
+			name:      "web_pair_codes",
+			fields:    append(timestamps(), required("code_hash"), date("expires"), text("browser")),
+			relations: []relation{{field: "pairing", target: "web_pairings", cascade: true}},
+			indexes:   []index{{name: "idx_web_pair_codes_code_hash", unique: true, columns: "code_hash"}},
 		},
 		{
 			name:      "web_sessions",
