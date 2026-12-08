@@ -24,6 +24,7 @@ const (
 var (
 	shellSafeURL = regexp.MustCompile(`^https?://[A-Za-z0-9.-]+(:[0-9]{1,5})?(/[A-Za-z0-9._~/-]*)?$`)
 	releaseTag   = regexp.MustCompile(`^v?[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$`)
+	localBuild   = regexp.MustCompile(`(?i)snapshot|dirty`)
 )
 
 func init() {
@@ -50,11 +51,13 @@ func Render(cfg config.Config) (string, error) {
 }
 
 func Release(cfg config.Config) string {
-	for _, candidate := range []string{cfg.ReleaseTag, cfg.Version} {
-		candidate = strings.TrimSpace(candidate)
-		if releaseTag.MatchString(candidate) {
-			return "v" + strings.TrimPrefix(candidate, "v")
-		}
+	if tag := strings.TrimSpace(cfg.ReleaseTag); releaseTag.MatchString(tag) {
+		return withV(tag)
+	}
+	if version := strings.TrimSpace(cfg.Version); releaseTag.MatchString(version) && !localBuild.MatchString(version) {
+		return withV(version)
 	}
 	return LatestRelease
 }
+
+func withV(tag string) string { return "v" + strings.TrimPrefix(tag, "v") }

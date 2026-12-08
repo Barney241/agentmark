@@ -49,6 +49,9 @@ func TestReleaseResolution(t *testing.T) {
 		{"", "dev", install.LatestRelease},
 		{"", "0.0.0-SNAPSHOT-abc'1", install.LatestRelease},
 		{"v1; rm -rf /", "dev", install.LatestRelease},
+		{"", "0.3.1-snapshot", install.LatestRelease},
+		{"", "0.3.0-dirty", install.LatestRelease},
+		{"v0.3.1-snapshot", "dev", "v0.3.1-snapshot"},
 	}
 	for _, c := range cases {
 		if got := install.Release(config.Config{ReleaseTag: c.tag, Version: c.version}); got != c.want {

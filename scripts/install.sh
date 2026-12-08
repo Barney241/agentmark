@@ -87,7 +87,7 @@ sha256_of() {
 
 verify_checksum() {
 	expected=$(awk -v name="$archive" '$2 == name || $2 == "*" name {print $1}' "$workdir/checksums.txt" | head -n 1)
-	[ -n "$expected" ] || fail "checksum mismatch: $archive is not listed in checksums.txt"
+	[ -n "$expected" ] || fail "$archive is not listed in checksums.txt"
 	actual=$(sha256_of "$workdir/$archive")
 	[ "$expected" = "$actual" ] || fail "checksum mismatch for $archive: expected $expected, got $actual"
 }
@@ -105,12 +105,13 @@ download_and_verify() {
 }
 
 install_binary() {
-	bin_dir=${AGENTMARK_BIN_DIR:-$HOME/.local/bin}
+	bin_dir=${AGENTMARK_BIN_DIR:-${HOME:?set HOME or AGENTMARK_BIN_DIR}/.local/bin}
 	mkdir -p "$bin_dir" || fail "cannot create $bin_dir; set AGENTMARK_BIN_DIR to a writable directory"
 	staged="$bin_dir/.agentmark.$$"
-	cp "$workdir/unpacked/agentmark" "$staged"
-	chmod 755 "$staged"
-	mv -f "$staged" "$bin_dir/agentmark"
+	if ! { cp "$workdir/unpacked/agentmark" "$staged" && chmod 755 "$staged" && mv -f "$staged" "$bin_dir/agentmark"; }; then
+		rm -f "$staged"
+		fail "cannot write $bin_dir/agentmark; set AGENTMARK_BIN_DIR to a writable directory"
+	fi
 	binary="$bin_dir/agentmark"
 	printf 'Installed agentmark %s to %s\n' "$tag" "$binary"
 }
@@ -145,6 +146,7 @@ main() {
 	detect_platform
 	workdir=$(mktemp -d)
 	trap 'rm -rf "$workdir"' EXIT
+	trap 'exit 1' INT TERM HUP
 	resolve_release
 	download_and_verify
 	install_binary

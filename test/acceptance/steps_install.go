@@ -551,7 +551,12 @@ func (w *world) exitsNonZeroWith(message string) error {
 }
 
 func (w *world) installDirUntouched() error {
-	dir := w.install().effectiveBinDir()
+	iw := w.install()
+	archive := iw.target.archiveName(release.version())
+	if !iw.release.served(archive) {
+		return fmt.Errorf("%s was never downloaded, so the mismatch was not exercised", archive)
+	}
+	dir := iw.effectiveBinDir()
 	entries, err := os.ReadDir(dir)
 	switch {
 	case errors.Is(err, os.ErrNotExist):
