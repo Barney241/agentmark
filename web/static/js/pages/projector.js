@@ -1,8 +1,8 @@
 import { h, $, meta, replace, s } from "../lib/dom.js";
 import { score as fmtScore, money } from "../lib/format.js";
 import { client, LiveView } from "../lib/live.js";
-import { initTheme, flip, badge, reducedMotion } from "../lib/ui.js";
-import { loadBoardMeta, loadBoard, subscribeBoard, sortRows, taskChip, feedSentence, feedInfo, countdownText, remaining, joinCommand, liveSpend, spendLabel } from "../lib/session.js";
+import { initTheme, flip } from "../lib/ui.js";
+import { loadBoardMeta, loadBoard, subscribeBoard, sortRows, rowSignal, feedSentence, feedInfo, countdownText, remaining, joinCommand, liveSpend, spendLabel } from "../lib/session.js";
 
 initTheme({ shortcut: true });
 
@@ -18,19 +18,24 @@ function markSvg() {
     s("path", { d: "M6.5 15.5l3.2-7 3.1 5.2 1.6-2.6 3.1 4.4", class: "mark-line" }));
 }
 
+const TOP = 10;
+const ALERT_KEYS = new Set(["injection", "flagged"]);
+
 function renderShell() {
   const m = state.meta;
   view.countdown = h("div", { class: "countdown" }, countdownText(m));
-  view.board = h("div", { class: "proj-board", role: "list", "aria-label": "Top 10" });
+  view.board = h("div", { class: "proj-board", role: "list", "aria-label": `Top ${TOP}` });
+  view.more = h("p", { class: "proj-more" });
   view.ticker = h("div", { class: "ticker", "aria-label": "Latest events" });
   replace(root,
     h("header", { class: "proj-head" },
       h("div", null,
-        h("div", { class: "proj-brand" }, markSvg(), "agentmark · live leaderboard"),
+        h("div", { class: "proj-brand" }, markSvg(), "agentmark leaderboard"),
         h("h1", { class: "proj-title" }, m.session.title || m.session.code),
-        h("p", { class: "proj-join" }, "Join with ", h("code", null, m.session.code), " · ", window.location.host)),
+        h("p", { class: "proj-join" }, "Join with code", h("code", null, m.session.code), h("span", null, `at ${window.location.host}`))),
       h("div", { class: "proj-clock" }, h("div", { class: "proj-clock-label" }, "Time left"), view.countdown)),
     view.board,
+    view.more,
     view.ticker);
   state.rendered = true;
 }
@@ -40,22 +45,26 @@ function renderPrivate(info) {
 }
 
 function renderBoard() {
-  const rows = sortRows(Array.from(state.rows.values())).slice(0, 10);
+  const all = sortRows(Array.from(state.rows.values()));
+  const rows = all.slice(0, TOP);
+  const hidden = all.length - rows.length;
+  view.more.textContent = hidden > 0 ? `and ${hidden} more on the full leaderboard` : "";
+  view.more.hidden = hidden <= 0;
   if (!rows.length) {
     replace(view.board, h("div", { class: "proj-empty" },
-      h("div", null, h("h2", null, "Waiting for participants"), h("p", null, h("code", null, joinCommand(state.meta.session.code))))));
+      h("div", null, h("h2", null, "Waiting for participants"), h("p", null, "Run this in your terminal to join:"), h("p", null, h("code", null, joinCommand(state.meta.session.code))))));
     return;
   }
   flip(view.board, "data-key", () => {
     replace(view.board, rows.map((row, i) => {
       const spend = liveSpend(row);
-      const el = h("div", { class: ["proj-row", i < 3 ? "top" : "", state.changed.has(row.id) ? "flash" : ""], role: "listitem", "data-key": row.id, "aria-label": `Rank ${row.rank || i + 1}, ${row.display_name}, total ${fmtScore(row.total || 0)}${spendLabel(spend)}` },
+      const signal = rowSignal(row);
+      const alert = ALERT_KEYS.has(signal.key);
+      return h("div", { class: ["proj-row", i < 3 ? "top" : "", state.changed.has(row.id) ? "flash" : ""], role: "listitem", "data-key": row.id, "aria-label": `Rank ${row.rank || i + 1}, ${row.display_name}, total ${fmtScore(row.total || 0)}${spendLabel(spend)}${alert ? `, ${signal.label}` : ""}` },
         h("span", { class: `rank num rank-${row.rank || 0}` }, String(row.rank || i + 1)),
-        h("span", { class: "proj-name" }, h("span", null, row.display_name), (row.badges || []).filter((b) => b !== "provisional").slice(0, 2).map(badge)),
-        h("span", { class: "proj-chips" }, (row.tasks || []).map(taskChip)),
+        h("span", { class: "proj-name" }, h("span", null, row.display_name), alert ? h("span", { class: `proj-flag st-${signal.key}` }, signal.label) : null),
         spendCell(spend),
         h("span", { class: "proj-total" }, fmtScore(row.total || 0)));
-      return el;
     }));
   });
   state.changed.clear();
@@ -66,9 +75,8 @@ function renderTicker() {
     const tone = feedInfo(event.kind).tone || "";
     return h("span", { class: "ticker-item" }, h("span", { class: `dot ${tone}`, "aria-hidden": "true" }), feedSentence(event));
   });
-  if (!items.length) items.push(h("span", { class: "ticker-item" }, "Events appear here as people join, submit and get graded."));
+  if (!items.length) items.push(h("span", { class: "ticker-item" }, "Joins, submissions and grades will appear here."));
   const track = h("div", { class: "ticker-track" }, items);
-  if (!reducedMotion()) track.style.animationDuration = Math.max(30, items.length * 7) + "s";
   replace(view.ticker, track);
 }
 
@@ -121,7 +129,7 @@ setInterval(() => {
 
 function spendCell(spend) {
   return h("span", { class: "proj-spend" },
-    h("span", { class: ["proj-cost", spend.cost ? "" : "muted"] }, spend.unpriced ? "unpriced" : spend.cost ? money(spend.cost) : "—",
+    h("span", { class: ["proj-cost", spend.cost ? "" : "muted"] }, spend.unpriced ? "Not priced" : spend.cost ? money(spend.cost) : "—",
       spend.live ? h("span", { class: "cost-live" }, "live") : null),
     spend.agents ? h("span", { class: "proj-agents" }, `● ${spend.agents} ${spend.agents === 1 ? "agent" : "agents"}`) : null);
 }

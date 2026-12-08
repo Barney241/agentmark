@@ -27,7 +27,7 @@ Feature: Web design
 
   Scenario: Landing page
     When I open "/"
-    Then I see what agentmark measures in one sentence, the install command template, and a link to the task registry
+    Then I see what agentmark measures in one sentence, the three join steps with the install command template, how each task is scored, and a link to the task registry
 
   Scenario: Public task registry
     When I open "/tasks"
@@ -37,14 +37,16 @@ Feature: Web design
 
   Scenario: Leaderboard page stats
     When I open "/s/BRNO-7K2Q"
-    Then each row shows rank, display name, per-task status chips with scores, total, cost, active agents (live), and badges
+    Then each row shows rank, display name, one status signal, total and cost, with a live marker while agents run
+    And selecting a row with a click or Enter expands its per-task statuses and scores, plain-language notes for its badges, and active agents
+    And expanded rows stay expanded when realtime updates arrive
     And the header shows session title, time remaining, participants joined/started/finished, and median cost
 
   Scenario: Empty states
     Given a session with no participants yet
-    Then the leaderboard says "Waiting for participants" and shows the join command
+    Then the leaderboard says "No one has joined yet" and shows the join command
     Given a report with no graded task yet
-    Then it says "Grading starts when the first task is submitted"
+    Then it says "Grading starts when you submit your first task"
 
   Scenario: Loading states
     Then pages show skeleton rows while the first fetch is in flight, never a blank screen

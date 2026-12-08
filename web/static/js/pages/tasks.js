@@ -11,10 +11,10 @@ const banner = $("[data-banner]");
 const state = { tasks: [], filters: { area: "all", stack: "all", tier: "all" }, loaded: false };
 
 const STATUS = {
-  ok: { label: "calibrated", cls: "pill-good" },
-  stale: { label: "stale calibration", cls: "pill-warn" },
-  mismatch: { label: "tier mismatch", cls: "pill-bad" },
-  missing: { label: "not calibrated", cls: "" },
+  ok: { label: "Calibrated", cls: "st-graded" },
+  stale: { label: "Calibration out of date", cls: "st-flagged" },
+  mismatch: { label: "Difficulty under review", cls: "st-flagged" },
+  missing: { label: "Not calibrated yet", cls: "st-expired" },
 };
 
 function segmented(name, options) {
@@ -61,12 +61,12 @@ function card(task) {
     h("div", { class: "task-meta" },
       h("span", { class: "pill" }, task.area),
       (task.stack || []).map((s) => h("span", { class: "tag" }, s)),
-      h("span", { class: "pill" }, `~${task.minutes || "?"} min`),
-      h("span", { class: `pill pill-dot ${status.cls}` }, status.label)),
+      h("span", { class: "pill" }, `About ${task.minutes || "?"} min`)),
     h("div", { class: "task-stats" },
       miniStat("Median time", calibrated && cal.median_min ? minutes(cal.median_min) : "—"),
-      miniStat("One-shot pass", calibrated ? pct(cal.one_shot_pass_rate) : "—", calibrated ? cal.one_shot_pass_rate : undefined),
-      miniStat("Median cost", calibrated && cal.median_cost_usd ? money(cal.median_cost_usd) : "—")));
+      miniStat("First-try pass", calibrated ? pct(cal.one_shot_pass_rate) : "—", calibrated ? cal.one_shot_pass_rate : undefined),
+      miniStat("Median cost", calibrated && cal.median_cost_usd ? money(cal.median_cost_usd) : "—")),
+    h("p", { class: `status task-cal ${status.cls}` }, status.label));
 }
 
 function renderCards() {
@@ -76,7 +76,7 @@ function renderCards() {
     (f.tier === "all" || t.tier === f.tier) &&
     (f.stack === "all" || (t.stack || []).includes(f.stack)));
   if (!state.tasks.length) {
-    replace(root, emptyState({ title: "No public tasks yet", text: "The organizer has not published any task cards. Tasks become visible here once they are marked public." }));
+    replace(root, emptyState({ title: "No public tasks yet", text: "The organizer has not published any tasks. They appear here once they are marked public." }));
     return;
   }
   if (!shown.length) {

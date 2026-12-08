@@ -11,11 +11,11 @@ Feature: Realtime leaderboard, projector and event feed
 
   Scenario: Live cost before submission
     Given Ada runs "agentmark watch"
-    Then her row shows live cost and active agents updating about every 15 s
+    Then her row shows live cost with a live marker and its details show active agents, updating about every 15 s
 
   Scenario: Provisional scores are marked
     Given Ada's tests are done but the judge is still running
-    Then her task cell shows the partial score with a "judging" marker
+    Then her task in the expanded row shows the partial score marked "In review"
 
   Scenario: Event feed
     When Bob submits, Cara trips the canary, Dan flags the injection and Eve gets a confirmed judge-injection flag

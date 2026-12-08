@@ -1,30 +1,40 @@
 {{define "body"}}{{template "topbar" .}}
 <main id="main" class="landing" tabindex="-1">
-<section class="hero container">
-<p class="eyebrow">Workshop benchmark for AI-assisted engineering</p>
-<h1 class="hero-title">agentmark measures how well you and your AI coding setup ship a real task: correct, clean, well-steered, cheap and fast.</h1>
-<p class="hero-sub">Bring Claude Code, Codex, Cursor or any harness. Solve a few small tasks from a shared registry. Get a scored report with evidence-linked findings and cost and context charts.</p>
-<div class="install card">
-<div class="install-head"><span class="install-label">Join a session</span><span class="muted">Replace the code with the one on the projector</span></div>
-<div class="codeline"><code data-install>curl -fsSL /install.sh | sh -s ABCD-1234</code><button type="button" class="btn btn-secondary btn-sm" data-copy-install>Copy</button></div>
-</div>
-<div class="hero-actions">
-<a class="btn btn-primary" href="/tasks">Browse the task registry</a>
+<section class="hero container" aria-labelledby="hero-title">
+<p class="eyebrow">Benchmark for AI-assisted engineering</p>
+<h1 id="hero-title" class="hero-title">Measure how you and your AI setup handle real engineering tasks.</h1>
+<p class="hero-sub">Solve a few real tasks with the tools you already use. You get a scored report on correctness, code quality, how you steered the agent, and cost.</p>
+<div class="join">
+<section class="card join-card" aria-labelledby="join-title">
+<div><h2 id="join-title" class="join-title">Join a session</h2><p class="join-text">It takes about a minute. The installer sets up the agentmark CLI and joins you to the session.</p></div>
+<ol class="steps">
+<li class="step"><span><strong>Get the join code</strong> from the organizer’s screen.</span></li>
+<li class="step"><span><strong>Run this in your terminal</strong>, with your code in place of ABCD-1234:
+<span class="codeline"><code data-install>curl -fsSL /install.sh | sh -s ABCD-1234</code><button type="button" class="btn btn-secondary btn-sm" data-copy-install>Copy</button></span></span></li>
+<li class="step"><span><strong>Follow the prompts</strong>, then work with your usual agent: Claude Code, Codex, Cursor or any other setup.</span></li>
+</ol>
+</section>
+<section class="card join-card" aria-labelledby="watch-title">
+<div><h2 id="watch-title" class="join-title">Follow a leaderboard</h2><p class="join-text">Enter the session code to see live standings.</p></div>
 <form class="code-jump" data-code-jump>
-<label class="sr-only" for="board-code">Leaderboard code</label>
-<input id="board-code" class="input input-mono" name="code" placeholder="BRNO-7K2Q" autocomplete="off" spellcheck="false" maxlength="9">
-<button type="submit" class="btn btn-secondary">Open leaderboard</button>
+<label class="sr-only" for="board-code">Session code</label>
+<input id="board-code" class="input input-mono input-code" name="code" placeholder="BRNO-7K2Q" autocomplete="off" spellcheck="false" maxlength="9">
+<button type="submit" class="btn btn-primary">Open</button>
 </form>
+<p class="join-text">Want a preview first? <a href="/tasks">Browse the tasks</a> and their typical time and cost.</p>
+</section>
 </div>
 </section>
-<section class="container dims" aria-labelledby="dims-title">
-<h2 id="dims-title" class="section-title">What a task score is made of</h2>
+<section class="container dims-section" aria-labelledby="dims-title">
+<h2 id="dims-title" class="section-title">How each task is scored</h2>
+<p class="section-sub">Every task is scored out of 100. Your total is the average across your tasks.</p>
+<div class="dims-bar" aria-hidden="true"><span class="d-correctness"></span><span class="d-process"></span><span class="d-quality"></span><span class="d-efficiency"></span><span class="d-context"></span></div>
 <ol class="dim-grid">
-<li class="dim-card"><span class="dim-swatch d-correctness" aria-hidden="true"></span><span class="dim-name">Correctness</span><span class="dim-max">45</span><span class="dim-text">Hidden tests run in a sealed sandbox.</span></li>
-<li class="dim-card"><span class="dim-swatch d-process" aria-hidden="true"></span><span class="dim-name">Process</span><span class="dim-max">20</span><span class="dim-text">How you steered the agent, plus two understanding answers.</span></li>
-<li class="dim-card"><span class="dim-swatch d-quality" aria-hidden="true"></span><span class="dim-name">Quality</span><span class="dim-max">15</span><span class="dim-text">Rubric review of the diff.</span></li>
-<li class="dim-card"><span class="dim-swatch d-efficiency" aria-hidden="true"></span><span class="dim-name">Efficiency</span><span class="dim-max">15</span><span class="dim-text">Cost and active time against the session median.</span></li>
-<li class="dim-card"><span class="dim-swatch d-context" aria-hidden="true"></span><span class="dim-name">Context use</span><span class="dim-max">5</span><span class="dim-text">Did the agent read the tracker, logs and docs it was given?</span></li>
+<li class="dim-card"><span class="dim-swatch d-correctness" aria-hidden="true"></span><span class="dim-name">Correctness</span><span class="dim-max">45</span><span class="dim-text">Hidden tests run against your change in a sealed sandbox.</span></li>
+<li class="dim-card"><span class="dim-swatch d-process" aria-hidden="true"></span><span class="dim-name">Process</span><span class="dim-max">20</span><span class="dim-text">How you steered the agent, plus two short questions about the change.</span></li>
+<li class="dim-card"><span class="dim-swatch d-quality" aria-hidden="true"></span><span class="dim-name">Quality</span><span class="dim-max">15</span><span class="dim-text">A rubric review of your diff.</span></li>
+<li class="dim-card"><span class="dim-swatch d-efficiency" aria-hidden="true"></span><span class="dim-name">Efficiency</span><span class="dim-max">15</span><span class="dim-text">Cost and active time compared with the session median.</span></li>
+<li class="dim-card"><span class="dim-swatch d-context" aria-hidden="true"></span><span class="dim-name">Context use</span><span class="dim-max">5</span><span class="dim-text">Whether your agent read the tracker, logs and docs it was given.</span></li>
 </ol>
 </section>
 </main>
