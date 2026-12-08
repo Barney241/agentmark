@@ -49,7 +49,8 @@ Feature: Signed in on the web
     Given a browser on the join page for "BRNO-7K2Q" got a pair code
     And the browser's pairing status is "waiting"
     When Cara runs the join page's command "agentmark join --pair" with the name "Cara M."
-    Then the CLI prints "Your browser is signed in"
+    Then the CLI prints "Signed in the browser that showed you this command"
+    And the CLI prints "If that wasn't your browser, run `agentmark signout --all`."
     And the browser's pairing status turns "signed_in" for "Cara M." and "/me" shows "Cara M."
     And the pair code no longer signs anyone in
 
@@ -57,3 +58,32 @@ Feature: Signed in on the web
     When Dan joins "BRNO-7K2Q" by name as "Dan P." without a pair code
     Then the CLI prints "Joined"
     And no browser pairing was bound
+
+  Scenario: A taken name keeps the join page's pair code for the retry
+    Given a browser on the join page for "BRNO-7K2Q" got a pair code
+    When Cara runs the join page's command "agentmark join --pair" with the taken name "Bob K."
+    Then the CLI says to try another name with the same pair code
+    When Cara runs the join page's command "agentmark join --pair" with the name "Cara M."
+    Then the browser's pairing status turns "signed_in" for "Cara M." and "/me" shows "Cara M."
+
+  Scenario: An expired pair code says how to get a new one
+    Given a browser on the join page for "BRNO-7K2Q" got a pair code
+    And the pair code has expired
+    When Cara runs the join page's command "agentmark join --pair" with the name "Cara M."
+    Then the CLI prints "That browser link expired or was already used. Reload the join page and copy the new command, or run `agentmark open`."
+    And no browser pairing was bound
+
+  Scenario: A machine that already joined signs a browser in only when asked
+    Given a browser on the join page for "BRNO-7K2Q" got a pair code
+    When Ada runs the join page's command "agentmark join --pair" on her joined machine
+    Then the CLI prints "agentmark open --pair"
+    And no browser pairing was bound
+    When Ada runs "agentmark open --pair" with that pair code
+    Then the CLI prints "Signed in the browser that showed you this command"
+    And the browser's pairing status turns "signed_in" for "Ada L." and "/me" shows "Ada L."
+
+  Scenario: agentmark signout --all ends every web session
+    Given Ada's browser is signed in with "agentmark open"
+    When Ada runs "agentmark signout --all"
+    Then the CLI prints "Signed out 1 browser session"
+    And Ada's browser is signed out and "/me" asks her to run "agentmark open"

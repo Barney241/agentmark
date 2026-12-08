@@ -87,18 +87,32 @@ type Participant struct {
 }
 
 type JoinResult struct {
-	DeviceToken  string      `json:"device_token"`
-	Participant  Participant `json:"participant"`
-	Session      Session     `json:"session"`
-	LinkRequired bool        `json:"-"`
-	Message      string      `json:"message"`
-	Paired       bool        `json:"paired"`
+	DeviceToken   string         `json:"device_token"`
+	Participant   Participant    `json:"participant"`
+	Session       Session        `json:"session"`
+	LinkRequired  bool           `json:"-"`
+	Message       string         `json:"message"`
+	Paired        bool           `json:"paired"`
+	PairedBrowser *PairedBrowser `json:"paired_browser"`
+}
+
+type PairedBrowser struct {
+	OpenedAt time.Time `json:"opened_at"`
+	Browser  string    `json:"browser"`
 }
 
 type WebSignin struct {
 	SigninURL string    `json:"signin_url"`
 	Expires   time.Time `json:"expires"`
-	Paired    bool      `json:"paired"`
+}
+
+type WebPairing struct {
+	Paired        bool           `json:"paired"`
+	PairedBrowser *PairedBrowser `json:"paired_browser"`
+}
+
+type WebSignout struct {
+	SignedOut int `json:"signed_out"`
 }
 
 type RunSummary struct {
@@ -263,9 +277,21 @@ func (c *Client) Session(ctx context.Context) (SessionState, error) {
 	return out, err
 }
 
-func (c *Client) OpenWeb(ctx context.Context, pair string) (WebSignin, error) {
+func (c *Client) OpenWeb(ctx context.Context) (WebSignin, error) {
 	var out WebSignin
+	_, err := c.call(ctx, http.MethodPost, "/api/am/session", map[string]string{}, &out, http.StatusOK)
+	return out, err
+}
+
+func (c *Client) PairBrowser(ctx context.Context, pair string) (WebPairing, error) {
+	var out WebPairing
 	_, err := c.call(ctx, http.MethodPost, "/api/am/session", map[string]string{"pair": pair}, &out, http.StatusOK)
+	return out, err
+}
+
+func (c *Client) SignOutEverywhere(ctx context.Context) (WebSignout, error) {
+	var out WebSignout
+	_, err := c.call(ctx, http.MethodPost, "/api/am/session", map[string]string{"signout": "all"}, &out, http.StatusOK)
 	return out, err
 }
 

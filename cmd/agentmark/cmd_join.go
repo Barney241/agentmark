@@ -62,7 +62,7 @@ func runJoin(ctx context.Context, env *clicmd.Env, args []string) error {
 	}
 	result, err := client.New(env.Server, "", env.Version).Join(ctx, request)
 	if err != nil {
-		return joinFailure(err)
+		return joinFailure(err, env.Server, code, request.Pair)
 	}
 	if result.LinkRequired {
 		fmt.Fprintln(env.Stdout, "This roster row is already claimed on another device.")
@@ -78,10 +78,8 @@ func runJoin(ctx context.Context, env *clicmd.Env, args []string) error {
 		return err
 	}
 	fmt.Fprintf(env.Stdout, "Joined %s as %s\nRun `agentmark start` when you are ready.\n", sessionLabel(result.Session), sentence(result.Participant.DisplayName))
-	if result.Paired {
-		fmt.Fprintln(env.Stdout, pairedLine)
-	}
-	printBrowserLink(ctx, env, client.New(env.Server, result.DeviceToken, env.Version), "")
+	reportPairing(env, request.Pair, result.Paired, result.PairedBrowser)
+	printBrowserLink(ctx, env, client.New(env.Server, result.DeviceToken, env.Version))
 	return nil
 }
 
@@ -98,12 +96,20 @@ func looksLikeEmail(value string) bool {
 	return strings.Contains(value, "@") && !strings.ContainsFunc(value, unicode.IsSpace)
 }
 
-func joinFailure(err error) error {
+func joinFailure(err error, server, code, pair string) error {
 	var apiErr *client.APIError
 	if errors.As(err, &apiErr) && apiErr.Code == client.CodeNameTaken {
-		return errors.New(apiErr.Message)
+		return fmt.Errorf("%s\nTo try another name, run:\n  %s", apiErr.Message, retryCommand(server, code, pair))
 	}
 	return err
+}
+
+func retryCommand(server, code, pair string) string {
+	command := "agentmark join --server " + server
+	if pair != "" {
+		command += " --pair " + pair
+	}
+	return command + " --name '<your name>' " + code
 }
 
 func alreadyJoined(ctx context.Context, env *clicmd.Env, code, requestedName, pair string) (bool, error) {
@@ -123,7 +129,10 @@ func alreadyJoined(ctx context.Context, env *clicmd.Env, code, requestedName, pa
 	if requestedName != "" && nameKey(requestedName) != nameKey(joinedName) {
 		fmt.Fprintf(env.Stdout, "--name %q was not used: this machine keeps the name it joined with. Ask the organizer if your name needs to change.\n", requestedName)
 	}
-	printBrowserLink(ctx, env, c, strings.TrimSpace(pair))
+	if pair = strings.TrimSpace(pair); pair != "" {
+		fmt.Fprintf(env.Stdout, "To sign in the browser that showed you this command, run: agentmark open --pair %s\n", pair)
+	}
+	printBrowserLink(ctx, env, c)
 	return true, nil
 }
 

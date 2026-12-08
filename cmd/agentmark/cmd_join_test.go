@@ -88,7 +88,8 @@ func TestJoinExplainsATakenName(t *testing.T) {
 		_ = json.NewEncoder(w).Encode(map[string]string{"error": "name_taken", "message": message})
 	})
 	code, _, stderr := runJoinCLI(t, "", "--server", server.URL, "--name", "Ada", "BRNO-7K2Q")
-	if code == 0 || stderr != "agentmark join: "+message+"\n" {
+	want := "agentmark join: " + message + "\nTo try another name, run:\n  agentmark join --server " + server.URL + " --name '<your name>' BRNO-7K2Q\n"
+	if code == 0 || stderr != want {
 		t.Fatalf("code=%d stderr=%q", code, stderr)
 	}
 }

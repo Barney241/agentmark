@@ -8,16 +8,19 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"strings"
 
 	"github.com/Barney241/agentmark/internal/client"
 	"github.com/Barney241/agentmark/internal/registry/clicmd"
 )
 
 const (
-	openUsage       = "agentmark open [--print]"
+	openUsage       = "agentmark open [--print] [--pair CODE]"
 	browserLinkLine = "Open your session in the browser: %s\n"
 	linkLifetime    = "The link works once, within 10 minutes. Run `agentmark open` for a new one."
-	pairedLine      = "Your browser is signed in and shows your session."
+	pairedFormat    = "Signed in the browser that showed you this command (opened %s, %s). If that wasn't your browser, run `agentmark signout --all`."
+	pairExpiredLine = "That browser link expired or was already used. Reload the join page and copy the new command, or run `agentmark open`."
+	unknownBrowser  = "an unrecognised browser"
 )
 
 var errNoBrowser = errors.New("no browser available")
@@ -37,6 +40,7 @@ func runOpen(ctx context.Context, env *clicmd.Env, args []string) error {
 	flags := flag.NewFlagSet("open", flag.ContinueOnError)
 	flags.SetOutput(env.Stderr)
 	printOnly := flags.Bool("print", false, "print the sign-in link instead of opening a browser")
+	pair := flags.String("pair", "", "sign in the browser whose join page showed this pair code")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -47,7 +51,10 @@ func runOpen(ctx context.Context, env *clicmd.Env, args []string) error {
 	if err != nil {
 		return err
 	}
-	signin, err := c.OpenWeb(ctx, "")
+	if code := strings.TrimSpace(*pair); code != "" {
+		return pairFromOpen(ctx, env, c, code)
+	}
+	signin, err := c.OpenWeb(ctx)
 	if err != nil {
 		return explain(err)
 	}
@@ -61,13 +68,41 @@ func runOpen(ctx context.Context, env *clicmd.Env, args []string) error {
 	return nil
 }
 
-func printBrowserLink(ctx context.Context, env *clicmd.Env, c *client.Client, pair string) {
-	signin, err := c.OpenWeb(ctx, pair)
+func pairFromOpen(ctx context.Context, env *clicmd.Env, c *client.Client, code string) error {
+	result, err := c.PairBrowser(ctx, code)
+	if err != nil {
+		return explain(err)
+	}
+	reportPairing(env, code, result.Paired, result.PairedBrowser)
+	return nil
+}
+
+func reportPairing(env *clicmd.Env, code string, paired bool, browser *client.PairedBrowser) {
+	switch {
+	case paired:
+		fmt.Fprintln(env.Stdout, pairedMessage(browser))
+	case code != "":
+		fmt.Fprintln(env.Stdout, pairExpiredLine)
+	}
+}
+
+func pairedMessage(browser *client.PairedBrowser) string {
+	opened, label := "just now", unknownBrowser
+	if browser != nil {
+		if !browser.OpenedAt.IsZero() {
+			opened = browser.OpenedAt.Local().Format("15:04")
+		}
+		if browser.Browser != "" {
+			label = browser.Browser
+		}
+	}
+	return fmt.Sprintf(pairedFormat, opened, label)
+}
+
+func printBrowserLink(ctx context.Context, env *clicmd.Env, c *client.Client) {
+	signin, err := c.OpenWeb(ctx)
 	if err != nil || signin.SigninURL == "" {
 		return
-	}
-	if signin.Paired {
-		fmt.Fprintln(env.Stdout, pairedLine)
 	}
 	fmt.Fprintf(env.Stdout, browserLinkLine, signin.SigninURL)
 }

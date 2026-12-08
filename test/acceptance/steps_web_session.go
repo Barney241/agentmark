@@ -51,11 +51,32 @@ func (w *world) browser(name string) (*webBrowser, error) {
 	}
 	b := &webBrowser{client: &http.Client{
 		Jar:           jar,
+		Transport:     loopbackIsSecure{},
 		Timeout:       20 * time.Second,
 		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}}
 	ws.browsers[name] = b
 	return b, nil
+}
+
+type loopbackIsSecure struct{}
+
+var secureAttribute = regexp.MustCompile(`(?i);\s*secure\b`)
+
+func (loopbackIsSecure) RoundTrip(req *http.Request) (*http.Response, error) {
+	res, err := http.DefaultTransport.RoundTrip(req)
+	if err != nil || req.URL.Scheme != "http" {
+		return res, err
+	}
+	if host := req.URL.Hostname(); host != "127.0.0.1" && host != "localhost" {
+		return res, err
+	}
+	cookies := res.Header.Values("Set-Cookie")
+	res.Header.Del("Set-Cookie")
+	for _, cookie := range cookies {
+		res.Header.Add("Set-Cookie", secureAttribute.ReplaceAllString(cookie, ""))
+	}
+	return res, nil
 }
 
 func (w *world) browse(b *webBrowser, method, path string) error {
@@ -116,6 +137,74 @@ func (w *world) registerWebSession(sc *godog.ScenarioContext) {
 	sc.Step(`^Dan joins "([^"]*)" by name as "([^"]*)" without a pair code$`, w.danJoinsWithoutPair)
 	sc.Step(`^no browser pairing was bound$`, w.noPairingBound)
 	sc.Step(`^I run the join page's install command for "([^"]*)"$`, w.installWithPairCode)
+	sc.Step(`^Cara runs the join page's command "agentmark join --pair" with the taken name "([^"]*)"$`, w.caraJoinsWithTakenName)
+	sc.Step(`^the CLI says to try another name with the same pair code$`, w.retryKeepsPairCode)
+	sc.Step(`^the pair code has expired$`, w.pairCodeExpired)
+	sc.Step(`^Ada runs the join page's command "agentmark join --pair" on her joined machine$`, w.adaJoinsAgainWithPair)
+	sc.Step(`^Ada runs "agentmark open --pair" with that pair code$`, w.adaOpensWithPair)
+	sc.Step(`^Ada runs "agentmark signout --all"$`, w.adaSignsOutEverywhere)
+}
+
+func (w *world) caraJoinsWithTakenName(name string) error {
+	cara := w.person("Cara")
+	if _, err := w.deviceOf(cara, "laptop"); err != nil {
+		return err
+	}
+	result, err := w.runCLI(cara, "", "", "join", "--server", w.loop().url, "--pair", w.webSession().pairCode, "--name", name, w.loop().session.GetString("code"))
+	if err != nil {
+		return err
+	}
+	if result.code == 0 {
+		return fmt.Errorf("join with a taken name succeeded: %s", result.output())
+	}
+	return nil
+}
+
+func (w *world) retryKeepsPairCode() error {
+	want := fmt.Sprintf("agentmark join --server %s --pair %s --name '<your name>' %s", w.loop().url, w.webSession().pairCode, w.loop().session.GetString("code"))
+	return w.cliPrints(want)
+}
+
+func (w *world) pairCodeExpired() error {
+	_, err := w.app.DB().NewQuery("UPDATE web_pair_codes SET expires = '2000-01-01 00:00:00.000Z'").Execute()
+	return err
+}
+
+func (w *world) adaJoinsAgainWithPair() error {
+	ada := w.person("Ada")
+	if err := w.joined(ada); err != nil {
+		return err
+	}
+	result, err := w.runCLI(ada, "", "", "join", "--server", w.loop().url, "--pair", w.webSession().pairCode, w.loop().session.GetString("code"))
+	if err != nil {
+		return err
+	}
+	if result.code != 0 {
+		return fmt.Errorf("join again: %s", result.output())
+	}
+	return nil
+}
+
+func (w *world) adaOpensWithPair() error {
+	result, err := w.runCLI(w.person("Ada"), "", "", "open", "--pair", w.webSession().pairCode)
+	if err != nil {
+		return err
+	}
+	if result.code != 0 {
+		return fmt.Errorf("open --pair: %s", result.output())
+	}
+	return nil
+}
+
+func (w *world) adaSignsOutEverywhere() error {
+	result, err := w.runCLI(w.person("Ada"), "", "", "signout", "--all")
+	if err != nil {
+		return err
+	}
+	if result.code != 0 {
+		return fmt.Errorf("signout --all: %s", result.output())
+	}
+	return nil
 }
 
 func (w *world) adaOpens() error {
@@ -408,12 +497,12 @@ func (w *world) pairCodeSpent() error {
 	if res.status != http.StatusOK || json.Unmarshal([]byte(res.body), &reply) != nil || reply.Paired {
 		return fmt.Errorf("reused pair code answered %d %s", res.status, res.body)
 	}
-	state, err := w.pairingState()
+	sessions, err := w.app.CountRecords("web_sessions")
 	if err != nil {
 		return err
 	}
-	if state.Status != websession.PairingExpired {
-		return fmt.Errorf("consumed pairing reads %q", state.Status)
+	if sessions != 1 {
+		return fmt.Errorf("%d web sessions after reusing the pair code, want 1", sessions)
 	}
 	return nil
 }

@@ -127,22 +127,29 @@ print_path_hint() {
 	esac
 }
 
+pair_flag() {
+	case "${AGENTMARK_PAIR:-}" in
+	'' | *[!a-z0-9_]*) ;;
+	*) printf ' --pair %s' "$AGENTMARK_PAIR" ;;
+	esac
+}
+
 join_session() {
 	if [ -z "$code" ]; then
-		printf 'Run: agentmark join --server %s <CODE>\n' "$AGENTMARK_URL"
+		printf 'Run: agentmark join --server %s%s <CODE>\n' "$AGENTMARK_URL" "$(pair_flag)"
 	elif [ -n "$name" ]; then
 		join_with_name
 	elif (: </dev/tty) 2>/dev/null; then
 		"$binary" join --server "$AGENTMARK_URL" "$code" </dev/tty
 	else
-		printf 'Run: agentmark join --server %s %s\n' "$AGENTMARK_URL" "$code"
+		printf 'Run: agentmark join --server %s%s %s\n' "$AGENTMARK_URL" "$(pair_flag)" "$code"
 	fi
 }
 
 join_with_name() {
 	if ! "$binary" join --server "$AGENTMARK_URL" --name "$name" "$code" </dev/null; then
 		printf 'agentmark is installed. To try another name, run:\n' >&2
-		printf "  agentmark join --server %s --name '<your name>' %s\n" "$AGENTMARK_URL" "$code" >&2
+		printf "  agentmark join --server %s%s --name '<your name>' %s\n" "$AGENTMARK_URL" "$(pair_flag)" "$code" >&2
 		exit 1
 	fi
 }
