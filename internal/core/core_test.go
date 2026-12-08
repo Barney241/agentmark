@@ -1,6 +1,7 @@
 package core_test
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/Barney241/agentmark/internal/config"
 	"github.com/Barney241/agentmark/internal/core"
+	"github.com/Barney241/agentmark/internal/install"
 
 	"github.com/Barney241/agentmark/internal/apptest"
 )
@@ -115,6 +117,31 @@ func TestPublicURLIsRequiredWheneverServeRuns(t *testing.T) {
 	for _, args := range [][]string{{"--version"}, {"pack", "validate"}, {"superuser", "upsert", "a@b.c", "pw"}} {
 		if _, err := core.NewServer("test", empty, args); err != nil {
 			t.Errorf("args %v: err = %v", args, err)
+		}
+	}
+}
+
+func TestVersionReleaseTagMatchesInstallScript(t *testing.T) {
+	cases := []struct {
+		releaseTag, version, want string
+	}{
+		{"", "0.3.0", "v0.3.0"},
+		{"v0.4.0", "0.3.0", "v0.4.0"},
+		{"", "dev", install.LatestRelease},
+		{"", "0.3.1-snapshot", install.LatestRelease},
+	}
+	for _, c := range cases {
+		cfg := apptest.Config(t, map[string]string{"AGENTMARK_RELEASE_TAG": c.releaseTag})
+		cfg.Version = c.version
+		app := apptest.New(t, cfg)
+		var body core.VersionResponse
+		rec := app.Do(http.MethodGet, "/api/am/version", "", nil)
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatalf("version: %d %s", rec.Code, rec.Body.String())
+		}
+		script := app.Do(http.MethodGet, install.Path, "", nil).Body.String()
+		if body.ReleaseTag != c.want || !strings.Contains(script, "AGENTMARK_RELEASE='"+c.want+"'\n") {
+			t.Errorf("tag %q version %q: release_tag %q, want %q in both", c.releaseTag, c.version, body.ReleaseTag, c.want)
 		}
 	}
 }

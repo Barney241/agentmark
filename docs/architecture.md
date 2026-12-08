@@ -168,7 +168,7 @@ All bodies JSON unless noted. Errors: `{"error": "<code>", "message": "…"}` wi
 | Method | Path | Auth | Request | Response |
 |---|---|---|---|---|
 | GET | `/install.sh` | public | — | `text/x-shellscript` with `AGENTMARK_URL` and release version baked in |
-| GET | `/api/am/version` | public | — | `{server, min_cli, release_tag, download_base}` |
+| GET | `/api/am/version` | public | — | `{server, min_cli, release_tag, download_base}`; `release_tag` is the same release `/install.sh` bakes in (`vX.Y.Z` or `latest`) |
 | GET | `/api/am/board/{code}` | public | — | `{session:{id, code, title, status, opens_at, closes_at, n_tasks, time_box_min}, counts:{joined, started, finished}, median_cost_usd, server_now}` · private board → only `{private: true, title}` · 404 `unknown_code` |
 | GET | `/api/am/tasks` | public | — | `[{task_id, title, area, stack, tier, minutes, setup_minutes, calibration:{status, one_shot_pass_rate, median_min, median_cost_usd}}]` for tasks with `public = true` only |
 | POST | `/api/am/join` | public | `{code, email, device_name}` | 200 `{device_token, participant:{display_name}, session:{title, code, n_tasks, time_box_min, track_choice, tracks[]}}` · 202 `{error:"link_required"}` · 404 `unknown_code` (same body for unknown email: no roster enumeration) · 409 `session_closed` · 409 `deleted` |
