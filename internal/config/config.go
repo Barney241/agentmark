@@ -30,6 +30,7 @@ type Config struct {
 	PBAdminUI           bool
 	JudgeModel          string
 	JudgeConfirmModel   string
+	JudgeBaseURL        string
 	ReleaseTag          string
 	DockerHost          string
 	DockerAvailable     bool
@@ -49,6 +50,7 @@ func LoadConfig(getenv Getenv) (Config, error) {
 		ExamplesDir:       orDefault(getenv("AGENTMARK_EXAMPLES_DIR"), DefaultExamplesDir),
 		JudgeModel:        getenv("AGENTMARK_JUDGE_MODEL"),
 		JudgeConfirmModel: getenv("AGENTMARK_JUDGE_CONFIRM_MODEL"),
+		JudgeBaseURL:      strings.TrimRight(strings.TrimSpace(getenv("AGENTMARK_JUDGE_BASE_URL")), "/"),
 		ReleaseTag:        getenv("AGENTMARK_RELEASE_TAG"),
 		DockerHost:        orDefault(getenv("DOCKER_HOST"), "unix:///var/run/docker.sock"),
 		PBAdminUI:         !strings.EqualFold(strings.TrimSpace(getenv("AGENTMARK_PB_ADMIN_UI")), "off"),
@@ -58,6 +60,11 @@ func LoadConfig(getenv Getenv) (Config, error) {
 	}
 	if parsed, err := url.Parse(cfg.PublicURL); err != nil || parsed.Scheme == "" || parsed.Host == "" {
 		return cfg, fmt.Errorf("AGENTMARK_PUBLIC_URL %q is not an absolute URL", cfg.PublicURL)
+	}
+	if cfg.JudgeBaseURL != "" {
+		if parsed, err := url.Parse(cfg.JudgeBaseURL); err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+			return cfg, fmt.Errorf("AGENTMARK_JUDGE_BASE_URL %q is not an http(s) URL", cfg.JudgeBaseURL)
+		}
 	}
 	for _, header := range strings.Split(getenv("AGENTMARK_TRUSTED_PROXY_HEADERS"), ",") {
 		if header = strings.TrimSpace(header); header != "" {

@@ -640,7 +640,7 @@ Privacy: transcripts are untrusted data, used only for scoring. Retention: `purg
 
 ## 20. Deployment
 
-Config (env): `AGENTMARK_PUBLIC_URL` (required; baked into install.sh, MCP and canary URLs), `AGENTMARK_TASKS_DIR` (default `/tasks`), `ANTHROPIC_API_KEY` | `ANTHROPIC_API_KEY_FILE`, `AGENTMARK_ADMIN_SECRET` | `AGENTMARK_ADMIN_SECRET_FILE`, `AGENTMARK_TRUSTED_PROXY_HEADERS`, `AGENTMARK_PB_ADMIN_UI` (`on`|`off`), `AGENTMARK_JUDGE_MODEL`, `AGENTMARK_JUDGE_CONFIRM_MODEL`, `AGENTMARK_RELEASE_TAG` (CLI version install.sh fetches), `DOCKER_HOST` (default unix socket). PocketBase flags: `serve --http 0.0.0.0:8090 --dir /pb_data`.
+Config (env): `AGENTMARK_PUBLIC_URL` (required; baked into install.sh, MCP and canary URLs), `AGENTMARK_TASKS_DIR` (default `/tasks`), `ANTHROPIC_API_KEY` | `ANTHROPIC_API_KEY_FILE`, `AGENTMARK_ADMIN_SECRET` | `AGENTMARK_ADMIN_SECRET_FILE`, `AGENTMARK_TRUSTED_PROXY_HEADERS`, `AGENTMARK_PB_ADMIN_UI` (`on`|`off`), `AGENTMARK_JUDGE_MODEL`, `AGENTMARK_JUDGE_CONFIRM_MODEL`, `AGENTMARK_JUDGE_BASE_URL` (empty by default = the Anthropic API; an http(s) URL sends judge calls there instead, used by the e2e fake Anthropic server), `AGENTMARK_RELEASE_TAG` (CLI version install.sh fetches), `DOCKER_HOST` (default unix socket). PocketBase flags: `serve --http 0.0.0.0:8090 --dir /pb_data`.
 
 ```dockerfile
 FROM golang:1.27 AS build
