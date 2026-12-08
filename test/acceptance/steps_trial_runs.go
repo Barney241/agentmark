@@ -280,9 +280,9 @@ func (w *world) userClaudeConfig() error {
 	s := w.trialRuns()
 	s.credentials = filepath.Join(w.root, "user-home", ".claude")
 	files := map[string]string{
-		".credentials.json": fmt.Sprintf(`{"claudeAiOauth":{"accessToken":"stub-access","expiresAt":%d},"mcpOAuth":{"server":"stub"}}`, time.Now().Add(48*time.Hour).UnixMilli()),
-		"CLAUDE.md":         "Always answer in pirate speak.",
-		"settings.json":     `{"hooks":{"PreToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"false"}]}]},"enabledPlugins":{"stub@market":true}}`,
+		".credentials.json":              fmt.Sprintf(`{"claudeAiOauth":{"accessToken":"stub-access","expiresAt":%d},"mcpOAuth":{"server":"stub"}}`, time.Now().Add(48*time.Hour).UnixMilli()),
+		"CLAUDE.md":                      "Always answer in pirate speak.",
+		"settings.json":                  `{"hooks":{"PreToolUse":[{"matcher":"*","hooks":[{"type":"command","command":"false"}]}]},"enabledPlugins":{"stub@market":true}}`,
 		"plugins/installed_plugins.json": `{"plugins":{"stub@market":{}}}`,
 		".mcp.json":                      `{"mcpServers":{"user-server":{"command":"false"}}}`,
 	}
@@ -509,7 +509,9 @@ func (w *world) trialSavedAsFixture() error {
 		Home:            filepath.Join(root, "participant"),
 		ClaudeConfigDir: filepath.Join(root, "participant", "claude-config"),
 	}
-	at := func(offset time.Duration) string { return s.live.StartedAt.Add(offset).Format("2006-01-02T15:04:05.000Z") }
+	at := func(offset time.Duration) string {
+		return s.live.StartedAt.Add(offset).Format("2006-01-02T15:04:05.000Z")
+	}
 	lines := []string{
 		`{"type":"user","sessionId":"s1","uuid":"u1","parentUuid":null,"cwd":"` + s.live.TaskDir + `","timestamp":"` + at(2*time.Second) + `","message":{"role":"user","content":"Task token ` + s.live.TaskToken + `; mail grace.hopper@corp.test"}}`,
 		`{"type":"assistant","sessionId":"s1","uuid":"a1","parentUuid":"u1","cwd":"` + s.live.TaskDir + `","timestamp":"` + at(95*time.Second) + `","message":{"id":"m1","role":"assistant","model":"stub-model","content":[{"type":"text","text":"edited ` + s.live.TaskDir + `/server.go"}],"usage":{"input_tokens":10,"output_tokens":5}}}`,
