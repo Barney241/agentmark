@@ -2,7 +2,7 @@ import { h, $, meta, replace, s } from "../lib/dom.js";
 import { score as fmtScore, money } from "../lib/format.js";
 import { client, LiveView } from "../lib/live.js";
 import { initTheme, flip } from "../lib/ui.js";
-import { loadBoardMeta, loadBoard, subscribeBoard, sortRows, rowSignal, feedSentence, feedInfo, countdownText, remaining, joinCommand, liveSpend, spendLabel } from "../lib/session.js";
+import { loadBoardMeta, loadBoard, subscribeBoard, sortRows, rowSignal, feedSentence, feedInfo, countdownText, remaining, publicBase, joinURL, withoutScheme, liveSpend, spendLabel } from "../lib/session.js";
 
 initTheme({ shortcut: true });
 
@@ -16,6 +16,10 @@ function markSvg() {
   return s("svg", { class: "mark", viewBox: "0 0 24 24", "aria-hidden": "true" },
     s("rect", { x: 1.5, y: 1.5, width: 21, height: 21, rx: 6, class: "mark-bg" }),
     s("path", { d: "M6.5 15.5l3.2-7 3.1 5.2 1.6-2.6 3.1 4.4", class: "mark-line" }));
+}
+
+function joinAddress() {
+  return withoutScheme(joinURL(publicBase(meta("public-url")), state.meta.session.code));
 }
 
 const TOP = 10;
@@ -32,7 +36,7 @@ function renderShell() {
       h("div", null,
         h("div", { class: "proj-brand" }, markSvg(), "agentmark leaderboard"),
         h("h1", { class: "proj-title" }, m.session.title || m.session.code),
-        h("p", { class: "proj-join" }, "Join with code", h("code", null, m.session.code), h("span", null, `at ${window.location.host}`))),
+        h("p", { class: "proj-join" }, "Join at", h("code", null, joinAddress()))),
       h("div", { class: "proj-clock" }, h("div", { class: "proj-clock-label" }, "Time left"), view.countdown)),
     view.board,
     view.more,
@@ -52,7 +56,7 @@ function renderBoard() {
   view.more.hidden = hidden <= 0;
   if (!rows.length) {
     replace(view.board, h("div", { class: "proj-empty" },
-      h("div", null, h("h2", null, "Waiting for participants"), h("p", null, "Run this in your terminal to join:"), h("p", null, h("code", null, joinCommand(state.meta.session.code))))));
+      h("div", null, h("h2", null, "Waiting for participants"), h("p", null, "Open this address to join:"), h("p", { class: "proj-join-big" }, joinAddress()))));
     return;
   }
   flip(view.board, "data-key", () => {

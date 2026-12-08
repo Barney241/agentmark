@@ -37,6 +37,9 @@ func publicPages() []pageCase {
 	return []pageCase{
 		{name: "landing", path: "/", ready: `.hero`, mobile: true},
 		{name: "tasks", path: "/tasks", ready: `.task-card`},
+		{name: "join", path: "/join", ready: `.join-form`, mobile: true},
+		{name: "join-ready", path: "/join/" + devseed.WorkshopCode, ready: `.join-status-ok`, mobile: true, then: fillJoinName},
+		{name: "join-unknown", path: "/join/NOPE-0000", ready: `.join-status-bad`, mobile: true},
 		{name: "board", path: "/s/" + devseed.WorkshopCode, ready: `.board-row`, mobile: true},
 		{name: "board-expanded", path: "/s/" + devseed.WorkshopCode, ready: `.board-row`, mobile: true, then: expandFirstBoardRow},
 		{name: "board-closed", path: "/s/" + devseed.ClosedCode, ready: `.board-row`},

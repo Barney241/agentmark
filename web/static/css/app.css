@@ -462,6 +462,18 @@ dl, dd { margin: 0; }
 .step .codeline { margin-top: var(--s-2); }
 .code-jump { display: flex; gap: var(--s-2); }
 .code-jump .input { flex: 1; min-width: 0; }
+.join-page { max-width: 760px; }
+.join-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--s-5); }
+.join-status { font-size: var(--fs-sm); color: var(--text-2); min-height: 1.5em; }
+.join-status-ok { color: var(--good); }
+.join-status-warn { color: var(--warn); }
+.join-status-bad { color: var(--bad); }
+.field-hint.field-error { color: var(--bad); }
+.join-result { display: grid; gap: var(--s-3); margin-top: var(--s-4); }
+.join-result[hidden] { display: none; }
+.join-result .codeline { align-items: flex-start; }
+.join-result .codeline code { white-space: pre-wrap; overflow-wrap: anywhere; padding: 4px 0; }
+.join-url { font-family: var(--font-mono); font-weight: 600; color: var(--text); overflow-wrap: anywhere; }
 .dims-section { padding-top: var(--s-7); }
 .dims-bar { display: flex; height: 10px; border-radius: var(--r-pill); overflow: hidden; gap: 2px; margin-bottom: var(--s-5); }
 .dims-bar > span { display: block; height: 100%; }
@@ -581,8 +593,9 @@ main.projector { min-height: 100vh; padding: 3.5vh 4vw 2.5vh; display: flex; fle
 .proj-brand { display: flex; align-items: center; gap: 0.5em; color: var(--text-2); font-weight: 600; font-size: 0.85em; }
 .proj-brand .mark { width: 1.3em; height: 1.3em; }
 .proj-title { font-size: 2.3em; font-weight: 650; letter-spacing: -0.03em; line-height: 1.05; margin-top: 0.25em; }
-.proj-join { display: flex; align-items: center; gap: 0.6em; flex-wrap: wrap; font-size: 1.05em; color: var(--text-2); margin-top: 0.6em; }
-.proj-join code { color: var(--text); font-weight: 650; font-size: 1.15em; background: var(--surface); border: 1px solid var(--border-strong); padding: 0.1em 0.5em; border-radius: 0.3em; letter-spacing: 0.04em; }
+.proj-join { display: flex; align-items: center; gap: 0.6em; flex-wrap: wrap; font-size: 1.3em; color: var(--text-2); margin-top: 0.5em; }
+.proj-join code { color: var(--text); font-weight: 650; font-size: 1.2em; background: var(--surface); border: 1px solid var(--border-strong); padding: 0.1em 0.5em; border-radius: 0.3em; overflow-wrap: anywhere; }
+.proj-join-big { font-family: var(--font-mono); font-size: 2em; font-weight: 650; color: var(--text); overflow-wrap: anywhere; }
 .proj-clock { text-align: right; flex: none; }
 .proj-clock-label { font-size: 0.8em; color: var(--text-2); text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600; }
 .proj-clock .countdown { font-size: 4.6em; line-height: 1; font-weight: 650; }
@@ -936,6 +949,7 @@ main.projector { min-height: 100vh; padding: 3.5vh 4vw 2.5vh; display: flex; fle
   .feed { padding: var(--s-3) var(--s-4) var(--s-1); }
   .kv { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .code-jump { width: 100%; }
+  .join-form { grid-template-columns: minmax(0, 1fr); gap: var(--s-4); }
   main.projector { padding: 3vh 4vw; }
   .proj-head { flex-direction: column; align-items: stretch; }
   .proj-clock { text-align: left; }

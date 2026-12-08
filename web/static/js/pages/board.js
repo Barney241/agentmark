@@ -3,7 +3,7 @@ import { money, score as fmtScore, relTime, plural } from "../lib/format.js";
 import { client, LiveView } from "../lib/live.js";
 import { initTheme, emptyState, errorState, flip, statusPill, noteItem, bindCopy } from "../lib/ui.js";
 import { histogram } from "../lib/charts.js";
-import { loadBoardMeta, loadBoard, subscribeBoard, sortRows, taskState, rowSignal, feedSentence, feedDot, eventTime, countdownText, remaining, joinCommand, liveSpend, spendLabel } from "../lib/session.js";
+import { loadBoardMeta, loadBoard, subscribeBoard, sortRows, taskState, rowSignal, feedSentence, feedDot, eventTime, countdownText, remaining, publicBase, joinURL, withoutScheme, liveSpend, spendLabel } from "../lib/session.js";
 
 initTheme();
 
@@ -185,7 +185,7 @@ function renderRows() {
     view.els.clear();
     replace(view.rows, emptyState({
       title: "No one has joined yet",
-      text: "Share the join command below, or the code on screen, to get started.",
+      text: "Share this link. People open it, add their name and copy one command into their terminal.",
       action: joinBlock(),
     }));
     renderFoot();
@@ -226,10 +226,10 @@ function renderRows() {
 }
 
 function joinBlock() {
-  const cmd = joinCommand(state.meta.session.code);
+  const url = joinURL(publicBase(meta("public-url")), state.meta.session.code);
   const button = h("button", { class: "btn btn-secondary btn-sm", type: "button" }, "Copy");
-  bindCopy(button, () => cmd, "Join command copied");
-  return h("div", { class: "codeline join-cmd" }, h("code", null, cmd), button);
+  bindCopy(button, () => url, "Join link copied");
+  return h("div", { class: "codeline join-cmd" }, h("a", { class: "join-url", href: url }, withoutScheme(url)), button);
 }
 
 function renderFoot() {

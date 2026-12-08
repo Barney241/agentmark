@@ -128,9 +128,28 @@ export function countdownText(meta) {
   return ms <= 0 ? "00:00" : clock(ms);
 }
 
-export function joinCommand(code) {
-  const base = window.location.origin;
-  return `curl -fsSL ${base}/install.sh | sh -s ${code}`;
+export function publicBase(configured) {
+  return String(configured || window.location.origin).replace(/\/+$/, "");
+}
+
+export function joinURL(base, code) {
+  return `${base}/join/${encodeURIComponent(code)}`;
+}
+
+export function withoutScheme(url) {
+  return url.replace(/^https?:\/\//, "");
+}
+
+export function shellQuote(value) {
+  return `'${String(value).replace(/'/g, `'\\''`)}'`;
+}
+
+export function installCommand(base, code, name) {
+  return `curl -fsSL ${base}/install.sh | sh -s ${code} ${shellQuote(name)}`;
+}
+
+export function joinCommand(base, code, name) {
+  return `agentmark join --server ${base} --name ${shellQuote(name)} ${code}`;
 }
 
 export function liveSpend(row) {
