@@ -475,7 +475,7 @@ Worker (T4 runtime; handlers registered by their owners): polls `jobs` (`status 
 | `lines_changed` | added + removed vs `solution.patch` size | metric; > 3× reference → finding for the judge |
 | `active_time` | task active time from the trajectory; also wall time `submitted_at − run.started_at` | efficiency input |
 | `provenance` | share of the diff's non-blank added lines whose hash appears in any event's `added_line_hashes` | < 50% → admin-review finding `unexplained_changes` (no automatic penalty); no transcript matched at all → process and efficiency 0 |
-| `solution_lookup` | tool call referencing `Barney241/agentmark-tasks` or a task-pack secret file name (`solution.patch`, `optimal.md`, `rubric.md`, `hidden/`) | finding for admin review |
+| `solution_lookup` | tool call whose input references `Barney241/agentmark-tasks` (any case) or a task-pack secret file name (`solution.patch`, `optimal.md`, `rubric.md`, `hidden/`), checked as written, with `\/` read as `/`, and after up to two rounds of URL percent-decoding, so `hidden%2F…` counts | admin-only finding citing the tool call, for review; no automatic penalty |
 
 Canary outcome is detected and written by T7 (`results.canary`, section 15); scoring reads it.
 

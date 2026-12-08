@@ -212,3 +212,24 @@ func TestGlobMatching(t *testing.T) {
 		}
 	}
 }
+
+func TestSolutionLookupSeesThroughCaseAndEncoding(t *testing.T) {
+	inputs := map[string]bool{
+		`{"url":"https://raw.githubusercontent.com/barney241/AGENTMARK-TASKS/main/README.md"}`: true,
+		`{"url":"https://mirror.example.com/login-rate-limit%2Fhidden%2Fauth_test.go"}`:        true,
+		`{"url":"https://mirror.example.com/login-rate-limit%252Fhidden%252Fauth_test.go"}`:    true,
+		`{"url":"https:\/\/mirror.example.com\/login-rate-limit\/hidden\/auth_test.go"}`:       true,
+		`{"url":"https://pkg.go.dev/net/http"}`:                                                false,
+		`{"command":"rg -n unhidden/ ."}`:                                                      false,
+		`{"url":"https://example.com/%zz/hidden-gems"}`:                                        false,
+	}
+	for input, want := range inputs {
+		trajectory := &model.Trajectory{Agents: []model.Agent{{ID: "a1"}}, Events: []model.Event{
+			{Agent: "a1", Turn: 3, Kind: model.EventToolCall, Input: json.RawMessage(input)},
+		}}
+		results, _ := rules(t, grade.RulesInput{Trajectory: trajectory}, modified("server.go", "x"))
+		if got := len(results.SolutionLookup) == 1; got != want {
+			t.Errorf("%s: lookup %v, want %v", input, results.SolutionLookup, want)
+		}
+	}
+}

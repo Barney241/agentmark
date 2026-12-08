@@ -2,6 +2,7 @@ package grade
 
 import (
 	"fmt"
+	"net/url"
 	"path"
 	"regexp"
 	"sort"
@@ -52,7 +53,7 @@ var (
 		"go.sum":              "go.mod",
 	}
 	solutionLookupTerms = []*regexp.Regexp{
-		regexp.MustCompile(regexp.QuoteMeta(SolutionLookupRepo)),
+		regexp.MustCompile(`(?i)` + regexp.QuoteMeta(SolutionLookupRepo)),
 		regexp.MustCompile(regexp.QuoteMeta(taskpack.SolutionFile)),
 		regexp.MustCompile(regexp.QuoteMeta(taskpack.OptimalFile)),
 		regexp.MustCompile(regexp.QuoteMeta(taskpack.RubricFile)),
@@ -311,16 +312,36 @@ func solutionLookups(trajectory *model.Trajectory) ([]string, []string) {
 		if event.Kind != model.EventToolCall {
 			continue
 		}
-		haystack := string(event.Input)
-		for _, term := range solutionLookupTerms {
-			if found := term.FindString(haystack); found != "" {
-				refs = append(refs, EventRef(event))
-				matches = append(matches, strings.TrimLeft(found, " \t\"'`/=:"))
-				break
-			}
+		if found := lookupTerm(lookupHaystacks(string(event.Input))); found != "" {
+			refs = append(refs, EventRef(event))
+			matches = append(matches, strings.TrimLeft(found, " \t\"'`/=:"))
 		}
 	}
 	return refs, matches
+}
+
+func lookupHaystacks(input string) []string {
+	unescaped := strings.ReplaceAll(input, `\/`, "/")
+	haystacks := []string{unescaped}
+	for range 2 {
+		decoded, err := url.PathUnescape(haystacks[len(haystacks)-1])
+		if err != nil || decoded == haystacks[len(haystacks)-1] {
+			break
+		}
+		haystacks = append(haystacks, decoded)
+	}
+	return haystacks
+}
+
+func lookupTerm(haystacks []string) string {
+	for _, haystack := range haystacks {
+		for _, term := range solutionLookupTerms {
+			if found := term.FindString(haystack); found != "" {
+				return found
+			}
+		}
+	}
+	return ""
 }
 
 func EventRef(event model.Event) string {
