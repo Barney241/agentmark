@@ -23,7 +23,7 @@ func runCLI(t *testing.T, args ...string) (int, string, string) {
 func TestDeviceCommandsNeedAJoinFirst(t *testing.T) {
 	for _, name := range []string{"start", "status", "submit", "watch", "mcp", "delete", "link"} {
 		code, _, stderr := runCLI(t, name)
-		if code == 0 || !strings.Contains(stderr, "agentmark join CODE") {
+		if code == 0 || !strings.Contains(stderr, "agentmark join --server URL CODE") {
 			t.Errorf("%s: code=%d stderr=%q", name, code, stderr)
 		}
 	}

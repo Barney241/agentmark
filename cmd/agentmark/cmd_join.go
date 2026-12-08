@@ -75,9 +75,16 @@ func runJoin(ctx context.Context, env *clicmd.Env, args []string) error {
 	if err := cliconfig.Save(env.ConfigPath, env.Config); err != nil {
 		return err
 	}
-	fmt.Fprintf(env.Stdout, "Joined %s as %s\nRun `agentmark start` when you are ready.\n", sessionLabel(result.Session), sentence(result.Participant.DisplayName))
+	fmt.Fprintf(env.Stdout, "Joined %s as %s\n", sessionLabel(result.Session), sentence(result.Participant.DisplayName))
+	fmt.Fprint(env.Stdout, joinedNext)
 	return nil
 }
+
+const joinedNext = `What next:
+  1. Run ` + "`agentmark doctor`" + ` now to check the tools this session needs.
+  2. Wait for the organizer to say go.
+  3. Run ` + "`agentmark start`" + `. It downloads your tasks into a new folder and prints what to do.
+`
 
 func withTypedIdentity(request client.JoinRequest, answer string) client.JoinRequest {
 	if looksLikeEmail(answer) {
