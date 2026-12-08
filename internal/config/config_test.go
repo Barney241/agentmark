@@ -95,3 +95,19 @@ func TestTrustedProxyHeadersAndAdminUI(t *testing.T) {
 		t.Fatalf("cfg = %+v", cfg)
 	}
 }
+
+func TestJudgeBaseURLIsEmptyByDefaultAndMustBeHTTP(t *testing.T) {
+	cfg, err := LoadConfig(env(map[string]string{"AGENTMARK_PUBLIC_URL": "https://am.example.com"}))
+	if err != nil || cfg.JudgeBaseURL != "" {
+		t.Fatalf("default judge base URL %q %v", cfg.JudgeBaseURL, err)
+	}
+	cfg, err = LoadConfig(env(map[string]string{"AGENTMARK_PUBLIC_URL": "https://am.example.com", "AGENTMARK_JUDGE_BASE_URL": " http://127.0.0.1:4100/ "}))
+	if err != nil || cfg.JudgeBaseURL != "http://127.0.0.1:4100" {
+		t.Fatalf("judge base URL %q %v", cfg.JudgeBaseURL, err)
+	}
+	for _, bad := range []string{"127.0.0.1:4100", "file:///etc/passwd", "http://"} {
+		if _, err := LoadConfig(env(map[string]string{"AGENTMARK_PUBLIC_URL": "https://am.example.com", "AGENTMARK_JUDGE_BASE_URL": bad})); err == nil {
+			t.Errorf("judge base URL %q was accepted", bad)
+		}
+	}
+}

@@ -253,8 +253,8 @@ func (c *Client) Start(ctx context.Context, track string) (StartResult, error) {
 	return out, err
 }
 
-func (c *Client) Ready(ctx context.Context) (StartResult, error) {
-	var out StartResult
+func (c *Client) Ready(ctx context.Context) (Status, error) {
+	var out Status
 	_, err := c.call(ctx, http.MethodPost, "/api/am/start/ready", struct{}{}, &out, http.StatusOK)
 	return out, err
 }

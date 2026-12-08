@@ -18,34 +18,35 @@ import (
 )
 
 type world struct {
-	root         string
-	packDir      string
-	examplesDir  string
-	dataDir      string
-	env          map[string]string
-	app          *apptest.App
-	syncResult   taskreg.Result
-	response     *httptest.ResponseRecorder
-	responses    []*httptest.ResponseRecorder
-	taskID       string
-	lastHash     string
-	packCommit   string
-	treeBefore   map[string]string
-	startErr     error
-	compose      *composeProject
-	cleanups     []func()
-	traj         *transcriptWorld
-	pricing      *costWorld
-	loopState    *loopWorld
-	site         *webWorld
-	scoring      scoringState
-	peers        peerState
-	lookup       lookupState
-	calibration  calibrationState
-	grading      gradingState
-	mockState    *mocksWorld
-	installState *installWorld
-	judge        judgeState
+	root           string
+	packDir        string
+	examplesDir    string
+	dataDir        string
+	env            map[string]string
+	app            *apptest.App
+	syncResult     taskreg.Result
+	response       *httptest.ResponseRecorder
+	responses      []*httptest.ResponseRecorder
+	taskID         string
+	lastHash       string
+	packCommit     string
+	treeBefore     map[string]string
+	startErr       error
+	compose        *composeProject
+	cleanups       []func()
+	traj           *transcriptWorld
+	pricing        *costWorld
+	loopState      *loopWorld
+	site           *webWorld
+	scoring        scoringState
+	peers          peerState
+	lookup         lookupState
+	calibration    calibrationState
+	grading        gradingState
+	mockState      *mocksWorld
+	installState   *installWorld
+	judge          judgeState
+	trialRunsState *trialRunsState
 }
 
 func newWorld() *world { return &world{} }
@@ -82,6 +83,7 @@ func (w *world) register(sc *godog.ScenarioContext) {
 	w.registerScoringPeers(sc)
 	w.registerSolutionLookup(sc)
 	w.registerCalibration(sc)
+	w.registerTrialRuns(sc)
 	w.registerInstall(sc)
 	w.registerJudge(sc)
 }

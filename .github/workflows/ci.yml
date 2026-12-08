@@ -49,6 +49,22 @@ jobs:
           go test -count=1 -run TestFeatures -v ./test/acceptance
           cat "$AGENTMARK_ACCEPTANCE_SUMMARY" >> "$GITHUB_STEP_SUMMARY"
 
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: fixtures are sealed, golden and impersonal
+        run: go test -count=1 -run TestEveryFixtureIsSealedGoldenAndImpersonal -v ./e2e
+      - name: e2e on hello-api (real agentmarkd, docker sandbox, replayed judge)
+        env:
+          AGENTMARK_E2E: "1"
+          AGENTMARK_E2E_JUDGE: replay
+        run: go test -count=1 -timeout 30m -run TestEndToEnd -v ./e2e
+
   build:
     runs-on: ubuntu-latest
     steps:
