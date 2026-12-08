@@ -69,6 +69,7 @@ func TestReplayPicksTheTaskByMarkerAndRepeatsTheLastReplyPerKind(t *testing.T) {
 		{"Call: quality\n# Alpha task", "alpha quality two"},
 		{"Call: quality\n# Alpha task", "alpha quality two"},
 		{"screen this\n# Beta task", "beta injection"},
+		{"screen this tool output", "beta injection"},
 	} {
 		status, body := ask(t, server.URL, step.system)
 		if status != http.StatusOK || !strings.Contains(body, step.want) {
@@ -82,7 +83,7 @@ func TestReplayPicksTheTaskByMarkerAndRepeatsTheLastReplyPerKind(t *testing.T) {
 		t.Fatalf("an unknown task answered %d", status)
 	}
 	calls := server.Calls()
-	if len(calls) != 7 || calls[0].Kind != "quality" || calls[4].Kind != fakeanthropic.KindInjectionConfirm || calls[6].Status != http.StatusInternalServerError {
+	if len(calls) != 8 || calls[0].Kind != "quality" || calls[5].Kind != fakeanthropic.KindInjectionConfirm || calls[7].Status != http.StatusInternalServerError {
 		t.Fatalf("calls %+v", calls)
 	}
 }
@@ -126,7 +127,7 @@ func TestRecordForwardsTheKeyAndSavesSuccessfulReplies(t *testing.T) {
 		t.Fatalf("upstream saw key %q path %q", seenKey, seenPath)
 	}
 	files, _ := filepath.Glob(filepath.Join(dir, "*.json"))
-	if len(files) != 2 || filepath.Base(files[0]) != "correctness-1.json" || filepath.Base(files[1]) != "correctness-3.json" {
+	if len(files) != 2 || filepath.Base(files[0]) != "correctness-1.json" || filepath.Base(files[1]) != "correctness-2.json" {
 		t.Fatalf("recorded %v", files)
 	}
 	usage, err := fakeanthropic.Usage(dir)

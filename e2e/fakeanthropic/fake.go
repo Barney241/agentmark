@@ -160,16 +160,27 @@ func systemText(raw []byte) string {
 	return plain
 }
 
-func (s *Server) pick(system string) (int, error) {
+func (s *Server) pick(system, body, kind string) (int, error) {
 	if len(s.sets) == 1 {
 		return 0, nil
 	}
-	for i, set := range s.sets {
-		if set.marker != "" && strings.Contains(system, set.marker) {
-			return i, nil
+	for _, text := range []string{system, body} {
+		for i, set := range s.sets {
+			if set.marker != "" && strings.Contains(text, set.marker) {
+				return i, nil
+			}
 		}
 	}
-	return 0, errors.New("no recorded task matches the judge system prompt")
+	var holders []int
+	for i, set := range s.sets {
+		if len(set.replies[kind]) > 0 {
+			holders = append(holders, i)
+		}
+	}
+	if len(holders) == 1 {
+		return holders[0], nil
+	}
+	return 0, errors.New("no recorded task matches the judge request")
 }
 
 func errorBody(kind, message string) []byte {
@@ -205,19 +216,18 @@ func (s *Server) next(key string) int {
 
 func (s *Server) answer(r *http.Request, raw []byte, system, kind string) (int, []byte, string) {
 	if s.upstream != "" {
-		n := s.next(kind)
 		status, reply, err := s.forward(r, raw)
 		if err != nil {
 			return http.StatusBadGateway, errorBody("api_error", err.Error()), ""
 		}
 		if status == http.StatusOK {
-			if err := s.save(kind, n, reply); err != nil {
+			if err := s.save(kind, s.next(kind), reply); err != nil {
 				return http.StatusInternalServerError, errorBody("api_error", err.Error()), ""
 			}
 		}
 		return status, reply, ""
 	}
-	index, err := s.pick(system)
+	index, err := s.pick(system, string(raw), kind)
 	if err != nil {
 		return http.StatusInternalServerError, errorBody("api_error", err.Error()), ""
 	}

@@ -76,7 +76,7 @@ func runReplay(ctx context.Context, args []string) error {
 	defer judge.Close()
 	cfg.ServerEnv = judge.Env
 	cfg.NoJudge = c.judge == harness.JudgeNone
-	replay := &harness.Replay{Fixtures: fixtures, Log: logf}
+	replay := &harness.Replay{Fixtures: fixtures, Log: logf, TestsOnly: cfg.NoJudge}
 	if *rebaseline {
 		replay.Rebaseline = judge.RecordedDir()
 	}
@@ -160,8 +160,10 @@ func runRecord(ctx context.Context, args []string) error {
 	defer judge.Close()
 	cfg.ServerEnv = judge.Env
 	cfg.NoJudge = c.judge == harness.JudgeNone
+	staging := *out + ".recording"
+	defer os.RemoveAll(staging)
 	recorder := &harness.Recorder{
-		TaskID: *task, Run: *run, OutDir: *out, ClaudeBin: *claude, Model: *model, BudgetUSD: *budget,
+		TaskID: *task, Run: *run, OutDir: staging, ClaudeBin: *claude, Model: *model, BudgetUSD: *budget,
 		APIKeyFile: *keyFile, JudgeDir: judge.RecordedDir(), Log: logf,
 	}
 	outcome, err := harness.Run(ctx, cfg, recorder)
@@ -169,5 +171,15 @@ func runRecord(ctx context.Context, args []string) error {
 		return err
 	}
 	printOutcome(outcome)
-	return judge.Report()
+	if err := judge.Report(); err != nil {
+		return err
+	}
+	return replaceDir(staging, *out)
+}
+
+func replaceDir(from, to string) error {
+	if err := os.RemoveAll(to); err != nil {
+		return err
+	}
+	return os.Rename(from, to)
 }

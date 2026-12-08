@@ -13,6 +13,7 @@ type Replay struct {
 	Fixtures   []*fixture.Fixture
 	Tolerance  float64
 	Rebaseline string
+	TestsOnly  bool
 	Log        func(format string, args ...any)
 }
 
@@ -87,6 +88,12 @@ func (r *Replay) Graded(_ context.Context, s Solving, got Graded) error {
 	want, err := fx.Expected()
 	if err != nil {
 		return err
+	}
+	if r.TestsOnly {
+		if want.Tests != got.Expected.Tests {
+			return fmt.Errorf("%s: tests %d/%d, want %d/%d", fx.Name(), got.Expected.Tests.Passed, got.Expected.Tests.Total, want.Tests.Passed, want.Tests.Total)
+		}
+		return nil
 	}
 	tolerance := r.Tolerance
 	if tolerance == 0 {

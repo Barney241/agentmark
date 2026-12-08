@@ -24,16 +24,27 @@ jobs:
   live:
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
     env:
-      ANTHROPIC_API_KEY_FILE: ${{ runner.temp }}/anthropic_api_key
-      FIXTURES: ${{ runner.temp }}/fixtures
+      TASK: ${{ inputs.task }}
+      BUDGET_USD: ${{ inputs.budget_usd }}
+      CLAUDE_VERSION: ${{ inputs.claude_version }}
     steps:
+      - name: check the inputs
+        run: |
+          [[ "$TASK" =~ ^[a-z0-9-]+$ ]] || { echo "task must match ^[a-z0-9-]+$"; exit 1; }
+          [[ "$BUDGET_USD" =~ ^[0-9]+(\.[0-9]+)?$ ]] || { echo "budget_usd must be a number"; exit 1; }
+          [[ "$CLAUDE_VERSION" =~ ^[A-Za-z0-9.+-]+$ ]] || { echo "claude_version must be a version or dist-tag"; exit 1; }
+          echo "ANTHROPIC_API_KEY_FILE=$RUNNER_TEMP/anthropic_api_key" >> "$GITHUB_ENV"
+          echo "FIXTURES=$RUNNER_TEMP/fixtures" >> "$GITHUB_ENV"
       - uses: actions/checkout@v5
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
       - name: install claude code
-        run: npm install -g "@anthropic-ai/claude-code@${{ inputs.claude_version }}"
+        run: npm install -g "@anthropic-ai/claude-code@$CLAUDE_VERSION"
       - name: write the API key file
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -43,7 +54,7 @@ jobs:
           printf '%s' "$ANTHROPIC_API_KEY" > "$ANTHROPIC_API_KEY_FILE"
       - name: fresh claude trial, real sandbox, real judge
         run: |
-          go run ./e2e/cmd/e2e record -judge real -task "${{ inputs.task }}" -run live -budget "${{ inputs.budget_usd }}" -out "$FIXTURES/${{ inputs.task }}/live" | tee "$RUNNER_TEMP/record.txt"
+          go run ./e2e/cmd/e2e record -judge real -task "$TASK" -run live -budget "$BUDGET_USD" -out "$FIXTURES/$TASK/live" | tee "$RUNNER_TEMP/record.txt"
       - name: replay the fresh fixture against its recorded judge
         run: |
           go run ./e2e/cmd/e2e run -judge replay -fixtures "$FIXTURES" | tee "$RUNNER_TEMP/replay.txt"

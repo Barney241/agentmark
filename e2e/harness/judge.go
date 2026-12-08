@@ -43,15 +43,12 @@ func (j *JudgeRig) Report() error {
 		return nil
 	}
 	calls := j.fake.Calls()
-	failed := 0
 	counts := map[string]int{}
 	for _, call := range calls {
 		counts[call.Kind]++
-		if call.Status != 200 {
-			failed++
-		}
 	}
-	fmt.Printf("judge (%s): %d call(s) %v, %d failed\n", j.mode, len(calls), counts, failed)
+	failed, retried := unrecovered(calls)
+	fmt.Printf("judge (%s): %d call(s) %v, %d failed, %d retried\n", j.mode, len(calls), counts, failed, retried)
 	if j.record != "" {
 		usage, err := fakeanthropic.Usage(j.record)
 		if err == nil {
@@ -130,4 +127,21 @@ func briefMarker(path string) (string, error) {
 		return "", err
 	}
 	return "", fmt.Errorf("%s is empty", path)
+}
+
+func unrecovered(calls []fakeanthropic.Call) (failed, retried int) {
+	pending := map[string]int{}
+	for _, call := range calls {
+		key := call.Task + "/" + call.Kind
+		if call.Status == 200 {
+			retried += pending[key]
+			pending[key] = 0
+			continue
+		}
+		pending[key]++
+	}
+	for _, count := range pending {
+		failed += count
+	}
+	return failed, retried
 }

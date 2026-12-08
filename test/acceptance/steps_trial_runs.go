@@ -9,6 +9,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -63,7 +64,8 @@ type trialRunsState struct {
 type privatePack struct {
 	tasks    string
 	fixtures []*fixture.Fixture
-	staged   []string
+	judge    *harness.JudgeRig
+	outcome  harness.Outcome
 }
 
 type stubReport struct {
@@ -755,6 +757,9 @@ func (w *world) publicFixturesRecorded() error {
 }
 
 func (w *world) publicE2ERuns() error {
+	if err := workflowHas(ciWorkflow, `AGENTMARK_E2E: "1"`, "TestEndToEnd"); err != nil {
+		return err
+	}
 	if os.Getenv(dockerEnv) != "1" {
 		return fmt.Errorf("%w: set %s=1 to run the e2e suite against the grading sandbox", godog.ErrPending, dockerEnv)
 	}
@@ -859,38 +864,43 @@ func (w *world) privateFixtures() error {
 }
 
 func (w *world) privatePackMounted() error {
+	if os.Getenv(dockerEnv) != "1" {
+		return fmt.Errorf("%w: set %s=1 to run the private-pack e2e against the grading sandbox", godog.ErrPending, dockerEnv)
+	}
 	s := w.trialRuns()
+	ctx, cancel := context.WithTimeout(context.Background(), e2eRunTimeout)
+	defer cancel()
+	cfg, cleanup, err := harness.Prepare(ctx, packtest.RepoRoot(), s.private.tasks, false)
+	if err != nil {
+		return err
+	}
+	w.cleanups = append(w.cleanups, cleanup)
 	solver := &harness.Replay{Fixtures: fixture.OnePerTask(s.private.fixtures)}
-	target := filepath.Join(w.root, "staged-pack")
-	if err := harness.StagePack(s.private.tasks, target, solver.TaskIDs()); err != nil {
-		return err
-	}
-	entries, err := os.ReadDir(target)
+	s.private.judge, err = harness.StartJudge(harness.JudgeReplay, cfg.TasksDir, solver.Fixtures, "")
 	if err != nil {
 		return err
 	}
-	for _, entry := range entries {
-		s.private.staged = append(s.private.staged, entry.Name())
-	}
-	judge, err := harness.StartJudge(harness.JudgeReplay, s.private.tasks, solver.Fixtures, "")
+	w.cleanups = append(w.cleanups, s.private.judge.Close)
+	var log bytes.Buffer
+	cfg.ServerEnv, cfg.Log = s.private.judge.Env, &log
+	s.private.outcome, err = harness.Run(ctx, cfg, solver)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w\n%s", err, tail(log.String(), 40))
 	}
-	judge.Close()
 	return nil
 }
 
 func (w *world) privateE2ECoversAllTasks() error {
 	s := w.trialRuns()
-	if !slices.Equal(s.private.staged, privateStandIns) {
-		return fmt.Errorf("the harness staged %v, want %v", s.private.staged, privateStandIns)
+	var graded []string
+	for _, task := range s.private.outcome.Tasks {
+		graded = append(graded, task.TaskID)
 	}
-	for _, fx := range s.private.fixtures {
-		if err := fixture.VerifyManifest(fx.Dir); err != nil {
-			return err
-		}
+	slices.Sort(graded)
+	if !slices.Equal(graded, privateStandIns) {
+		return fmt.Errorf("the e2e graded %v, want %v", graded, privateStandIns)
 	}
-	return nil
+	return s.private.judge.Report()
 }
 
 func noPrivateFilesCommitted() error {
@@ -939,14 +949,30 @@ func liveWorkflowHasSecret() error {
 }
 
 func liveWorkflowRuns() error {
-	return workflowHas(liveWorkflow, "go run ./e2e/cmd/e2e record", "go run ./e2e/cmd/e2e run", "-judge real")
+	if err := workflowHas(liveWorkflow, "go run ./e2e/cmd/e2e record", "go run ./e2e/cmd/e2e run", "-judge real"); err != nil {
+		return err
+	}
+	return inputsOnlyReachShellThroughEnv(liveWorkflow)
+}
+
+var envFromInput = regexp.MustCompile(`^\s+[A-Z_]+: \$\{\{ inputs\.[a-z_]+ \}\}$`)
+
+func inputsOnlyReachShellThroughEnv(rel string) error {
+	text, err := readWorkflow(rel)
+	if err != nil {
+		return err
+	}
+	for line := range strings.Lines(text) {
+		line = strings.TrimRight(line, "\n")
+		if strings.Contains(line, "${{ inputs.") && !envFromInput.MatchString(line) {
+			return fmt.Errorf("%s interpolates an input outside env: %s", rel, strings.TrimSpace(line))
+		}
+	}
+	return nil
 }
 
 func liveWorkflowReports() error {
-	if err := workflowHas(liveWorkflow, "GITHUB_STEP_SUMMARY"); err != nil {
-		return err
-	}
-	return workflowHas(ciWorkflow, "AGENTMARK_E2E: \"1\"", "TestEndToEnd")
+	return workflowHas(liveWorkflow, "shell: bash", "| tee", "== e2e result ==", "GITHUB_STEP_SUMMARY")
 }
 
 func (w *world) transcriptParsersChange() error {
