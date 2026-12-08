@@ -17,7 +17,7 @@ Feature: Install and onboarding
     When I run "curl -fsSL https://am.example.com/install.sh | sh -s BRNO-7K2Q"
     Then the archive "agentmark_0.3.0_<os>_<arch>.tar.gz" is downloaded and its SHA-256 matches checksums.txt
     And "agentmark" is installed to "~/.local/bin"
-    And "agentmark join --server https://am.example.com BRNO-7K2Q </dev/tty" starts and asks for my roster email on the terminal
+    And "agentmark join --server https://am.example.com BRNO-7K2Q </dev/tty" starts and asks for my name on the terminal
 
     Examples:
       | os     | arch  |
@@ -25,6 +25,16 @@ Feature: Install and onboarding
       | linux  | arm64 |
       | darwin | amd64 |
       | darwin | arm64 |
+
+  Scenario: Install with a name joins without a prompt
+    When I run "curl -fsSL https://am.example.com/install.sh | sh -s BRNO-7K2Q Ada Lovelace"
+    Then "agentmark" is installed
+    And I am joined as "Ada Lovelace" without being asked anything
+
+  Scenario: A name with spaces and an apostrophe arrives as one name
+    When I run "curl -fsSL https://am.example.com/install.sh | sh -s BRNO-7K2Q 'Mary  O'\''Brien'"
+    Then "agentmark" is installed
+    And I am joined as "Mary O'Brien" without being asked anything
 
   Scenario: Install without a join code only installs
     When I run "curl -fsSL https://am.example.com/install.sh | sh"
@@ -80,4 +90,4 @@ Feature: Install and onboarding
     When I run "npx @barney241/agentmark join --server https://am.example.com BRNO-7K2Q"
     Then the archive for this machine is downloaded and its SHA-256 matches checksums.txt
     And the binary is cached under the user cache directory and nothing is installed to "~/.local/bin"
-    And "agentmark join --server https://am.example.com BRNO-7K2Q" starts and asks for my roster email on the terminal
+    And "agentmark join --server https://am.example.com BRNO-7K2Q" starts and asks for my name on the terminal
