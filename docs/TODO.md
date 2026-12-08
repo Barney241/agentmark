@@ -92,14 +92,14 @@ Needs: M1 (`taskpack`, `grade.Runner`, job registry), M2 (metrics), M7 (`results
 
 Needs: M1 (`judge.Judge`, job registry), M4 (rules evidence, scoring hook).
 
-- [ ] [MVP] anthropic-sdk-go client, key from env or file, model precedence session → settings → env → default `claude-sonnet-5-5`; temperature from settings (unset = model default)
-- [ ] [MVP] Quality (incl understanding answers and `test_tamper` check), process (incl `canary_flagged`) and correctness (`grade = judge`) calls with forced tool schemas, refs validated against the trajectory and diff
-- [ ] [MVP] Per-call random data tag; cached prefix per task with `cache_control`; test asserts identical prefix bytes across participants
-- [ ] [MVP] Trajectory digest ≤ 120k tokens
-- [ ] [MVP] Injection screen in every call + `injection_confirm`; confirmed → 0 + badge + feed; planted strings excluded
-- [ ] [MVP] Failure handling: schema retries, API backoff, `failed` stage, provisional scores
-- [ ] [MVP] Admin route for T5 data: rejudge with model
-- [ ] [MVP] Injection flag provider: writes `flags` rows, re-scores on dismiss
+- [x] [MVP] anthropic-sdk-go client, key from env or file, model precedence session → settings → env → default `claude-sonnet-5-5`; temperature from settings (unset = model default)
+- [x] [MVP] Quality (incl understanding answers and `test_tamper` check), process (incl `canary_flagged`) and correctness (`grade = judge`) calls with forced tool schemas, refs validated against the trajectory and diff
+- [x] [MVP] Per-call random data tag; cached prefix per task with `cache_control`; test asserts identical prefix bytes across participants
+- [x] [MVP] Trajectory digest ≤ 120k tokens
+- [x] [MVP] Injection screen in every call + `injection_confirm`; confirmed → 0 + badge + feed; planted strings excluded
+- [x] [MVP] Failure handling: schema retries, API backoff, `failed` stage, provisional scores
+- [x] [MVP] Admin route for T5 data: rejudge with model
+- [x] [MVP] Injection flag provider: writes `flags` rows, re-scores on dismiss
 - [ ] [later] Task-specific understanding questions (`questions.toml`)
 
 ## M6 Web (T6)

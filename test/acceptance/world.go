@@ -44,6 +44,7 @@ type world struct {
 	grading      gradingState
 	mockState    *mocksWorld
 	installState *installWorld
+	judge        judgeState
 }
 
 func newWorld() *world { return &world{} }
@@ -80,6 +81,7 @@ func (w *world) register(sc *godog.ScenarioContext) {
 	w.registerScoringPeers(sc)
 	w.registerCalibration(sc)
 	w.registerInstall(sc)
+	w.registerJudge(sc)
 }
 
 func (w *world) setUp() error {
