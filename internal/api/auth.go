@@ -86,6 +86,10 @@ func authedDevice(e *core.RequestEvent) *core.Record {
 	return device
 }
 
+func AuthedParticipant(e *core.RequestEvent) *core.Record { return authedParticipant(e) }
+
+func AuthedDevice(e *core.RequestEvent) *core.Record { return authedDevice(e) }
+
 func IssueDevice(app core.App, participantID, name string) (string, error) {
 	collection, err := app.FindCollectionByNameOrId("devices")
 	if err != nil {

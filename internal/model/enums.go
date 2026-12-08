@@ -116,9 +116,10 @@ const (
 type AuthFailureKind string
 
 const (
-	AuthFailureJoin  AuthFailureKind = "join"
-	AuthFailureLink  AuthFailureKind = "link"
-	AuthFailureAdmin AuthFailureKind = "admin"
+	AuthFailureJoin   AuthFailureKind = "join"
+	AuthFailureLink   AuthFailureKind = "link"
+	AuthFailureAdmin  AuthFailureKind = "admin"
+	AuthFailureSignin AuthFailureKind = "signin"
 )
 
 type PriceOrigin string

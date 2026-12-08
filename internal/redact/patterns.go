@@ -36,6 +36,10 @@ var knownTokenRules = []tokenRule{
 	{kind: "gitlab", pattern: regexp.MustCompile(`\bglpat-[0-9A-Za-z_-]{20,}`)},
 	{kind: "jwt", pattern: regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{4,}\.eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]+`)},
 	{kind: KindAgentmark, pattern: regexp.MustCompile(`\bamd_[A-Za-z0-9_-]{8,}`)},
+	{kind: KindAgentmark, pattern: regexp.MustCompile(`\bams_[A-Za-z0-9_-]{8,}`)},
+	{kind: KindAgentmark, pattern: regexp.MustCompile(`\bamw_[A-Za-z0-9_-]{8,}`)},
+	{kind: KindAgentmark, pattern: regexp.MustCompile(`\bamp_[a-z2-7]{8,}`)},
+	{kind: KindAgentmark, pattern: regexp.MustCompile(`\bamb_[A-Za-z0-9_-]{8,}`)},
 }
 
 var (

@@ -14,8 +14,9 @@ import (
 )
 
 const (
-	BoardMetaPath = "/api/am/board/{code}"
-	staticPath    = "/static/{path...}"
+	BoardMetaPath   = "/api/am/board/{code}"
+	ReportOwnerMeta = "report-owner"
+	staticPath      = "/static/{path...}"
 )
 
 func init() {
@@ -111,16 +112,19 @@ func sessionPage(e *core.RequestEvent, template, script, bodyClass string) error
 	if session == nil {
 		return notFound(e, "No session with that code", "Check the join code on the projector or ask your organizer for the link.")
 	}
+	viewer := currentViewer(e)
+	meta := map[string]string{"code": session.GetString("code"), "public-url": publicURL(e.App)}
+	if viewer.watches(session.GetString("code")) {
+		meta["viewer-name"] = viewer.Name
+	}
 	return render(e, Page{
 		Template:  template,
 		Title:     session.GetString("title") + " · leaderboard · agentmark",
 		Section:   "board",
 		BodyClass: bodyClass,
-		Meta: map[string]string{
-			"code":       session.GetString("code"),
-			"public-url": publicURL(e.App),
-		},
-		Scripts: []string{script},
+		Meta:      meta,
+		Scripts:   []string{script},
+		Viewer:    viewer,
 	})
 }
 
@@ -153,12 +157,18 @@ func reportPage(e *core.RequestEvent) error {
 	var summary reportSummary
 	_ = report.UnmarshalJSONField("doc", &summary)
 	url := publicURL(e.App) + "/r/" + report.Id
+	viewer := currentViewer(e)
+	meta := map[string]string{"slug": report.Id}
+	if viewer.owns(e.App, report) {
+		meta[ReportOwnerMeta] = "true"
+	}
 	return render(e, Page{
 		Template:    "report",
 		Title:       summary.Participant + " · " + summary.Session.Title + " · agentmark",
 		Description: reportDescription(summary),
 		Section:     "report",
-		Meta:        map[string]string{"slug": report.Id},
+		Meta:        meta,
+		Viewer:      viewer,
 		Scripts:     []string{"/static/js/pages/report.js"},
 		OG: &OpenGraph{
 			Title:       fmt.Sprintf("%s scored %s · %s", summary.Participant, formatScore(summary.Total), summary.Session.Title),
