@@ -18,6 +18,8 @@ const joinEl = $("[data-join-command]");
 
 const MAX_NAME = 40;
 const CLOSED = new Set(["closed", "archived"]);
+const NOT_OPEN = new Set(["draft", "stopped"]);
+const RECHECK_MS = 15000;
 const state = { code: "", lookup: "idle", title: "", status: "", request: 0, timer: null };
 
 function cleanCode(raw) {
@@ -26,10 +28,10 @@ function cleanCode(raw) {
 
 function cleanName(raw) {
   const value = String(raw || "");
-  if (/[\u0000-\u001f\u007f-\u009f]/.test(value)) return { error: "Use letters, numbers and spaces only." };
+  if (/[\u0000-\u001f\u007f-\u009f]/.test(value)) return { error: "Remove tabs, line breaks and other invisible characters." };
   const name = value.trim().replace(/\s+/g, " ");
   if (!name) return { name: "" };
-  if (name.includes("@")) return { error: "Use your name, not your email address. The leaderboard is public." };
+  if (name.includes("@") && !name.includes(" ")) return { error: "Use your name, not your email address. The leaderboard is public." };
   if (Array.from(name).length > MAX_NAME) return { error: `Keep it to ${MAX_NAME} characters.` };
   return { name };
 }
@@ -45,8 +47,14 @@ function describeSession() {
   if (state.lookup === "error") return setStatus("warn", "We couldn’t check the code right now. The command below still works if the code is right.");
   if (state.lookup !== "found") return setStatus("", "");
   if (CLOSED.has(state.status)) return setStatus("bad", `${state.title} has closed and no longer accepts new people.`);
-  if (state.status === "draft") return setStatus("ok", `${state.title}. It hasn’t opened yet; the command works once the organizer opens it.`);
+  if (NOT_OPEN.has(state.status)) return setStatus("warn", `${state.title} isn’t open right now. Keep this page open: your command appears when the organizer opens the session.`);
+  if (!state.status) return setStatus("ok", `Session: ${state.title}. If it isn’t open yet, the command tells you so.`);
   setStatus("ok", `Session: ${state.title}`);
+}
+
+function usableSession() {
+  if (state.lookup === "error") return true;
+  return state.lookup === "found" && !CLOSED.has(state.status) && !NOT_OPEN.has(state.status);
 }
 
 function render() {
@@ -55,8 +63,7 @@ function render() {
   nameHint.textContent = error || nameHintText;
   nameHint.classList.toggle("field-error", Boolean(error));
   nameInput.setAttribute("aria-invalid", error ? "true" : "false");
-  const usable = state.lookup === "found" ? !CLOSED.has(state.status) : state.lookup === "error";
-  const ready = Boolean(state.code && name && usable && !error);
+  const ready = Boolean(state.code && name && usableSession() && !error);
   result.hidden = !ready;
   if (!ready) return;
   installEl.textContent = installCommand(base, state.code, name);
@@ -77,6 +84,7 @@ async function lookup(code) {
     state.title = info.private ? info.title || code : info.session?.title || code;
     state.status = info.private ? "" : info.session?.status || "";
     rememberCode(code);
+    if (NOT_OPEN.has(state.status)) state.timer = setTimeout(() => lookup(code), RECHECK_MS);
   } catch (error) {
     if (request !== state.request) return;
     state.lookup = error.status === 404 ? "missing" : "error";

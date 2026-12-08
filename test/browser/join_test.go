@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/chromedp/chromedp"
+	"github.com/pocketbase/dbx"
+	"github.com/pocketbase/pocketbase/core"
 
 	"github.com/Barney241/agentmark/internal/web/devseed"
 )
@@ -33,10 +35,33 @@ const readJoinCommands = `({
 })`
 
 func TestJoinPageQuotesTheNameForTheShell(t *testing.T) {
-	s := startSite(t)
+	cases := []struct{ typed, want, quoted string }{
+		{typed: `Mary  O'Brien "$(touch pwned)"`, want: `Mary O'Brien "$(touch pwned)"`, quoted: `'Mary O'\''Brien "$(touch pwned)"'`},
+		{typed: "Tomáš Novák", want: "Tomáš Novák", quoted: "'Tomáš Novák'"},
+	}
+	for _, c := range cases {
+		t.Run(c.want, func(t *testing.T) {
+			s := startSite(t)
+			got := typeJoinName(t, s, c.typed)
+			if wantInstall := "curl -fsSL " + s.server.URL + "/install.sh | sh -s " + devseed.WorkshopCode + " " + c.quoted; got.Install != wantInstall {
+				t.Errorf("install command\n got %s\nwant %s", got.Install, wantInstall)
+			}
+			if wantJoin := "agentmark join --server " + s.server.URL + " --name " + c.quoted + " " + devseed.WorkshopCode; got.Join != wantJoin {
+				t.Errorf("join command\n got %s\nwant %s", got.Join, wantJoin)
+			}
+			if got.Path != "/join/"+devseed.WorkshopCode {
+				t.Errorf("address bar shows %s, want the code in the path", got.Path)
+			}
+			if parsed := shellWords(t, strings.TrimPrefix(got.Join, "agentmark join ")); len(parsed) != 5 || parsed[3] != c.want {
+				t.Errorf("a shell reads the join command as %q, want the name %q as one argument", parsed, c.want)
+			}
+		})
+	}
+}
+
+func typeJoinName(t *testing.T, s *site, name string) joinCommands {
+	t.Helper()
 	ctx := newBrowser(t)
-	name := `Mary  O'Brien "$(touch pwned)"`
-	want := `Mary O'Brien "$(touch pwned)"`
 	limited, cancel := context.WithTimeout(ctx, 20*time.Second)
 	defer cancel()
 	if err := chromedp.Do(limited,
@@ -54,19 +79,7 @@ func TestJoinPageQuotesTheNameForTheShell(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	quoted := `'Mary O'\''Brien "$(touch pwned)"'`
-	if wantInstall := "curl -fsSL " + s.server.URL + "/install.sh | sh -s " + devseed.WorkshopCode + " " + quoted; got.Install != wantInstall {
-		t.Errorf("install command\n got %s\nwant %s", got.Install, wantInstall)
-	}
-	if wantJoin := "agentmark join --server " + s.server.URL + " --name " + quoted + " " + devseed.WorkshopCode; got.Join != wantJoin {
-		t.Errorf("join command\n got %s\nwant %s", got.Join, wantJoin)
-	}
-	if got.Path != "/join/"+devseed.WorkshopCode {
-		t.Errorf("address bar shows %s, want the code in the path", got.Path)
-	}
-	if parsed := shellWords(t, strings.TrimPrefix(got.Join, "agentmark join ")); len(parsed) != 5 || parsed[3] != want {
-		t.Errorf("a shell reads the join command as %q, want the name %q as one argument", parsed, want)
-	}
+	return got
 }
 
 func shellWords(t *testing.T, args string) []string {
@@ -112,6 +125,50 @@ func TestJoinPageSaysWhenTheCodeIsUnknown(t *testing.T) {
 	if !hidden {
 		t.Error("the join command shows for a code that does not exist")
 	}
+}
+
+func TestJoinPageWaitsForAStoppedSessionToReopen(t *testing.T) {
+	s := startSite(t)
+	workshop := setWorkshopStatus(t, s, "stopped")
+	ctx := newBrowser(t)
+	limited, cancel := context.WithTimeout(ctx, 40*time.Second)
+	defer cancel()
+	if err := chromedp.Do(limited,
+		viewport(1280, 900, false),
+		chromedp.Navigate(s.server.URL+"/join/"+devseed.WorkshopCode),
+		chromedp.WaitVisible(`.join-status-warn`),
+		chromedp.SendKeys(`#join-name`, "Ada L."),
+		settle(),
+	); err != nil {
+		t.Fatal(err)
+	}
+	hidden, err := chromedp.Run(ctx, chromedp.Evaluate[bool](`document.querySelector("[data-join-result]").hidden`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hidden {
+		t.Error("the join command shows while the session is stopped")
+	}
+	workshop.Set("status", "open")
+	if err := s.app.Save(workshop); err != nil {
+		t.Fatal(err)
+	}
+	if err := chromedp.Do(limited, chromedp.WaitVisible(`[data-join-result]`), chromedp.WaitVisible(`.join-status-ok`)); err != nil {
+		t.Fatalf("the command never appeared after the session reopened: %v", err)
+	}
+}
+
+func setWorkshopStatus(t *testing.T, s *site, status string) *core.Record {
+	t.Helper()
+	workshop, err := s.app.FindFirstRecordByFilter("sessions", "code = {:code}", dbx.Params{"code": devseed.WorkshopCode})
+	if err != nil {
+		t.Fatal(err)
+	}
+	workshop.Set("status", status)
+	if err := s.app.Save(workshop); err != nil {
+		t.Fatal(err)
+	}
+	return workshop
 }
 
 func TestLandingContinueOpensTheJoinPage(t *testing.T) {
