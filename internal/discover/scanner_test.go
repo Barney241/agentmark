@@ -331,3 +331,50 @@ func TestMultiTaskTranscriptAttribution(t *testing.T) {
 		t.Fatalf("input = %d, want %d", input, want)
 	}
 }
+
+func (f *fixture) matchCount(t *testing.T, sessionID string) int {
+	t.Helper()
+	matches, err := f.scanner.Find(context.Background(), f.query())
+	if err != nil {
+		t.Fatal(err)
+	}
+	count := 0
+	for _, m := range matches {
+		if m.SessionID == sessionID {
+			count++
+		}
+	}
+	return count
+}
+
+func TestSymlinkedProfileCountsASessionOnce(t *testing.T) {
+	f := newFixture(t)
+	work := filepath.Join(f.home, ".claude-work")
+	claudeSession(t, work, "S-link", f.repo, "14:05", "14:10")
+	if err := os.Symlink(work, filepath.Join(f.home, ".claude")); err != nil {
+		t.Fatal(err)
+	}
+	f.env["CLAUDE_CONFIG_DIR"] = filepath.Join(f.home, ".claude")
+	if got := f.matchCount(t, "S-link"); got != 1 {
+		t.Fatalf("S-link matched %d times", got)
+	}
+	if got := f.scanner.Describe(f.scanner.Present(nil)); got != "~/.claude" {
+		t.Fatalf("roots described as %q", got)
+	}
+}
+
+func TestCopiedProfileCountsASessionOnce(t *testing.T) {
+	f := newFixture(t)
+	claudeSession(t, filepath.Join(f.home, ".claude"), "S-copy", f.repo, "14:05", "14:20")
+	claudeSession(t, filepath.Join(f.home, ".claude-old"), "S-copy", f.repo, "14:05", "14:10")
+	matches, err := f.scanner.Find(context.Background(), f.query())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(matches) != 1 {
+		t.Fatalf("matches = %d, want 1", len(matches))
+	}
+	if !matches[0].Session.LastTS.Equal(tt.At("14:20")) {
+		t.Fatalf("kept the shorter copy: %s", matches[0].Path)
+	}
+}

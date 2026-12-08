@@ -124,17 +124,29 @@ func uniqueRoots(roots []Root) []Root {
 	seen := map[string]bool{}
 	var unique []Root
 	for _, root := range roots {
-		abs, err := filepath.Abs(root.Dir)
-		if err != nil {
-			abs = root.Dir
-		}
-		key := root.Provider + "\x00" + abs
+		abs := absolute(root.Dir)
+		key := root.Provider + "\x00" + resolved(abs)
 		if !seen[key] {
 			seen[key] = true
 			unique = append(unique, Root{Provider: root.Provider, Dir: abs})
 		}
 	}
 	return unique
+}
+
+func absolute(path string) string {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return path
+	}
+	return abs
+}
+
+func resolved(abs string) string {
+	if real, err := filepath.EvalSymlinks(abs); err == nil {
+		return real
+	}
+	return abs
 }
 
 func (s *Scanner) Present(extra []string) []string {
@@ -176,12 +188,9 @@ func (s *Scanner) candidates(q Query) []candidate {
 	seen := map[string]bool{}
 	unique := found[:0]
 	for _, c := range found {
-		abs, err := filepath.Abs(c.path)
-		if err != nil {
-			abs = c.path
-		}
-		if !seen[abs] {
-			seen[abs] = true
+		abs := absolute(c.path)
+		if key := resolved(abs); !seen[key] {
+			seen[key] = true
 			unique = append(unique, candidate{path: abs, provider: c.provider})
 		}
 	}
@@ -330,6 +339,7 @@ func (s *Scanner) scan(ctx context.Context, q Query) ([]*scanned, error) {
 		}
 		items = append(items, &scanned{candidate: c, session: session, methods: map[string]model.MatchMethod{}})
 	}
+	items = oneCopyPerSession(items)
 	tasks := q.tasks()
 	for _, item := range items {
 		for _, task := range tasks {
@@ -340,6 +350,49 @@ func (s *Scanner) scan(ctx context.Context, q Query) ([]*scanned, error) {
 	}
 	linkParents(items, tasks)
 	return items, nil
+}
+
+func oneCopyPerSession(items []*scanned) []*scanned {
+	kept := map[string]int{}
+	var unique []*scanned
+	for _, item := range items {
+		key, ok := sessionKey(item.session)
+		if !ok {
+			unique = append(unique, item)
+			continue
+		}
+		index, seen := kept[key]
+		if !seen {
+			kept[key] = len(unique)
+			unique = append(unique, item)
+			continue
+		}
+		if moreComplete(item.session, unique[index].session) {
+			unique[index] = item
+		}
+	}
+	return unique
+}
+
+func sessionKey(session *transcript.Session) (string, bool) {
+	if session.SessionID == "" {
+		return "", false
+	}
+	key := session.Provider + "\x00" + session.SessionID
+	if session.Subagent {
+		if session.AgentID == "" {
+			return "", false
+		}
+		key += "\x00" + session.AgentID
+	}
+	return key, true
+}
+
+func moreComplete(candidate, current *transcript.Session) bool {
+	if len(candidate.Events) != len(current.Events) {
+		return len(candidate.Events) > len(current.Events)
+	}
+	return candidate.LastTS.After(current.LastTS)
 }
 
 func (s *Scanner) directMatch(ctx context.Context, session *transcript.Session, task TaskRef) (model.MatchMethod, bool) {
