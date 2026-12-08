@@ -36,6 +36,12 @@ Feature: Install and onboarding
     Then "agentmark" is installed
     And I am joined as "Mary O'Brien" without being asked anything
 
+  Scenario: Install with the join page's pair code signs that browser in
+    Given a browser on the join page for "BRNO-7K2Q" got a pair code
+    When I run the join page's install command for "Grace Hopper"
+    Then I am joined as "Grace Hopper" without being asked anything
+    And the browser's pairing status turns "signed_in" for "Grace Hopper" and "/me" shows "Grace Hopper"
+
   Scenario: Install without a join code only installs
     When I run "curl -fsSL https://am.example.com/install.sh | sh"
     Then "agentmark" is installed
