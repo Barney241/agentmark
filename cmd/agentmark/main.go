@@ -13,7 +13,10 @@ import (
 	"github.com/Barney241/agentmark/internal/registry/clicmd"
 )
 
-var version = "dev"
+var (
+	version = "dev"
+	commit  = ""
+)
 
 func main() {
 	os.Exit(run(context.Background(), os.Args[1:], os.Stdin, os.Stdout, os.Stderr))
@@ -33,7 +36,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 		return 2
 	}
 	if *showVersion {
-		fmt.Fprintln(stdout, version)
+		fmt.Fprintln(stdout, buildLabel(version, commit))
 		return 0
 	}
 	rest := global.Args()
@@ -51,6 +54,12 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 	if err != nil {
 		fmt.Fprintln(stderr, "agentmark:", err)
 		return 1
+	}
+	if cmd.Name != versionCommand {
+		if err := requireSupportedCLI(ctx, env); err != nil {
+			fmt.Fprintln(stderr, "agentmark:", err)
+			return 1
+		}
 	}
 	if err := cmd.Run(ctx, env, rest[1:]); err != nil {
 		fmt.Fprintf(stderr, "agentmark %s: %v\n", cmd.Name, err)
@@ -91,4 +100,11 @@ func usage(w io.Writer) {
 	for _, cmd := range clicmd.All() {
 		fmt.Fprintf(w, "  %-8s %s\n", cmd.Name, cmd.Summary)
 	}
+}
+
+func buildLabel(version, commit string) string {
+	if commit == "" {
+		return version
+	}
+	return version + " (" + commit + ")"
 }

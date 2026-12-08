@@ -12,7 +12,10 @@ import (
 	"github.com/Barney241/agentmark/internal/registry/clicmd"
 )
 
-const versionCheckTimeout = 5 * time.Second
+const (
+	versionCheckTimeout = 5 * time.Second
+	versionCommand      = "version"
+)
 
 type serverVersion struct {
 	Server     string `json:"server"`
@@ -21,11 +24,11 @@ type serverVersion struct {
 }
 
 func init() {
-	clicmd.Register(clicmd.Command{Name: "version", Summary: "Print the CLI version and check it against the server", Run: runVersion})
+	clicmd.Register(clicmd.Command{Name: versionCommand, Summary: "Print the CLI version and check it against the server", Run: runVersion})
 }
 
 func runVersion(ctx context.Context, env *clicmd.Env, _ []string) error {
-	fmt.Fprintln(env.Stdout, "agentmark", env.Version)
+	fmt.Fprintln(env.Stdout, "agentmark", buildLabel(env.Version, commit))
 	if env.Server == "" {
 		return nil
 	}
@@ -34,10 +37,7 @@ func runVersion(ctx context.Context, env *clicmd.Env, _ []string) error {
 		return fmt.Errorf("check server version: %w", err)
 	}
 	fmt.Fprintln(env.Stdout, "server", remote.Server)
-	if olderThan(env.Version, remote.MinCLI) {
-		return fmt.Errorf("this CLI (%s) is older than the server's minimum %s; install %s", env.Version, remote.MinCLI, remote.ReleaseTag)
-	}
-	return nil
+	return remote.supports(env.Version)
 }
 
 func fetchServerVersion(ctx context.Context, server string) (serverVersion, error) {

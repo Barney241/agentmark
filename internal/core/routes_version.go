@@ -6,6 +6,7 @@ import (
 	pbcore "github.com/pocketbase/pocketbase/core"
 
 	"github.com/Barney241/agentmark/internal/config"
+	"github.com/Barney241/agentmark/internal/install"
 	"github.com/Barney241/agentmark/internal/registry/routes"
 )
 
@@ -24,14 +25,10 @@ func init() {
 
 func version(e *pbcore.RequestEvent) error {
 	cfg := config.From(e.App.Store())
-	tag := cfg.ReleaseTag
-	if tag == "" {
-		tag = cfg.Version
-	}
 	return e.JSON(http.StatusOK, VersionResponse{
 		Server:       cfg.Version,
 		MinCLI:       MinCLI,
-		ReleaseTag:   tag,
+		ReleaseTag:   install.Release(cfg),
 		DownloadBase: releaseDownloadBase,
 	})
 }

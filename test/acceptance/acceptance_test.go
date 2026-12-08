@@ -39,6 +39,7 @@ func TestFeatures(t *testing.T) {
 	}
 	status := suite.Run()
 	removeCLI()
+	removeReleaseFixture()
 	report := summary.render()
 	fmt.Print("\n" + report)
 	if path := os.Getenv(summaryFileEnv); path != "" {

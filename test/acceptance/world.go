@@ -18,30 +18,31 @@ import (
 )
 
 type world struct {
-	root        string
-	packDir     string
-	examplesDir string
-	dataDir     string
-	env         map[string]string
-	app         *apptest.App
-	syncResult  taskreg.Result
-	response    *httptest.ResponseRecorder
-	responses   []*httptest.ResponseRecorder
-	taskID      string
-	lastHash    string
-	packCommit  string
-	treeBefore  map[string]string
-	startErr    error
-	compose     *composeProject
-	cleanups    []func()
-	traj        *transcriptWorld
-	pricing     *costWorld
-	loopState   *loopWorld
-	site        *webWorld
-	scoring     scoringState
-	calibration calibrationState
-	grading     gradingState
-	mockState   *mocksWorld
+	root         string
+	packDir      string
+	examplesDir  string
+	dataDir      string
+	env          map[string]string
+	app          *apptest.App
+	syncResult   taskreg.Result
+	response     *httptest.ResponseRecorder
+	responses    []*httptest.ResponseRecorder
+	taskID       string
+	lastHash     string
+	packCommit   string
+	treeBefore   map[string]string
+	startErr     error
+	compose      *composeProject
+	cleanups     []func()
+	traj         *transcriptWorld
+	pricing      *costWorld
+	loopState    *loopWorld
+	site         *webWorld
+	scoring      scoringState
+	calibration  calibrationState
+	grading      gradingState
+	mockState    *mocksWorld
+	installState *installWorld
 }
 
 func newWorld() *world { return &world{} }
@@ -74,6 +75,7 @@ func (w *world) register(sc *godog.ScenarioContext) {
 	w.registerWeb(sc)
 	w.registerScoring(sc)
 	w.registerCalibration(sc)
+	w.registerInstall(sc)
 }
 
 func (w *world) setUp() error {

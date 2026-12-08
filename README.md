@@ -32,6 +32,24 @@ This works on a fresh clone with no secrets: the admin view and the judge stay d
 - **Docker socket:** compose mounts `/var/run/docker.sock` and adds the docker group (`DOCKER_GID`, which `make up` detects; compose defaults to 999) so agentmarkd can run graders. This grants root-equivalent access to the host. It is a workshop-only setup: run it on a dedicated VM, never on a shared machine.
 - **Without compose:** `make build`, then `AGENTMARK_PUBLIC_URL=http://localhost:8090 AGENTMARK_TASKS_DIR=./agentmark-tasks AGENTMARK_EXAMPLES_DIR=./examples/tasks ./bin/agentmarkd serve`. If neither task directory exists, the server refuses to start rather than deactivating tasks.
 
+## Install the CLI (participants)
+
+The organizer gives you a server URL and a join code. One line installs `agentmark` and joins:
+
+```sh
+curl -fsSL https://<server>/install.sh | sh -s <JOIN-CODE>
+```
+
+The script comes from your agentmark server with its URL and release version baked in. It picks the archive for your OS and CPU (linux or macOS, amd64 or arm64) from [GitHub Releases](https://github.com/Barney241/agentmark/releases), checks its SHA-256 against `checksums.txt`, installs to `~/.local/bin` (or `$AGENTMARK_BIN_DIR`), and runs `agentmark join`, which asks for your roster email on the terminal. Without a code, or without a terminal (CI), it prints the join command instead. If the install dir is not on your `PATH`, it prints the `export PATH=…` line to add.
+
+On Windows, download `agentmark_<version>_windows_amd64.zip` from the release and run `agentmark.exe join --server https://<server> <JOIN-CODE>`.
+
+`git` is required for `agentmark start`. If the server needs a newer CLI, every command says so; rerun the install line.
+
+## Releases
+
+Pushing a `v*` tag runs `.github/workflows/release.yml`: goreleaser publishes the CLI and server archives with `checksums.txt` to GitHub Releases, and the server image goes to `ghcr.io/barney241/agentmark` for linux/amd64 and linux/arm64. A local dry run is `goreleaser release --snapshot --clean` (output in `dist/`, gitignored).
+
 Contributor rules, layout and pre-PR checks: [AGENTS.md](AGENTS.md).
 
 ## Docs

@@ -131,6 +131,7 @@ type loopWorld struct {
 	notes        map[string]string
 	admin        *adminWorld
 	extraEnv     []string
+	listener     net.Listener
 	requestsMu   sync.Mutex
 	requests     map[string]int
 }
@@ -170,9 +171,12 @@ func (w *world) serve() error {
 	if err := w.sync(); err != nil {
 		return err
 	}
-	listener, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return err
+	listener := l.listener
+	if listener == nil {
+		var err error
+		if listener, err = net.Listen("tcp", "127.0.0.1:0"); err != nil {
+			return err
+		}
 	}
 	l.url = "http://" + listener.Addr().String()
 	l.server = &http.Server{Handler: l.count(w.app.Handler), ReadHeaderTimeout: 10 * time.Second}
@@ -263,7 +267,7 @@ func (w *world) adminDo(method, path string, body any) (apiResult, error) {
 		encoded = string(raw)
 	}
 	rec := w.app.Do(method, path, encoded, map[string]string{
-		"Content-Type": "application/json", "Origin": loopPublicURL, "Cookie": admin.CookieName + "=" + l.adminCookie, "X-Forwarded-For": defaultIP,
+		"Content-Type": "application/json", "Origin": w.env["AGENTMARK_PUBLIC_URL"], "Cookie": admin.CookieName + "=" + l.adminCookie, "X-Forwarded-For": defaultIP,
 	})
 	return apiResult{status: rec.Code, body: rec.Body.String()}, nil
 }
@@ -285,7 +289,7 @@ func (w *world) adminOK(method, path string, body any, out any) error {
 func (w *world) adminLogin(secret, name, ip string) error {
 	l := w.loop()
 	raw, _ := json.Marshal(map[string]string{"secret": secret, "name": name})
-	rec := w.app.Do(http.MethodPost, admin.LoginPath, string(raw), map[string]string{"Content-Type": "application/json", "Origin": loopPublicURL, "X-Forwarded-For": ip})
+	rec := w.app.Do(http.MethodPost, admin.LoginPath, string(raw), map[string]string{"Content-Type": "application/json", "Origin": w.env["AGENTMARK_PUBLIC_URL"], "X-Forwarded-For": ip})
 	l.previous, l.response = l.response, apiResult{status: rec.Code, body: rec.Body.String()}
 	for _, cookie := range rec.Result().Cookies() {
 		if cookie.Name == admin.CookieName && cookie.Value != "" {

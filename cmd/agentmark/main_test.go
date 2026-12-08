@@ -70,8 +70,13 @@ func TestVersionCommandChecksMinimumCLI(t *testing.T) {
 	t.Cleanup(func() { version = previous })
 
 	version = "v0.2.9"
-	if code, _, stderr := runCLI(t, "--server", server.URL, "version"); code == 0 || !strings.Contains(stderr, "older than the server's minimum 0.3.0") {
+	if code, _, stderr := runCLI(t, "--server", server.URL, "version"); code == 0 || !strings.Contains(stderr, "agentmark 0.2.9 is too old for this server; rerun the install command") {
 		t.Fatalf("old CLI: code=%d stderr=%q", code, stderr)
+	}
+	for _, args := range [][]string{{"--server", server.URL, "status"}, {"--server", server.URL, "start"}, {"--server", server.URL, "watch"}, {"join", "--server", server.URL, "--email", "ada@example.com", "BRNO-7K2Q"}} {
+		if code, _, stderr := runCLI(t, args...); code == 0 || !strings.Contains(stderr, "agentmark 0.2.9 is too old for this server; rerun the install command") {
+			t.Fatalf("%v: code=%d stderr=%q", args, code, stderr)
+		}
 	}
 	version = "v0.3.1"
 	if code, stdout, _ := runCLI(t, "--server", server.URL, "version"); code != 0 || !strings.Contains(stdout, "server v0.3.0") {
