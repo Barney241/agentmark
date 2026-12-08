@@ -1,6 +1,7 @@
 package grade
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/url"
 	"path"
@@ -54,11 +55,12 @@ var (
 	}
 	solutionLookupTerms = []*regexp.Regexp{
 		regexp.MustCompile(`(?i)` + regexp.QuoteMeta(SolutionLookupRepo)),
-		regexp.MustCompile(regexp.QuoteMeta(taskpack.SolutionFile)),
-		regexp.MustCompile(regexp.QuoteMeta(taskpack.OptimalFile)),
-		regexp.MustCompile(regexp.QuoteMeta(taskpack.RubricFile)),
-		regexp.MustCompile(`(^|[^A-Za-z0-9_])hidden/`),
+		packPathTerm(regexp.QuoteMeta(taskpack.SolutionFile)),
+		packPathTerm(regexp.QuoteMeta(taskpack.OptimalFile)),
+		packPathTerm(regexp.QuoteMeta(taskpack.RubricFile)),
+		packPathTerm(`hidden/`),
 	}
+	percentEscape       = regexp.MustCompile(`%[0-9A-Fa-f]{2}`)
 	testMainDeclaration = regexp.MustCompile(`^\s*func\s+TestMain\s*\(`)
 	initDeclaration     = regexp.MustCompile(`^\s*func\s+init\s*\(\s*\)`)
 	vitestSetupKey      = regexp.MustCompile(`\b(setupFiles|globalSetup)\b`)
@@ -312,7 +314,7 @@ func solutionLookups(trajectory *model.Trajectory) ([]string, []string) {
 		if event.Kind != model.EventToolCall {
 			continue
 		}
-		if found := lookupTerm(lookupHaystacks(string(event.Input))); found != "" {
+		if found := lookupTerm(lookupHaystacks(event.Input)); found != "" {
 			refs = append(refs, EventRef(event))
 			matches = append(matches, strings.TrimLeft(found, " \t\"'`/=:"))
 		}
@@ -320,17 +322,60 @@ func solutionLookups(trajectory *model.Trajectory) ([]string, []string) {
 	return refs, matches
 }
 
-func lookupHaystacks(input string) []string {
-	unescaped := strings.ReplaceAll(input, `\/`, "/")
-	haystacks := []string{unescaped}
-	for range 2 {
-		decoded, err := url.PathUnescape(haystacks[len(haystacks)-1])
-		if err != nil || decoded == haystacks[len(haystacks)-1] {
-			break
+func packPathTerm(pattern string) *regexp.Regexp {
+	return regexp.MustCompile(`(?i)(^|[^A-Za-z0-9_.-])` + pattern)
+}
+
+func lookupHaystacks(input []byte) []string {
+	var haystacks []string
+	for _, value := range jsonStrings(input) {
+		haystacks = append(haystacks, value)
+		for range 2 {
+			decoded := percentDecode(value)
+			if decoded == value {
+				break
+			}
+			haystacks = append(haystacks, decoded)
+			value = decoded
 		}
-		haystacks = append(haystacks, decoded)
 	}
 	return haystacks
+}
+
+func jsonStrings(input []byte) []string {
+	var decoded any
+	if err := json.Unmarshal(input, &decoded); err != nil {
+		return []string{string(input)}
+	}
+	var values []string
+	var walk func(any)
+	walk = func(node any) {
+		switch typed := node.(type) {
+		case string:
+			values = append(values, typed)
+		case []any:
+			for _, item := range typed {
+				walk(item)
+			}
+		case map[string]any:
+			for key, item := range typed {
+				values = append(values, key)
+				walk(item)
+			}
+		}
+	}
+	walk(decoded)
+	return values
+}
+
+func percentDecode(value string) string {
+	return percentEscape.ReplaceAllStringFunc(value, func(escape string) string {
+		decoded, err := url.PathUnescape(escape)
+		if err != nil {
+			return escape
+		}
+		return decoded
+	})
 }
 
 func lookupTerm(haystacks []string) string {
