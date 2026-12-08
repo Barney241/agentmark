@@ -522,6 +522,8 @@ func TestPurgeRemovesDeletedParticipantsAndExpiredSessionData(t *testing.T) {
 	p.drain()
 	participant, _ := p.app.FindRecordById("participants", mustRun(t, p.app, ada).GetString("participant"))
 	participant.Set("deleted", true)
+	participant.Set("name_key", "ada")
+	participant.Set("github_id", "ada-gh")
 	if err := p.app.Save(participant); err != nil {
 		t.Fatal(err)
 	}
@@ -536,6 +538,10 @@ func TestPurgeRemovesDeletedParticipantsAndExpiredSessionData(t *testing.T) {
 	}
 	if count, _ := p.app.CountRecords("submissions", dbx.HashExp{"assignment_task": ada.Id}); count != 0 {
 		t.Fatal("deleted participant's submission remains")
+	}
+	tombstone, err := p.app.FindRecordById("participants", participant.Id)
+	if err != nil || !tombstone.GetBool("deleted") || tombstone.GetString("display_name") != "" || tombstone.GetString("email") != "" || tombstone.GetString("github_id") != "" || tombstone.GetString("name_key") != "ada" {
+		t.Fatalf("tombstone should forget the name and email but keep the name key: %v %v", tombstone, err)
 	}
 	if row, _ := score.BoardRowOf(p.app, adaRun); row != nil {
 		t.Fatal("deleted participant's board row remains")

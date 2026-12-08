@@ -64,7 +64,7 @@ Feature: Privacy and redaction
   Scenario: Delete my data
     When Ada runs "agentmark delete" and types "DELETE"
     Then within 1 hour her devices, submissions, results, findings, report and leaderboard row are removed
-    And her roster row is tombstoned so a new join answers 409 "deleted"
+    And her roster row stays tombstoned without her name or email, so a new join with her email answers 404 "unknown_code"
     And her report URL returns 404
     And the CLI removes its local config
 

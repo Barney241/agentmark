@@ -28,7 +28,7 @@ func (w *world) registerPrivacyLoop(sc *godog.ScenarioContext) {
 	sc.Step(`^no transcript content is uploaded before the participant confirms the preview, except deltas from "agentmark watch", which require its own opt-in prompt$`, w.consentBeforeUpload)
 	sc.Step(`^Ada runs "agentmark delete" and types "DELETE"$`, w.adaDeletesHerData)
 	sc.Step(`^within 1 hour her devices, submissions, results, findings, report and leaderboard row are removed$`, w.dataRemovedWithinHour)
-	sc.Step(`^her roster row is tombstoned so a new join answers 409 "deleted"$`, w.rosterTombstoned)
+	sc.Step(`^her roster row stays tombstoned without her name or email, so a new join with her email answers 404 "unknown_code"$`, w.rosterTombstoned)
 	sc.Step(`^her report URL returns 404$`, w.reportGone)
 	sc.Step(`^the CLI removes its local config$`, w.localConfigRemoved)
 }
@@ -222,8 +222,11 @@ func (w *world) rosterTombstoned() error {
 	if err != nil || !participant.GetBool("deleted") {
 		return fmt.Errorf("roster row is not tombstoned")
 	}
+	if name, email := participant.GetString("display_name"), participant.GetString("email"); name != "" || email != "" {
+		return fmt.Errorf("tombstone still holds %q %q", name, email)
+	}
 	res := w.apiCall(http.MethodPost, "/api/am/join", "", defaultIP, map[string]string{"code": loopSessionCode, "email": "ada@example.com", "device_name": "new laptop"})
-	if res.status != http.StatusConflict || res.field("error") != "deleted" {
+	if res.status != http.StatusNotFound || res.field("error") != "unknown_code" {
 		return fmt.Errorf("join after delete: %d %s", res.status, res.body)
 	}
 	return nil

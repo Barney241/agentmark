@@ -39,7 +39,13 @@ function actions(p, reload) {
       notify(errorMessage(err), "bad");
     }
   }) }) : null;
-  return h("div", { class: "row-actions" }, approve, p.claimed && !p.deleted ? reset : null);
+  return h("div", { class: "row-actions" }, p.deleted ? null : approve, p.claimed && !p.deleted ? reset : null);
+}
+
+function participantName(p) {
+  if (!p.deleted) return h("span", null, p.display_name || "—");
+  if (!p.display_name) return h("span", { class: "muted" }, "Deleted participant");
+  return h("span", { class: "strike" }, p.display_name);
 }
 
 function importCard(reload) {
@@ -78,7 +84,7 @@ async function load() {
       rows: people,
       empty: emptyState({ title: "Nobody on the roster yet", text: "People who join with a name appear here. Paste a CSV below to pre-load names or emails." }),
       columns: [
-        { label: "Participant", render: (p) => h("div", { class: "cell-main" }, h("span", { class: p.deleted ? "strike" : null }, p.display_name || "—"), p.email ? h("span", { class: "muted" }, p.email) : null) },
+        { label: "Participant", render: (p) => h("div", { class: "cell-main" }, participantName(p), p.email ? h("span", { class: "muted" }, p.email) : null) },
         { label: "Joined", render: (p) => (p.claimed_at ? relTime(parsePBDate(p.claimed_at)) : h("span", { class: "muted" }, "not yet")) },
         { label: "Devices", render: (p) => devices(p, refresh) },
         { label: "Last seen", render: (p) => (p.last_seen ? relTime(parsePBDate(p.last_seen)) : h("span", { class: "muted" }, "—")) },
