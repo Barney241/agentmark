@@ -363,8 +363,6 @@ for each file with mtime >= window.start:
   head = parse first lines; meta = {provider, session_id, parent?, cwds, first_ts, last_ts}
          claude: cwd per line, isSidechain, agentId, sessionId; codex: session_meta.cwd, turn_context.cwd, source.subagent
   if [first_ts, last_ts] does not overlap window: skip
-  keep one file per (provider, session_id[, agent id for subagents]): the one with the most events, then the latest last_ts
-         (a copied backup profile like ~/.claude-old never counts a session twice)
   match = false
   for cwd in meta.cwds (distinct):
     roots_of(cwd) = cached `git -C cwd rev-list --max-parents=0 --all`   (works for worktrees and clones)
@@ -373,6 +371,9 @@ for each file with mtime >= window.start:
   if !match and file is a claude subagent and its parent session matched: match = true (method "parent")
   if !match and codex source.subagent.parent_thread_id is a matched session: match = true (method "parent")
   if match: attach file to the task with method
+among the files attached to one task, keep one per (provider, session_id[, agent id for subagents]): the one with the
+  most events, then the latest last_ts (a copied backup profile like ~/.claude-old never counts a session twice, while
+  the same session id in two task folders still counts for each task)
 ```
 
 The `submit` preview and `agentmark doctor` print the root folders that exist (`searched ~/.claude, ~/.claude-hub, ~/.codex`), so attendees can see their agent is covered; doctor also names `--transcripts` and `AGENTMARK_TRANSCRIPT_DIRS` for anything else.

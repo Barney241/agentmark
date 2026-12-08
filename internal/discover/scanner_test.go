@@ -378,3 +378,29 @@ func TestCopiedProfileCountsASessionOnce(t *testing.T) {
 		t.Fatalf("kept the shorter copy: %s", matches[0].Path)
 	}
 }
+
+func TestOneSessionIDInTwoTaskFoldersCountsForEachTask(t *testing.T) {
+	f := newFixture(t)
+	otherRepo := filepath.Join(filepath.Dir(f.repo), "orders-table")
+	otherRoot := tt.NewRepo(t, otherRepo, "orders-table")
+	claudeRoot := filepath.Join(f.home, ".claude")
+	claudeSession(t, claudeRoot, "S-replay", f.repo, "14:05", "14:20")
+	if err := tt.NewClaude("S-replay", otherRepo).
+		User(tt.At("14:05"), "work").
+		Assistant(tt.At("14:30"), "m-other", "claude-sonnet-5-5", tt.Usage(1, 0, 0, 0, 1, "standard"), tt.Text("ok")).
+		Write(tt.ClaudeMainPath(claudeRoot, "-other", "S-replay")); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.matchCount(t, "S-replay"); got != 1 {
+		t.Fatalf("login-rate-limit matched S-replay %d times", got)
+	}
+	other := f.query()
+	other.TaskID, other.RootCommit, other.TaskDir, other.TaskToken = "orders-table", otherRoot, otherRepo, "amt_Other1"
+	matches, err := f.scanner.Find(context.Background(), other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(matches) != 1 || matches[0].SessionID != "S-replay" {
+		t.Fatalf("orders-table matches = %+v", matches)
+	}
+}

@@ -297,11 +297,8 @@ func (s *Scanner) Find(ctx context.Context, q Query) ([]Match, error) {
 	}
 	target := q.target().ID
 	var matches []Match
-	for _, item := range all {
-		method, ok := item.methods[target]
-		if !ok {
-			continue
-		}
+	for _, item := range oneCopyPerSession(matchingTask(all, target)) {
+		method := item.methods[target]
 		tasks := make([]string, 0, len(item.methods))
 		for id := range item.methods {
 			tasks = append(tasks, id)
@@ -339,7 +336,6 @@ func (s *Scanner) scan(ctx context.Context, q Query) ([]*scanned, error) {
 		}
 		items = append(items, &scanned{candidate: c, session: session, methods: map[string]model.MatchMethod{}})
 	}
-	items = oneCopyPerSession(items)
 	tasks := q.tasks()
 	for _, item := range items {
 		for _, task := range tasks {
@@ -350,6 +346,16 @@ func (s *Scanner) scan(ctx context.Context, q Query) ([]*scanned, error) {
 	}
 	linkParents(items, tasks)
 	return items, nil
+}
+
+func matchingTask(items []*scanned, taskID string) []*scanned {
+	var matching []*scanned
+	for _, item := range items {
+		if _, ok := item.methods[taskID]; ok {
+			matching = append(matching, item)
+		}
+	}
+	return matching
 }
 
 func oneCopyPerSession(items []*scanned) []*scanned {
