@@ -2,6 +2,7 @@ import { h, $, meta, replace, icon } from "../lib/dom.js";
 import { money, score as fmtScore, clock, minutes, timeOfDay, plural } from "../lib/format.js";
 import { getJSON } from "../lib/live.js";
 import { initTheme, Connection, emptyState } from "../lib/ui.js";
+import { FOCUS_AFTER_PAIRING } from "../lib/pairing.js";
 
 initTheme();
 
@@ -50,8 +51,16 @@ function renderHeader(data) {
   replace(view.links, links);
 }
 
+function sessionClosed(session) {
+  return session.status === "closed" || session.status === "archived";
+}
+
+function timeIsUp(run) {
+  return run.status === "expired" || (run.status === "running" && Date.parse(run.deadline) <= serverNow());
+}
+
 function waitingText(session) {
-  if (session.status === "closed" || session.status === "archived") return "This session has closed.";
+  if (sessionClosed(session)) return "This session has closed.";
   if (session.status === "draft" || session.status === "stopped") return "Waiting for the organizer to open the session. Keep this page open.";
   return "When the organizer says go, run agentmark start in your terminal. Your tasks appear here.";
 }
@@ -79,6 +88,13 @@ function renderClock() {
     view.clockNote.textContent = `The clock starts at ${timeOfDay(starts)}`;
     return;
   }
+  if (run.status === "finished") {
+    view.clockLabel.textContent = "Finished";
+    view.clockValue.textContent = "Done";
+    view.clockValue.classList.remove("countdown-urgent");
+    view.clockNote.textContent = "Everything is submitted";
+    return;
+  }
   const left = deadline - now;
   const over = left <= 0 || run.status !== "running";
   view.clockLabel.textContent = over ? "Time is up" : "Time left";
@@ -89,27 +105,34 @@ function renderClock() {
 
 function nextStep(data) {
   if (!data.run) return waitingText(data.session);
-  if (data.run.setting_up) return "Setup time is not counted. Get your environment ready, then work through the tasks below.";
+  const scores = data.run.report_url ? "Scores appear here and in your report as grading finishes." : "Scores appear here as grading finishes.";
   const left = data.tasks.filter((t) => ACTIVE.has(t.status));
-  if (!left.length) return data.run.report_url ? "Everything is submitted. Scores appear here and in your report as grading finishes." : "Everything is submitted. Scores appear here as grading finishes.";
+  if (!left.length) return `Everything is submitted. ${scores}`;
+  if (sessionClosed(data.session)) return `This session has closed. Tasks you did not submit count as out of time. ${scores}`;
+  if (timeIsUp(data.run)) return `Time is up. Tasks you did not submit count as out of time. ${scores}`;
+  if (data.run.setting_up) return "Setup time is not counted. Get your environment ready, then work through the tasks below.";
   const working = left.find((t) => t.status === "started") || left[0];
   return `Next: task ${working.position}, ${working.title}. Run agentmark submit in its folder when you are done.`;
 }
 
 function briefLoader(task, body) {
-  let loaded = false;
+  let loading = false;
+  let shown = false;
   return async (event) => {
-    if (!event.target.open || loaded) return;
-    loaded = true;
-    replace(body, h("p", { class: "muted" }, "Loading the brief…"));
+    if (!event.target.open || loading) return;
+    loading = true;
+    if (!shown) replace(body, h("p", { class: "muted" }, "Loading the brief…"));
     try {
       const brief = await getJSON(`/api/am/web/tasks/${encodeURIComponent(task.assignment_task_id)}/brief`);
       replace(body,
         h("pre", { class: "pre pre-wrap me-brief" }, brief.brief || "This task has no written brief."),
         brief.update ? h("div", { class: "me-update" }, h("h4", null, `Update at ${timeOfDay(brief.updated_at)}`), h("pre", { class: "pre pre-wrap" }, brief.update)) : null);
+      shown = true;
     } catch (error) {
-      loaded = false;
+      shown = false;
       replace(body, h("p", { class: "muted" }, "We could not load the brief. Close and open this section to try again. It is also in TASK.md in the task folder."));
+    } finally {
+      loading = false;
     }
   };
 }
@@ -203,7 +226,8 @@ function render() {
   const data = state.data;
   renderHeader(data);
   renderTasks(data);
-  view.next.textContent = nextStep(data);
+  const next = nextStep(data);
+  if (view.next.textContent !== next) view.next.textContent = next;
   renderClock();
 }
 
@@ -242,5 +266,17 @@ function measureTopbar() {
   if (bar) document.documentElement.style.setProperty("--topbar-h", `${bar.offsetHeight}px`);
 }
 
+function focusAfterPairing() {
+  try {
+    if (!sessionStorage.getItem(FOCUS_AFTER_PAIRING)) return;
+    sessionStorage.removeItem(FOCUS_AFTER_PAIRING);
+  } catch (error) {
+    return;
+  }
+  const main = $("main");
+  if (main) main.focus();
+}
+
 measureTopbar();
+focusAfterPairing();
 window.addEventListener("resize", measureTopbar);
