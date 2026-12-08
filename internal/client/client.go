@@ -14,12 +14,15 @@ import (
 	"time"
 
 	"github.com/Barney241/agentmark/internal/model"
+	"github.com/Barney241/agentmark/internal/toolchain"
 )
 
 const (
 	CodeLinkRequired     = "link_required"
 	CodeNameTaken        = "name_taken"
 	CodeTrackRequired    = "track_required"
+	CodeNotOpen          = "not_open"
+	CodeNotStarted       = "not_started"
 	CodeAlreadySubmitted = "already_submitted"
 	CodeDeviceRevoked    = "device_revoked"
 	CodeUnauthorized     = "unauthorized"
@@ -28,7 +31,7 @@ const (
 	maxErrorBody         = 64 << 10
 )
 
-var ErrNotJoined = errors.New("not joined yet: run `agentmark join CODE` first")
+var ErrNotJoined = errors.New("not joined yet: run the command from the join page the organizer showed you, or `agentmark join --server URL CODE`")
 
 type APIError struct {
 	Status  int
@@ -87,13 +90,14 @@ type Participant struct {
 }
 
 type JoinResult struct {
-	DeviceToken   string         `json:"device_token"`
-	Participant   Participant    `json:"participant"`
-	Session       Session        `json:"session"`
-	LinkRequired  bool           `json:"-"`
-	Message       string         `json:"message"`
-	Paired        bool           `json:"paired"`
-	PairedBrowser *PairedBrowser `json:"paired_browser"`
+	DeviceToken   string                  `json:"device_token"`
+	Participant   Participant             `json:"participant"`
+	Session       Session                 `json:"session"`
+	Requirements  []toolchain.Requirement `json:"requirements"`
+	LinkRequired  bool                    `json:"-"`
+	Message       string                  `json:"message"`
+	Paired        bool                    `json:"paired"`
+	PairedBrowser *PairedBrowser          `json:"paired_browser"`
 }
 
 type PairedBrowser struct {
@@ -123,10 +127,11 @@ type RunSummary struct {
 }
 
 type SessionState struct {
-	Session     Session     `json:"session"`
-	Participant Participant `json:"participant"`
-	ServerNow   time.Time   `json:"server_now"`
-	Run         *RunSummary `json:"run"`
+	Session      Session                 `json:"session"`
+	Participant  Participant             `json:"participant"`
+	ServerNow    time.Time               `json:"server_now"`
+	Run          *RunSummary             `json:"run"`
+	Requirements []toolchain.Requirement `json:"requirements"`
 }
 
 type MCPInfo struct {
@@ -139,6 +144,8 @@ type StartTask struct {
 	AssignmentTaskID string   `json:"assignment_task_id"`
 	TaskID           string   `json:"task_id"`
 	Title            string   `json:"title"`
+	Tier             string   `json:"tier"`
+	Minutes          int      `json:"minutes"`
 	Area             string   `json:"area"`
 	Stack            []string `json:"stack"`
 	Position         int      `json:"position"`
@@ -162,10 +169,11 @@ type Run struct {
 }
 
 type StartResult struct {
-	Run       Run         `json:"run"`
-	ServerNow time.Time   `json:"server_now"`
-	Session   Session     `json:"session"`
-	Tasks     []StartTask `json:"tasks"`
+	Run          Run                     `json:"run"`
+	ServerNow    time.Time               `json:"server_now"`
+	Session      Session                 `json:"session"`
+	Tasks        []StartTask             `json:"tasks"`
+	Requirements []toolchain.Requirement `json:"requirements"`
 }
 
 func (r StartResult) SettingUp() bool { return r.Run.StartedAt.After(r.ServerNow) }
@@ -202,6 +210,7 @@ type Status struct {
 	Deadline  time.Time    `json:"deadline"`
 	SettingUp bool         `json:"setting_up"`
 	RunStatus string       `json:"run_status"`
+	ReportURL string       `json:"report_url"`
 	Tasks     []StatusTask `json:"tasks"`
 }
 
@@ -210,6 +219,16 @@ func (s Status) Remaining() time.Duration {
 		return left
 	}
 	return 0
+}
+
+func (s Status) Open() []StatusTask {
+	var open []StatusTask
+	for _, task := range s.Tasks {
+		if !task.Submitted() && task.Status != "expired" {
+			open = append(open, task)
+		}
+	}
+	return open
 }
 
 func (s Status) Task(assignmentID string) (StatusTask, bool) {

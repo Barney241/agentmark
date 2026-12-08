@@ -78,36 +78,119 @@ func (s *Scanner) env(key string) string {
 	return s.Getenv(key)
 }
 
-func (s *Scanner) candidates(q Query) []candidate {
-	start, end := q.window()
-	claudeRoot := s.env("CLAUDE_CONFIG_DIR")
-	if claudeRoot == "" {
-		claudeRoot = filepath.Join(s.Home, ".claude")
+type Root struct {
+	Provider string
+	Dir      string
+}
+
+func (s *Scanner) Roots(extra []string) []Root {
+	var roots []Root
+	for _, dir := range s.profileDirs("CLAUDE_CONFIG_DIR", ".claude", "projects") {
+		roots = append(roots, Root{Provider: transcript.ProviderClaude, Dir: dir})
 	}
-	codexRoot := s.env("CODEX_HOME")
-	if codexRoot == "" {
-		codexRoot = filepath.Join(s.Home, ".codex")
+	for _, dir := range s.profileDirs("CODEX_HOME", ".codex", "sessions") {
+		roots = append(roots, Root{Provider: transcript.ProviderCodex, Dir: dir})
 	}
-	var found []candidate
-	found = append(found, claudeFiles(claudeRoot)...)
-	found = append(found, codexFiles(codexRoot, start, end)...)
-	found = append(found, cursorFiles(filepath.Join(s.Home, ".cursor"))...)
-	extra := slices.Clone(q.ExtraRoots)
+	roots = append(roots, Root{Provider: transcript.ProviderCursor, Dir: filepath.Join(s.Home, ".cursor")})
+	extra = slices.Clone(extra)
 	extra = append(extra, filepath.SplitList(s.env(TranscriptDirsEnv))...)
 	for _, dir := range extra {
 		if dir != "" {
-			found = append(found, extraFiles(dir, start, end)...)
+			roots = append(roots, Root{Dir: dir})
+		}
+	}
+	return uniqueRoots(roots)
+}
+
+func (s *Scanner) profileDirs(envKey, name, marker string) []string {
+	var dirs []string
+	if configured := s.env(envKey); configured != "" {
+		dirs = append(dirs, configured)
+	}
+	entries, _ := os.ReadDir(s.Home)
+	for _, entry := range entries {
+		if entry.Name() != name && !strings.HasPrefix(entry.Name(), name+"-") {
+			continue
+		}
+		dir := filepath.Join(s.Home, entry.Name())
+		if isDir(filepath.Join(dir, marker)) {
+			dirs = append(dirs, dir)
+		}
+	}
+	return dirs
+}
+
+func uniqueRoots(roots []Root) []Root {
+	seen := map[string]bool{}
+	var unique []Root
+	for _, root := range roots {
+		abs := absolute(root.Dir)
+		key := root.Provider + "\x00" + resolved(abs)
+		if !seen[key] {
+			seen[key] = true
+			unique = append(unique, Root{Provider: root.Provider, Dir: abs})
+		}
+	}
+	return unique
+}
+
+func absolute(path string) string {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return path
+	}
+	return abs
+}
+
+func resolved(abs string) string {
+	if real, err := filepath.EvalSymlinks(abs); err == nil {
+		return real
+	}
+	return abs
+}
+
+func (s *Scanner) Present(extra []string) []string {
+	var dirs []string
+	for _, root := range s.Roots(extra) {
+		if isDir(root.Dir) && !slices.Contains(dirs, root.Dir) {
+			dirs = append(dirs, root.Dir)
+		}
+	}
+	return dirs
+}
+
+func (s *Scanner) Describe(dirs []string) string {
+	shown := make([]string, 0, len(dirs))
+	for _, dir := range dirs {
+		if rel, err := filepath.Rel(s.Home, dir); s.Home != "" && err == nil && !strings.HasPrefix(rel, "..") {
+			dir = filepath.Join("~", rel)
+		}
+		shown = append(shown, dir)
+	}
+	return strings.Join(shown, ", ")
+}
+
+func (s *Scanner) candidates(q Query) []candidate {
+	start, end := q.window()
+	var found []candidate
+	for _, root := range s.Roots(q.ExtraRoots) {
+		switch root.Provider {
+		case transcript.ProviderClaude:
+			found = append(found, claudeFiles(root.Dir)...)
+		case transcript.ProviderCodex:
+			found = append(found, codexFiles(root.Dir, start, end)...)
+		case transcript.ProviderCursor:
+			found = append(found, cursorFiles(root.Dir)...)
+		default:
+			found = append(found, extraFiles(root.Dir, start, end)...)
 		}
 	}
 	seen := map[string]bool{}
 	unique := found[:0]
 	for _, c := range found {
-		abs, err := filepath.Abs(c.path)
-		if err != nil {
-			abs = c.path
-		}
-		if !seen[abs] {
-			seen[abs] = true
+		abs := absolute(c.path)
+		if key := resolved(abs); !seen[key] {
+			seen[key] = true
 			unique = append(unique, candidate{path: abs, provider: c.provider})
 		}
 	}
@@ -214,11 +297,8 @@ func (s *Scanner) Find(ctx context.Context, q Query) ([]Match, error) {
 	}
 	target := q.target().ID
 	var matches []Match
-	for _, item := range all {
-		method, ok := item.methods[target]
-		if !ok {
-			continue
-		}
+	for _, item := range oneCopyPerSession(matchingTask(all, target)) {
+		method := item.methods[target]
 		tasks := make([]string, 0, len(item.methods))
 		for id := range item.methods {
 			tasks = append(tasks, id)
@@ -266,6 +346,59 @@ func (s *Scanner) scan(ctx context.Context, q Query) ([]*scanned, error) {
 	}
 	linkParents(items, tasks)
 	return items, nil
+}
+
+func matchingTask(items []*scanned, taskID string) []*scanned {
+	var matching []*scanned
+	for _, item := range items {
+		if _, ok := item.methods[taskID]; ok {
+			matching = append(matching, item)
+		}
+	}
+	return matching
+}
+
+func oneCopyPerSession(items []*scanned) []*scanned {
+	kept := map[string]int{}
+	var unique []*scanned
+	for _, item := range items {
+		key, ok := sessionKey(item.session)
+		if !ok {
+			unique = append(unique, item)
+			continue
+		}
+		index, seen := kept[key]
+		if !seen {
+			kept[key] = len(unique)
+			unique = append(unique, item)
+			continue
+		}
+		if moreComplete(item.session, unique[index].session) {
+			unique[index] = item
+		}
+	}
+	return unique
+}
+
+func sessionKey(session *transcript.Session) (string, bool) {
+	if session.SessionID == "" {
+		return "", false
+	}
+	key := session.Provider + "\x00" + session.SessionID
+	if session.Subagent {
+		if session.AgentID == "" {
+			return "", false
+		}
+		key += "\x00" + session.AgentID
+	}
+	return key, true
+}
+
+func moreComplete(candidate, current *transcript.Session) bool {
+	if len(candidate.Events) != len(current.Events) {
+		return len(candidate.Events) > len(current.Events)
+	}
+	return candidate.LastTS.After(current.LastTS)
 }
 
 func (s *Scanner) directMatch(ctx context.Context, session *transcript.Session, task TaskRef) (model.MatchMethod, bool) {

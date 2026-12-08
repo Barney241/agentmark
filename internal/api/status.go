@@ -39,6 +39,7 @@ type StatusResponse struct {
 	Deadline  time.Time    `json:"deadline"`
 	SettingUp bool         `json:"setting_up"`
 	RunStatus string       `json:"run_status"`
+	ReportURL string       `json:"report_url"`
 	Tasks     []StatusTask `json:"tasks"`
 }
 
@@ -66,6 +67,7 @@ func StatusOf(app core.App, run *core.Record) (StatusResponse, error) {
 		StartedAt: run.GetDateTime("started_at").Time(),
 		Deadline:  run.GetDateTime("deadline").Time(),
 		RunStatus: run.GetString("status"),
+		ReportURL: ReportURL(app, run.GetString("report"), ""),
 		Tasks:     []StatusTask{},
 	}
 	body.SettingUp = current.Before(body.StartedAt)

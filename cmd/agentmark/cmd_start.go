@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/Barney241/agentmark/internal/cliconfig"
 	"github.com/Barney241/agentmark/internal/client"
 	"github.com/Barney241/agentmark/internal/registry/clicmd"
 )
@@ -43,6 +44,7 @@ func runStart(ctx context.Context, env *clicmd.Env, args []string) error {
 	if err != nil {
 		return err
 	}
+	warnAboutTools(env, checkTools(ctx, hostSystem(), result.Requirements))
 	workspace := client.Workspace{Client: c, Base: base, Code: result.Session.Code}
 	materialized, err := workspace.Materialize(ctx, result.Tasks)
 	if err != nil {
@@ -63,16 +65,46 @@ func runStart(ctx context.Context, env *clicmd.Env, args []string) error {
 			return err
 		}
 	}
-	fmt.Fprintln(env.Stdout, deadlineLine(time.Now(), result))
-	if result.Run.ReportURL != "" {
-		fmt.Fprintf(env.Stdout, "Your report: %s\n", result.Run.ReportURL)
+	sessionDir, err := filepath.Abs(client.SessionDir(base, result.Session.Code))
+	if err != nil {
+		return err
 	}
+	rememberSessionDir(env, sessionDir)
+	startGuide := newStartGuide(time.Now(), result, sessionDir)
+	if err := startGuide.save(); err != nil {
+		fmt.Fprintln(env.Stderr, "warning: could not write "+startHereFile+":", err)
+	}
+	fmt.Fprint(env.Stdout, startGuide.terminal())
 	printBrowserLink(ctx, env, c)
 	return nil
 }
 
+func rememberSessionDir(env *clicmd.Env, sessionDir string) {
+	if env.Config.SessionDir == sessionDir {
+		return
+	}
+	env.Config.SessionDir = sessionDir
+	if err := cliconfig.Save(env.ConfigPath, env.Config); err != nil {
+		fmt.Fprintln(env.Stderr, "warning: could not remember the session folder:", err)
+	}
+}
+
+func warnAboutTools(env *clicmd.Env, check toolCheck) {
+	if len(check.problems()) == 0 {
+		fmt.Fprintln(env.Stdout, "Tools: everything this session needs is installed.")
+		return
+	}
+	fmt.Fprintln(env.Stdout, "warning: some tools this session needs are missing or too old, so task setup may fail:")
+	check.writeLines(env.Stdout)
+	check.writeFixes(env.Stdout)
+	fmt.Fprintln(env.Stdout, "\nContinuing anyway. After fixing, run `agentmark doctor`, then `agentmark start` again; it picks up where it left off.")
+}
+
 func startWithTrack(ctx context.Context, env *clicmd.Env, c *client.Client, track string) (client.StartResult, error) {
 	result, err := c.Start(ctx, track)
+	if client.IsCode(err, client.CodeNotOpen) {
+		return result, notOpenYet(err)
+	}
 	if !client.IsCode(err, client.CodeTrackRequired) {
 		return result, explain(err)
 	}
@@ -82,6 +114,14 @@ func startWithTrack(ctx context.Context, env *clicmd.Env, c *client.Client, trac
 	}
 	result, err = c.Start(ctx, answer)
 	return result, explain(err)
+}
+
+func notOpenYet(err error) error {
+	reason := "the session is not open"
+	if apiErr, ok := err.(*client.APIError); ok && apiErr.Message != "" {
+		reason = apiErr.Message
+	}
+	return fmt.Errorf("%s: wait for the organizer to say go, then run `agentmark start` again", reason)
 }
 
 func trackQuestion(err error) string {

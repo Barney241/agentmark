@@ -463,8 +463,14 @@ func (w *world) sameTasksAndDeadline(deadline string) error {
 		return fmt.Errorf("deadline %s", got)
 	}
 	entries, err := os.ReadDir(filepath.Join(w.loop().notes["machine-b"], "agentmark-"+loopSessionCode))
-	if err != nil || len(entries) != len(assignments) {
-		return fmt.Errorf("machine B has %d task dirs: %v", len(entries), err)
+	taskDirs := 0
+	for _, entry := range entries {
+		if entry.IsDir() {
+			taskDirs++
+		}
+	}
+	if err != nil || taskDirs != len(assignments) {
+		return fmt.Errorf("machine B has %d task dirs: %v", taskDirs, err)
 	}
 	return nil
 }

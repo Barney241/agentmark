@@ -149,7 +149,7 @@ func TestOpenPrintOnlyNeverLaunches(t *testing.T) {
 
 func TestOpenNeedsAJoinFirst(t *testing.T) {
 	code, _, stderr := runWithConfig(t, nil, "open")
-	if code == 0 || !strings.Contains(stderr, "agentmark join CODE") {
+	if code == 0 || !strings.Contains(stderr, "agentmark join --server URL CODE") {
 		t.Fatalf("code=%d stderr=%q", code, stderr)
 	}
 }

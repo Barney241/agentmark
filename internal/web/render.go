@@ -10,6 +10,7 @@ import (
 
 	"github.com/pocketbase/pocketbase/core"
 
+	"github.com/Barney241/agentmark/internal/guide"
 	"github.com/Barney241/agentmark/web"
 )
 
@@ -32,6 +33,8 @@ type Page struct {
 	Heading     string
 	Message     string
 	Viewer      *Viewer
+	Guide       []guide.Step
+	NextSteps   []guide.Line
 }
 
 var (

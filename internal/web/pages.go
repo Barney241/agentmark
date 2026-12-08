@@ -9,6 +9,7 @@ import (
 	"github.com/pocketbase/pocketbase/core"
 
 	"github.com/Barney241/agentmark/internal/config"
+	"github.com/Barney241/agentmark/internal/guide"
 	"github.com/Barney241/agentmark/internal/registry/routes"
 	"github.com/Barney241/agentmark/web"
 )
@@ -56,16 +57,18 @@ func landingPage(e *core.RequestEvent) error {
 }
 
 func joinPage(e *core.RequestEvent) error {
+	code := joinCodeFrom(e.Request.PathValue("code"))
 	return render(e, Page{
 		Template:    "join",
 		Title:       "Join a session · agentmark",
 		Description: "Enter your join code and name to get the one command that installs agentmark and joins you to the session.",
 		Section:     "join",
 		Meta: map[string]string{
-			"code":       joinCodeFrom(e.Request.PathValue("code")),
+			"code":       code,
 			"public-url": publicURL(e.App),
 		},
 		Scripts: []string{"/static/js/pages/join.js"},
+		Guide:   guide.Steps(code),
 	})
 }
 
@@ -138,6 +141,18 @@ type reportSummary struct {
 	} `json:"session"`
 }
 
+func sessionCodeOfRun(app core.App, runID string) string {
+	run, err := app.FindRecordById("runs", runID)
+	if err != nil {
+		return ""
+	}
+	session, err := app.FindRecordById("sessions", run.GetString("session"))
+	if err != nil {
+		return ""
+	}
+	return session.GetString("code")
+}
+
 func reportPage(e *core.RequestEvent) error {
 	slug := e.Request.PathValue("slug")
 	report, err := e.App.FindRecordById("reports", slug)
@@ -170,6 +185,7 @@ func reportPage(e *core.RequestEvent) error {
 		Meta:        meta,
 		Viewer:      viewer,
 		Scripts:     []string{"/static/js/pages/report.js"},
+		NextSteps:   guide.InProgress(sessionCodeOfRun(e.App, report.GetString("run"))),
 		OG: &OpenGraph{
 			Title:       fmt.Sprintf("%s scored %s · %s", summary.Participant, formatScore(summary.Total), summary.Session.Title),
 			Description: reportDescription(summary),

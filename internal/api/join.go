@@ -289,10 +289,15 @@ func (a joinAttempt) joined(session *core.Record, claim deviceClaim) error {
 	if err := Feed(e.App, session.Id, model.FeedJoined, displayName, "", displayName+" joined"); err != nil {
 		e.App.Logger().Warn("feed event failed", "error", err)
 	}
+	requirements, err := SessionRequirements(e.App, session)
+	if err != nil {
+		return e.InternalServerError("", err)
+	}
 	return e.JSON(http.StatusOK, map[string]any{
 		"device_token":   claim.token,
 		"participant":    ParticipantView{DisplayName: displayName, Track: claim.participant.GetString("track")},
 		"session":        sessionView(session),
+		"requirements":   requirements,
 		"paired":         browser != nil,
 		"paired_browser": browser,
 	})
@@ -439,10 +444,15 @@ func getSession(e *core.RequestEvent) error {
 	if err != nil {
 		return e.InternalServerError("", err)
 	}
+	requirements, err := SessionRequirements(e.App, session)
+	if err != nil {
+		return e.InternalServerError("", err)
+	}
 	body := map[string]any{
-		"session":     sessionView(session),
-		"participant": ParticipantView{DisplayName: participant.GetString("display_name"), Track: participant.GetString("track")},
-		"server_now":  now(),
+		"session":      sessionView(session),
+		"participant":  ParticipantView{DisplayName: participant.GetString("display_name"), Track: participant.GetString("track")},
+		"server_now":   now(),
+		"requirements": requirements,
 	}
 	if run, err := activeRun(e.App, session.Id, participant.Id); err == nil {
 		body["run"] = map[string]any{

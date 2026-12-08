@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"time"
 
@@ -23,10 +25,18 @@ func runStatus(ctx context.Context, env *clicmd.Env, _ []string) error {
 		return err
 	}
 	status, err := c.Status(ctx)
+	if client.IsCode(err, client.CodeNotStarted) {
+		return errors.New(notStartedYet)
+	}
 	if err != nil {
 		return explain(err)
 	}
 	writeStatus(env.Stdout, status, time.Now())
+	cwd, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	fmt.Fprintln(env.Stdout, nextAction(status, folderFinder(ctx, cwd, env.Config)))
 	return nil
 }
 

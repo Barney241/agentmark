@@ -34,7 +34,10 @@ Feature: Web design
   Scenario: Join page
     When I open "/join/brno-7k2q"
     Then the page carries the join code "BRNO-7K2Q" and the server's public URL for the join form
+    And it lists six numbered steps: get your tools ready, install and join, start when the organizer says go, work on each task with your agent, submit each task, see your result
+    And "GET /api/am/requirements" lists git, go, node and corepack with macOS and Linux install steps
     And once I enter my name it shows the one-line install command and the "agentmark join --name" command, each with a Copy button
+    And the tools step shows the session's list with a macOS or Linux switch that defaults to the browser's system
 
   Scenario: The join command quotes the name for the shell
     When I open "/join/BRNO-7K2Q" and enter the name "Mary O'Brien"

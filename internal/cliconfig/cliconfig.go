@@ -18,6 +18,7 @@ type Config struct {
 	DeviceToken string   `json:"device_token,omitempty"`
 	DeviceName  string   `json:"device_name,omitempty"`
 	SessionCode string   `json:"session_code,omitempty"`
+	SessionDir  string   `json:"session_dir,omitempty"`
 	RedactExtra []string `json:"redact_extra,omitempty"`
 }
 

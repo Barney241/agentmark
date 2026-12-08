@@ -31,6 +31,7 @@ Feature: Task registry
       | grade is "tests" and no [[runner]]       | no runner               |
       | a deps path is missing from the image    | missing deps path       |
       | repo/ contains a symlink                 | symlink in task         |
+      | requires lists "go>1.27"                 | invalid requires        |
 
   Scenario: Task with its own grading image
     Given "/tasks/table-a11y/Dockerfile" exists

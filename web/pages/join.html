@@ -1,29 +1,49 @@
 {{define "body"}}{{template "topbar" .}}
 <main id="main" class="container page join-page" tabindex="-1">
 <div class="page-head">
-<div><h1>Join a session</h1><p class="lede">Enter the join code from the organizer’s screen and the name you want on the leaderboard. You get one command to paste into your terminal.</p></div>
+<div><h1>Join a session</h1><p class="lede">Enter the join code from the organizer’s screen and the name you want on the leaderboard, then follow the steps below.</p></div>
 </div>
 <form class="card join-form" data-join-form novalidate>
 <div class="field">
 <label for="join-code">Join code</label>
-<input id="join-code" class="input input-mono input-code" name="code" placeholder="BRNO-7K2Q" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="16" aria-describedby="join-code-status">
+<input id="join-code" class="input input-mono input-code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="16" aria-describedby="join-code-status">
 <p id="join-code-status" class="join-status" data-code-status aria-live="polite"></p>
 </div>
 <div class="field">
 <label for="join-name">Your name</label>
-<input id="join-name" class="input" name="name" placeholder="Ada L." autocomplete="name" spellcheck="false" maxlength="40" aria-describedby="join-name-hint">
+<input id="join-name" class="input" name="name" autocomplete="name" spellcheck="false" maxlength="40" aria-describedby="join-name-hint">
 <p id="join-name-hint" class="field-hint" data-name-hint aria-live="polite">Shown on the public leaderboard, up to 40 characters. Add your surname initial if your first name is common.</p>
 </div>
 </form>
-<section class="card join-result" data-join-result aria-labelledby="join-result-title" hidden>
-<h2 id="join-result-title" class="join-title">Run this in your terminal</h2>
-<p class="join-text">It installs the agentmark CLI and joins you to the session. You do not need an account.</p>
+<ol class="guide" data-guide>
+{{range .Guide}}<li class="card guide-step" data-step="{{.Key}}">
+<h2 class="guide-title"><span class="guide-num" aria-hidden="true">{{.Number}}</span>{{.Title}}</h2>
+{{if eq .Key "tools"}}<div class="guide-body">
+<div class="guide-os" role="group" aria-label="Your system">
+<span class="guide-os-label">Your system</span>
+<div class="seg"><button type="button" data-os="macos" aria-pressed="true">macOS</button><button type="button" data-os="linux" aria-pressed="false">Linux</button></div>
+</div>
+<p class="join-text" data-requirements-intro>The tools agentmark tasks usually need:</p>
+<ul class="req-list" data-requirements aria-live="polite"></ul>
+{{range .Lines}}<p class="join-text">{{template "guide-line" .}}</p>
+{{end}}{{range .Commands}}{{template "guide-command" .}}
+{{end}}</div>
+{{else if eq .Key "join"}}<div class="guide-body">
+{{range .Lines}}<p class="join-text">{{template "guide-line" .}}</p>
+{{end}}<p class="join-text guide-wait" data-join-waiting>Enter the join code and your name above to get your command.</p>
+<div class="join-result" data-join-result hidden>
 <div class="codeline"><code data-install-command></code><button type="button" class="btn btn-primary btn-sm" data-copy-install>Copy</button></div>
 <p class="field-hint">macOS / Linux terminal</p>
 <p class="pair-wait" data-pair-status role="status" hidden></p>
 <p class="join-text">Already installed agentmark another way? Run this instead:</p>
 <div class="codeline"><code data-join-command></code><button type="button" class="btn btn-secondary btn-sm" data-copy-join>Copy</button></div>
-<p class="join-text">Then work with your usual agent: Claude Code, Codex, Cursor or any other setup.</p>
-</section>
+</div>
+</div>
+{{else}}<div class="guide-body">
+{{range .Lines}}<p class="join-text">{{template "guide-line" .}}</p>
+{{end}}{{range .Commands}}{{template "guide-command" .}}
+{{end}}</div>
+{{end}}</li>
+{{end}}</ol>
 </main>
 {{template "footer" .}}{{end}}
