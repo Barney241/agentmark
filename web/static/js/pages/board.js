@@ -3,6 +3,7 @@ import { money, score as fmtScore, relTime, plural } from "../lib/format.js";
 import { client, LiveView } from "../lib/live.js";
 import { initTheme, emptyState, errorState, flip, statusPill, noteItem, bindCopy } from "../lib/ui.js";
 import { histogram } from "../lib/charts.js";
+import { isViewerRow } from "../lib/viewer.js";
 import { loadBoardMeta, loadBoard, subscribeBoard, sortRows, taskState, rowSignal, feedSentence, feedDot, eventTime, countdownText, remaining, publicBase, joinURL, withoutScheme, liveSpend, spendLabel } from "../lib/session.js";
 
 initTheme();
@@ -89,7 +90,7 @@ function renderStats() {
 }
 
 function rowLabel(row, spend) {
-  return `Rank ${row.rank || "unranked"}, ${row.display_name}, total ${fmtScore(row.total)}${spendLabel(spend)}`;
+  return `Rank ${row.rank || "unranked"}, ${row.display_name}${isViewerRow(row) ? " (you)" : ""}, total ${fmtScore(row.total)}${spendLabel(spend)}`;
 }
 
 function summaryCells(row, spend) {
@@ -99,7 +100,7 @@ function summaryCells(row, spend) {
   const costText = spend.unpriced ? "Not priced" : spend.cost ? money(spend.cost) : "—";
   return [
     h("span", { class: `rank num rank-${rank}` }, rank ? String(rank) : "–"),
-    h("span", { class: "who" }, h("span", { class: "who-name" }, row.display_name)),
+    h("span", { class: "who" }, h("span", { class: "who-name" }, row.display_name), isViewerRow(row) ? h("span", { class: "you-tag" }, "You") : null),
     h("span", { class: `status st-${signal.key}` }, signal.label),
     h("span", { class: ["total", "num", scored ? "" : "total-none"] }, scored ? fmtScore(row.total || 0) : "—"),
     h("span", { class: "cost" },
@@ -162,6 +163,7 @@ function applyOpen(el, open) {
 function updateRow(el, row) {
   const spend = liveSpend(row);
   el.setAttribute("aria-label", rowLabel(row, spend));
+  el.classList.toggle("is-you", isViewerRow(row));
   replace(el._parts.main, summaryCells(row, spend));
   replace(el._parts.report, row.report_id ? h("a", { href: `/r/${encodeURIComponent(row.report_id)}`, "aria-label": `Report for ${row.display_name}`, "data-focus": "report" }, "Report") : null);
   replace(el._parts.detail, detailContent(row, spend));
