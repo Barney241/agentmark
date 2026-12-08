@@ -1,0 +1,15 @@
+{
+  "total": 37.5,
+  "scores": {
+    "context_use": 5,
+    "correctness": 45,
+    "efficiency": 7.5,
+    "process": 0,
+    "quality": 0,
+    "total": 37.5
+  },
+  "tests": {
+    "passed": 5,
+    "total": 5
+  }
+}

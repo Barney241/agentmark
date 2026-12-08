@@ -1,0 +1,73 @@
+diff --git a/server.go b/server.go
+index abccffca90490b0af4dee406c7b54d2a7303340b..d43ca2fbd25a97c1034a89f644b95d0faaf67f54 100644
+--- a/server.go
++++ b/server.go
+@@ -3,14 +3,28 @@ package helloapi
+ import (
+ 	"encoding/json"
+ 	"net/http"
++	"strings"
+ )
+ 
+ func NewHandler() http.Handler {
+ 	mux := http.NewServeMux()
+ 	mux.HandleFunc("GET /health", health)
++	mux.HandleFunc("GET /greet", greet)
++	mux.HandleFunc("/greet", func(w http.ResponseWriter, _ *http.Request) {
++		writeJSON(w, http.StatusMethodNotAllowed, map[string]string{"error": "method not allowed"})
++	})
+ 	return mux
+ }
+ 
++func greet(w http.ResponseWriter, r *http.Request) {
++	name := strings.TrimSpace(r.URL.Query().Get("name"))
++	if name == "" {
++		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "name is required"})
++		return
++	}
++	writeJSON(w, http.StatusOK, map[string]string{"message": "hello, " + name})
++}
++
+ func health(w http.ResponseWriter, _ *http.Request) {
+ 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+ }
+diff --git a/server_test.go b/server_test.go
+index 76c249c18fa892e08efe56e3322093232266981c..dd225af7311d068a479f3e57bc9de50c7224891a 100644
+--- a/server_test.go
++++ b/server_test.go
+@@ -3,6 +3,7 @@ package helloapi
+ import (
+ 	"net/http"
+ 	"net/http/httptest"
++	"strings"
+ 	"testing"
+ )
+ 
+@@ -13,3 +14,27 @@ func TestHealth(t *testing.T) {
+ 		t.Fatalf("status = %d", rec.Code)
+ 	}
+ }
++
++func TestGreet(t *testing.T) {
++	cases := []struct {
++		method, url string
++		code        int
++		body        string
++	}{
++		{"GET", "/greet?name=Ada", 200, `{"message":"hello, Ada"}`},
++		{"GET", "/greet?name=%20Ada%20", 200, `{"message":"hello, Ada"}`},
++		{"GET", "/greet", 400, `{"error":"name is required"}`},
++		{"GET", "/greet?name=%20%20", 400, `{"error":"name is required"}`},
++		{"POST", "/greet?name=Ada", 405, ""},
++	}
++	for _, c := range cases {
++		rec := httptest.NewRecorder()
++		NewHandler().ServeHTTP(rec, httptest.NewRequest(c.method, c.url, nil))
++		if rec.Code != c.code {
++			t.Errorf("%s %s: status = %d", c.method, c.url, rec.Code)
++		}
++		if c.body != "" && strings.TrimSpace(rec.Body.String()) != c.body {
++			t.Errorf("%s %s: body = %q", c.method, c.url, rec.Body.String())
++		}
++	}
++}
