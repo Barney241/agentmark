@@ -18,10 +18,10 @@ fmt:
 	gofmt -w .
 
 acceptance:
-	go test -count=1 -run TestFeatures -v ./test/acceptance
+	go test -count=1 -timeout 30m -run TestFeatures -v ./test/acceptance
 
 acceptance-docker:
-	AGENTMARK_ACCEPTANCE_DOCKER=1 go test -count=1 -run TestFeatures -v ./test/acceptance
+	AGENTMARK_ACCEPTANCE_DOCKER=1 go test -count=1 -timeout 30m -run TestFeatures -v ./test/acceptance
 
 e2e:
 	AGENTMARK_E2E=1 go test -count=1 -timeout 30m -run TestEndToEnd -v ./e2e
