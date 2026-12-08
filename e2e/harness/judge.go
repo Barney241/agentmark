@@ -126,5 +126,8 @@ func briefMarker(path string) (string, error) {
 			return line, nil
 		}
 	}
+	if err := scanner.Err(); err != nil {
+		return "", err
+	}
 	return "", fmt.Errorf("%s is empty", path)
 }
