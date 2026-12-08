@@ -39,6 +39,7 @@ type world struct {
 	loopState    *loopWorld
 	site         *webWorld
 	scoring      scoringState
+	peers        peerState
 	calibration  calibrationState
 	grading      gradingState
 	mockState    *mocksWorld
@@ -61,10 +62,12 @@ func (w *world) register(sc *godog.ScenarioContext) {
 	w.registerGrading(sc)
 	w.registerSandbox(sc)
 	w.registerTaskRegistry(sc)
+	w.registerTaskImages(sc)
 	w.registerTranscripts(sc)
 	w.registerCost(sc)
 	w.registerPrivacy(sc)
 	w.registerAdmin(sc)
+	w.registerAdminTasks(sc)
 	w.registerSubmission(sc)
 	w.registerIdentity(sc)
 	w.registerSessions(sc)
@@ -74,6 +77,7 @@ func (w *world) register(sc *godog.ScenarioContext) {
 	w.registerPrivacyLoop(sc)
 	w.registerWeb(sc)
 	w.registerScoring(sc)
+	w.registerScoringPeers(sc)
 	w.registerCalibration(sc)
 	w.registerInstall(sc)
 }

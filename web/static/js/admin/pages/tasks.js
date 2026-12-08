@@ -39,7 +39,8 @@ async function sync(ev) {
     try {
       const res = await post("/tasks/sync");
       const count = (key) => (res[key] || []).length;
-      notify(`Synced: ${count("added")} added, ${count("updated")} updated, ${count("deactivated")} deactivated`);
+      kept = (res.rejected || []).filter((r) => r.kept);
+      notify(`Synced: ${count("added")} added, ${count("updated")} updated, ${count("deactivated")} deactivated${kept.length ? `, ${kept.length} kept on the last good version` : ""}`, kept.length ? "bad" : "");
       load();
     } catch (err) {
       notify(errorMessage(err), "bad");
@@ -47,12 +48,20 @@ async function sync(ev) {
   });
 }
 
+let kept = [];
+
+function keptNote() {
+  if (!kept.length) return null;
+  return h("div", { class: "note", role: "status" }, icon("info"),
+    h("ul", { class: "plain-list" }, kept.map((r) => h("li", null, h("span", { class: "mono" }, r.task_id), ` kept on its last good version: ${(r.reasons || []).join("; ")}. Fix the image and sync again.`))));
+}
+
 page.setActions(button("Sync from pack", { kind: "primary", icon: "refresh", onClick: sync }));
 
 async function load() {
   try {
     const tasks = listOf(await get("/tasks"), "tasks");
-    page.render(table({
+    page.render(keptNote(), table({
       caption: "Task registry",
       rows: tasks,
       empty: emptyState({ title: "No tasks loaded", text: "Clone the task pack next to the server and sync. The example task loads on its own.", action: button("Sync from pack", { kind: "primary", icon: "refresh", onClick: sync }) }),
@@ -62,10 +71,10 @@ async function load() {
         { label: "Area", render: (t) => h("div", { class: "cell-main" }, t.area, h("span", { class: "muted small" }, (t.stack || []).join(", "))) },
         { label: "Time box", num: true, render: (t) => minutes(t.minutes) },
         { label: "Calibration", render: calibration },
-        { label: "Active", render: (t) => flagToggle(t, "active", "Active") },
+        { label: "Active", render: (t) => (t.available ? flagToggle(t, "active", "Active") : h("span", { class: "muted small" }, "Unavailable: fix it in the pack and sync")) },
         { label: "Public card", render: (t) => flagToggle(t, "public", "Public") },
       ],
-    }), h("p", { class: "table-foot muted small" }, icon("info"), "Inactive tasks are never assigned. Public tasks get a card on /tasks."));
+    }), h("p", { class: "table-foot muted small" }, icon("info"), "Inactive tasks are never assigned, and a sync never re-enables a task you turned off. Public tasks get a card on /tasks."));
   } catch (err) {
     page.fail(err, load);
   }

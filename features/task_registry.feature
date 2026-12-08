@@ -37,6 +37,14 @@ Feature: Task registry
     When tasks are synced
     Then image "agentmark-task/table-a11y:<hash12>" is built and recorded as the task image
 
+  Scenario: A transient image failure keeps the last good task
+    Given "login-rate-limit" was synced while its image was available
+    And a new task "fresh-task" is added to the pack
+    When its repo/ changes and Docker is unreachable while the images are checked during a sync
+    Then "login-rate-limit" stays active on its last good content hash
+    And the sync result lists it with reason "task image unavailable" and kept true
+    And "fresh-task" is not added
+
   Scenario: Task removed from disk
     Given task "old-task" is referenced by past runs
     When it is deleted from the task pack and tasks are synced

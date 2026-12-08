@@ -32,6 +32,10 @@ func startWorker(app core.App) error {
 		w.Stop()
 		return e.Next()
 	})
+	app.OnBootstrapClear().BindFunc(func(e *core.BootstrapEvent) error {
+		w.Stop()
+		return e.Next()
+	})
 	w.Start()
 	return nil
 }

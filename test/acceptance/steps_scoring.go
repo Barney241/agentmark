@@ -54,7 +54,7 @@ func (w *world) registerScoring(sc *godog.ScenarioContext) {
 	sc.Step(`^component sum 91 and a confirmed judge injection$`, s.injectionOn91)
 	sc.Step(`^the total is 0 and the badge is shown$`, s.zeroWithBadge(score.BadgeJudgeInjection))
 	sc.Step(`^component sum 91 with correctness 45 and a confirmed test_tamper$`, s.tamperOn91)
-	sc.Step(`^correctness is 0, the total is (\d+) and badge "([^"]*)" is shown$`, s.tamperZeroesCorrectness)
+	sc.Step(`^correctness and efficiency are 0, the total is (\d+) and badge "([^"]*)" is shown$`, s.tamperZeroesCorrectness)
 
 	sc.Step(`^no transcript matched Ada's task at all$`, s.noTranscript)
 	sc.Step(`^process and efficiency are 0 and finding "([^"]*)" is shown$`, s.processAndEfficiencyZero)
@@ -363,8 +363,8 @@ func (s *scoringState) tamperOn91() error {
 }
 
 func (s *scoringState) tamperZeroesCorrectness(total float64, badge string) error {
-	if s.computed.Scores.Correctness != 0 {
-		return fmt.Errorf("correctness %.1f", s.computed.Scores.Correctness)
+	if s.computed.Scores.Correctness != 0 || s.computed.Scores.Efficiency != 0 {
+		return fmt.Errorf("correctness %.1f, efficiency %.1f", s.computed.Scores.Correctness, s.computed.Scores.Efficiency)
 	}
 	return s.zeroWithBadgeAndTotal(total, badge)
 }

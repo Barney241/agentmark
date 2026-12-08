@@ -76,9 +76,13 @@ Feature: Scoring
     Given one of Ada's agents on the task is a Cursor agent without usage data
     Then cost_pts is 5 with flag "cost_incomplete" and time_pts is computed normally
 
-  Scenario: Confirmed test tamper zeroes correctness
+  Scenario: Confirmed test tamper zeroes correctness and efficiency
     Given component sum 91 with correctness 45 and a confirmed test_tamper
-    Then correctness is 0, the total is 46 and badge "test_tamper" is shown
+    Then correctness and efficiency are 0, the total is 36 and badge "test_tamper" is shown
+
+  Scenario: Confirmed manipulation never sets the session median
+    Given 4 submissions of the task pass the gate, one with a confirmed test_tamper and one with a confirmed judge injection
+    Then only the 2 clean ones count as peers, too few for a session median
 
   Scenario: Session total and ties
     Given Ada's task totals are 89.9, 64.0 and 0 (expired)
