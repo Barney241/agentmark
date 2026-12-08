@@ -75,7 +75,9 @@ Feature: Install and onboarding
     When I run "agentmark start"
     Then it exits non-zero with "git is required" and makes no server call that starts the clock
 
-  @later
-  Scenario: npm wrapper
-    When I run "npx agentmark join BRNO-7K2Q"
-    Then the matching release binary is downloaded and run
+  Scenario: npx downloads, verifies and runs the matching release binary
+    Given Node.js is installed
+    When I run "npx @barney241/agentmark join --server https://am.example.com BRNO-7K2Q"
+    Then the archive for this machine is downloaded and its SHA-256 matches checksums.txt
+    And the binary is cached under the user cache directory and nothing is installed to "~/.local/bin"
+    And "agentmark join --server https://am.example.com BRNO-7K2Q" starts and asks for my roster email on the terminal

@@ -2,7 +2,7 @@
 
 ## Ground rules
 
-- **Go only.** Server, CLI, tests, tooling and fixtures are Go. Makefile targets may only call `go` (plus `docker`/`docker compose` for the image). No shell, Python or Node scripts. The one exception is `scripts/install.sh`, the POSIX sh installer the server serves at `/install.sh`; it must stay `shellcheck`-clean.
+- **Go only.** Server, CLI, tests, tooling and fixtures are Go. Makefile targets may only call `go` (plus `docker`/`docker compose` for the image). No shell, Python or Node scripts. The exceptions are `scripts/install.sh`, the POSIX sh installer the server serves at `/install.sh`, which must stay `shellcheck`-clean; `npm/`, the zero-dependency Node wrapper published as `@barney241/agentmark` and tested with `node --test`; and `flake.nix`.
 - **No code comments.** Name things so the code reads on its own. Extract a function or type rather than explain one.
 - **The spec is the source of truth.** `docs/architecture.md` and `features/*.feature` describe the behaviour. When you change a behaviour, update its feature file and the architecture doc in the same PR. Never change code to contradict the spec silently.
 - **The private task pack is never committed.** Real tasks live in the private repo `agentmark-tasks`, cloned to `./agentmark-tasks` (gitignored, excluded from the docker build context). The only task folder in this repo is `examples/tasks/hello-api`; CI and the image build both fail if another one appears.
@@ -27,6 +27,8 @@
 | `migrations` | PocketBase Go migrations for every collection |
 | `internal/install` | `GET /install.sh`: renders `scripts/install.sh` with the server URL and release |
 | `scripts` | `install.sh` template and its `embed.go` |
+| `npm` | `@barney241/agentmark`: downloads, verifies, caches and runs the release binary (`node --test` in `npm/`) |
+| `flake.nix` | Nix flake: `agentmark`, `agentmarkd`, `nix run`, `nix develop`; bump `vendorHash` when `go.mod` changes |
 | `internal/web` | page routes, security headers, board meta; `devseed` and `devfixtures` build only with `-tags dev` |
 | `web` | embedded static pages, CSS, ES modules, vendored PocketBase SDK |
 | `taskpack` | public package: task.toml format, loading, validation, hashing, scorer/validator interfaces |

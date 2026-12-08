@@ -80,3 +80,31 @@ jobs:
           ./bin/agentmark --version
       - name: docker build
         run: docker build --build-arg VERSION=ci-${{ github.sha }} -t agentmark:ci .
+
+  nix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: cachix/install-nix-action@v32.1.0
+      - name: nix build (fails when go.mod changes without a new vendorHash)
+        run: |
+          nix build --print-build-logs .#default .#agentmarkd
+          ./result/bin/agentmark --version
+          ./result-1/bin/agentmarkd --version
+
+  npm:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        node: ["18", "24"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+      - name: npm wrapper tests (fake release server)
+        working-directory: npm
+        run: node --test
