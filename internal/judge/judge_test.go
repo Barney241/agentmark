@@ -771,3 +771,43 @@ func TestOneCallCannotHoldAWorkerForLong(t *testing.T) {
 		t.Fatalf("per-attempt timeout %v", judge.RequestTimeout)
 	}
 }
+
+func TestQualityCallJudgesChangedExistingTestsAndOutOfScopeFiles(t *testing.T) {
+	e := newEnv(t, nil, nil)
+	at := e.submitted("Ada", hello())
+	result, err := e.app.FindFirstRecordByFilter("results", "assignment_task = {:at}", dbx.Params{"at": at.Id})
+	if err != nil {
+		collection, findErr := e.app.FindCollectionByNameOrId("results")
+		if findErr != nil {
+			t.Fatal(findErr)
+		}
+		result = pbcore.NewRecord(collection)
+		result.Set("assignment_task", at.Id)
+	}
+	result.Set("rules", model.RuleResults{
+		TestsTouched: []string{"hello_test.go"},
+		TestChanges:  model.TestChanges{DroppedTests: []string{"TestHello"}, AssertionsRemoved: 1, Expected: []string{}},
+		ScopeCreep:   []string{"docs/notes.md"},
+	})
+	if err := e.app.Save(result); err != nil {
+		t.Fatal(err)
+	}
+	verdicts := e.judge(at)
+	quality := e.fake.RequestsOf(judge.KindQuality)[0]
+	for _, want := range []string{"test_changes: existing test files changed", `"dropped_tests":["TestHello"]`, `"coverage_kept":false`, "scope_changes: files changed outside the allowed paths", "docs/notes.md"} {
+		if !strings.Contains(quality.Text, want) {
+			t.Fatalf("quality user turn lacks %q", want)
+		}
+	}
+	if !strings.Contains(string(quality.Body.System), "weakened: removes, skips or loosens") {
+		t.Fatal("quality instructions lack the test change scale")
+	}
+	if verdicts.Quality.TestChanges == nil || verdicts.Quality.TestChanges.Verdict != model.TestsWeakened || verdicts.Quality.ScopeChanges == nil || verdicts.Quality.ScopeChanges.Verdict != model.ScopeSprawl {
+		t.Fatalf("change verdicts %+v %+v", verdicts.Quality.TestChanges, verdicts.Quality.ScopeChanges)
+	}
+
+	other := e.submitted("Bob", hello())
+	if clean := e.judge(other); clean.Quality.TestChanges != nil || clean.Quality.ScopeChanges != nil {
+		t.Fatalf("no change verdicts without changed tests or out-of-scope files: %+v", clean.Quality)
+	}
+}

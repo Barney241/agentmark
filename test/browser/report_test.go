@@ -50,3 +50,35 @@ func TestReportLeadsTheSetupFeedbackWithASummary(t *testing.T) {
 		t.Fatalf("per-task notes must sit in a closed disclosure: %+v", section)
 	}
 }
+
+type testChangeNote struct {
+	Verdict string `json:"verdict"`
+	Label   string `json:"label"`
+	Reason  string `json:"reason"`
+}
+
+const readTestChangeNote = `(() => {
+  const note = document.querySelector("[data-test-changes]");
+  return note ? { verdict: note.dataset.testChanges, label: note.querySelector(".badge").textContent, reason: note.querySelector(".change-reason").textContent } : { verdict: "", label: "", reason: "" };
+})()`
+
+func TestReportShowsTheJudgesReadOfChangedExistingTests(t *testing.T) {
+	s := startSite(t)
+	ctx := newBrowser(t)
+	limited, cancel := context.WithTimeout(ctx, 20*time.Second)
+	defer cancel()
+	if err := chromedp.Do(limited,
+		viewport(1280, 900, false),
+		chromedp.Navigate(s.server.URL+"/r/"+devseed.AdaReportSlug),
+		chromedp.WaitReady(`[data-test-changes]`),
+	); err != nil {
+		t.Fatal(err)
+	}
+	note, err := chromedp.Run(ctx, chromedp.Evaluate[testChangeNote](readTestChangeNote))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if note.Verdict != "improved" || note.Label != "Improved" || !strings.Contains(note.Reason, "fake clock") {
+		t.Fatalf("test change note %+v", note)
+	}
+}

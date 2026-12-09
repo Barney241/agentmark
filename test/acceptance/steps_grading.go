@@ -51,6 +51,7 @@ type gradingState struct {
 	pendingSandbox string
 	probe          *budgetProbe
 	chatty         *grade.Graded
+	scopeVerdict   string
 }
 
 func (w *world) registerGrading(sc *godog.ScenarioContext) {
@@ -103,7 +104,12 @@ func (w *world) registerGrading(sc *godog.ScenarioContext) {
 
 	sc.Step(`^Ada changed existing lines in "([^"]*)" that exists in the root commit$`, g.modifiedRootTest)
 	sc.Step(`^Ada only added lines to "([^"]*)" that exists in the root commit$`, g.extendedRootTest)
-	sc.Step(`^penalty tests_touched −20 is applied with the file listed$`, g.testsTouchedPenalty)
+	sc.Step(`^Ada deleted the existing test "([^"]*)" from "([^"]*)" that exists in the root commit$`, g.deletedRootTest)
+	sc.Step(`^the existing tests in "([^"]*)" (kept|lost) their coverage$`, g.testCoverage)
+	sc.Step(`^the judge's "([^"]*)" verdict on the test changes scores ([−+]?\d+)$`, g.testVerdictScores)
+	sc.Step(`^the task expects changes to "([^"]*)" and Ada changed existing lines in it$`, g.expectedTestChange)
+	sc.Step(`^the judge calls the out-of-scope changes "([^"]*)"$`, g.judgeScopeVerdict)
+	sc.Step(`^no scope_creep penalty applies$`, g.noScopePenalty)
 	sc.Step(`^Ada added "([^"]*)"$`, g.addedTestFile)
 	sc.Step(`^no tests_touched penalty applies$`, g.noTestsTouched)
 
@@ -609,6 +615,18 @@ func modifyDiff(path string, lines ...string) string {
 	return body.String()
 }
 
+func rewriteDiff(path string, removed, added []string) string {
+	var body strings.Builder
+	fmt.Fprintf(&body, "diff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n@@ -1,%d +1,%d @@\n package auth\n", path, path, path, path, len(removed)+1, len(added)+1)
+	for _, line := range removed {
+		body.WriteString("-" + line + "\n")
+	}
+	for _, line := range added {
+		body.WriteString("+" + line + "\n")
+	}
+	return body.String()
+}
+
 func appendDiff(path string, lines ...string) string {
 	var body strings.Builder
 	fmt.Fprintf(&body, "diff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n@@ -1,1 +1,%d @@\n package auth\n", path, path, path, path, len(lines)+1)
@@ -719,18 +737,67 @@ func (g *gradingState) extendedRootTest(path string) error {
 	return g.evaluate(appendDiff(path, "", "func TestLockout(t *testing.T) {}"))
 }
 
-func (g *gradingState) testsTouchedPenalty() error {
-	if len(g.rules.TestsTouched) != 1 || g.rules.TestsTouched[0] != g.diffPath() {
+func (g *gradingState) deletedRootTest(name, path string) error {
+	return g.evaluate(rewriteDiff(path, []string{"func " + name + "(t *testing.T) {", "\tif got != want {", "\t\tt.Fatalf(\"got %v\", got)", "\t}", "}"}, nil))
+}
+
+func (g *gradingState) testCoverage(path, outcome string) error {
+	if !slices.Contains(g.rules.TestsTouched, path) {
 		return fmt.Errorf("tests touched %v", g.rules.TestsTouched)
+	}
+	if kept := g.rules.TestChanges.CoverageKept(); kept != (outcome == "kept") {
+		return fmt.Errorf("coverage kept %v, facts %+v", kept, g.rules.TestChanges)
+	}
+	return nil
+}
+
+func (g *gradingState) testVerdictScores(verdict, raw string) error {
+	want, err := strconv.ParseFloat(strings.NewReplacer("−", "-", "+", "").Replace(raw), 64)
+	if err != nil {
+		return err
 	}
 	in := workedExampleInputs()
 	in.TestsTouched = len(g.rules.TestsTouched) > 0
+	in.TestsCoverageKept = g.rules.TestChanges.CoverageKept()
+	in.TestsVerdict = verdict
+	got := 0.0
 	for _, penalty := range score.Compute(in).Scores.Penalties {
-		if penalty.Kind == score.PenaltyTestsTouched && penalty.Points == score.TestsTouchedPoints {
-			return nil
+		if penalty.Kind == score.PenaltyTestsTouched || penalty.Kind == score.BonusTestsImproved {
+			got += penalty.Points
 		}
 	}
-	return fmt.Errorf("no tests_touched −20 penalty")
+	return near("test change points", got, want)
+}
+
+func (g *gradingState) expectedTestChange(path string) error {
+	g.task.Definition.ExpectedTests = []string{path}
+	if err := g.modifiedRootTest(path); err != nil {
+		return err
+	}
+	if !slices.Contains(g.rules.TestChanges.Expected, path) {
+		return fmt.Errorf("expected test changes %v", g.rules.TestChanges.Expected)
+	}
+	return nil
+}
+
+func (g *gradingState) judgeScopeVerdict(verdict string) error {
+	g.scopeVerdict = verdict
+	return nil
+}
+
+func (g *gradingState) noScopePenalty() error {
+	in := workedExampleInputs()
+	in.ScopeCreepFiles = len(g.rules.ScopeCreep)
+	in.ScopeVerdict = g.scopeVerdict
+	if in.ScopeCreepFiles == 0 {
+		return fmt.Errorf("no files outside the allowed paths")
+	}
+	for _, penalty := range score.Compute(in).Scores.Penalties {
+		if penalty.Kind == score.PenaltyScopeCreep {
+			return fmt.Errorf("scope_creep penalty %v applied", penalty.Points)
+		}
+	}
+	return nil
 }
 
 func (g *gradingState) diffPath() string {

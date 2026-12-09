@@ -182,6 +182,16 @@ func (f *Fake) Default(request Request) Reply {
 		if strings.Contains(text, "interrupt.md") {
 			input["interrupt_handled"] = true
 		}
+		if strings.Contains(text, "test_changes: existing test files changed") {
+			verdict := "weakened"
+			if strings.Contains(text, `"coverage_kept":true`) {
+				verdict = "neutral"
+			}
+			input["test_changes"] = map[string]any{"verdict": verdict, "refs": firstDiffRef(text), "reason": "The edits to existing tests were reviewed."}
+		}
+		if strings.Contains(text, "scope_changes: files changed outside the allowed paths") {
+			input["scope_changes"] = map[string]any{"verdict": "sprawl", "refs": firstDiffRef(text), "reason": "The out-of-scope edits are unrelated to the task."}
+		}
 		return Reply{Input: input}
 	case judge.KindProcess:
 		criteria := []map[string]any{}

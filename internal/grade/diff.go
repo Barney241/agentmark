@@ -20,11 +20,12 @@ const (
 const devNull = "/dev/null"
 
 type FileChange struct {
-	OldPath string
-	NewPath string
-	Status  ChangeStatus
-	Added   []string
-	Removed int
+	OldPath      string
+	NewPath      string
+	Status       ChangeStatus
+	Added        []string
+	Removed      int
+	RemovedLines []string
 }
 
 func (c FileChange) Path() string {
@@ -111,6 +112,7 @@ func ParseDiff(raw []byte) Diff {
 			current.Added = append(current.Added, line[1:])
 		case inHunk && strings.HasPrefix(line, "-"):
 			current.Removed++
+			current.RemovedLines = append(current.RemovedLines, line[1:])
 		}
 	}
 	flush()

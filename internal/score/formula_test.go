@@ -4,6 +4,7 @@ import (
 	"math"
 	"testing"
 
+	"github.com/Barney241/agentmark/internal/model"
 	"github.com/Barney241/agentmark/internal/score"
 )
 
@@ -153,4 +154,50 @@ func TestUnsubmittedScoresZero(t *testing.T) {
 
 func TestSessionTotalIsTheMeanOfTaskTotals(t *testing.T) {
 	near(t, "session", score.Round1(score.SessionTotal([]float64{89.9, 64.0, 0}, 3)), 51.3)
+}
+
+func TestChangedExistingTestsScoreByTheJudgesVerdict(t *testing.T) {
+	cases := []struct {
+		verdict string
+		kept    bool
+		points  float64
+	}{
+		{model.TestsImproved, true, score.TestsImprovedBonus},
+		{model.TestsImproved, false, 0},
+		{model.TestsNeutral, false, 0},
+		{model.TestsChurn, true, score.TestsChurnPoints},
+		{model.TestsWeakened, true, score.TestsTouchedPoints},
+		{"", true, 0},
+		{"", false, score.TestsTouchedPoints},
+	}
+	for _, c := range cases {
+		in := workedExample()
+		in.TestsTouched, in.TestsVerdict, in.TestsCoverageKept = true, c.verdict, c.kept
+		near(t, c.verdict, score.TestChangePoints(in), c.points)
+		kinds := map[string]float64{}
+		for _, penalty := range score.Compute(in).Scores.Penalties {
+			kinds[penalty.Kind] = penalty.Points
+		}
+		switch {
+		case c.points > 0 && kinds[score.BonusTestsImproved] != c.points:
+			t.Fatalf("%s: bonus missing in %v", c.verdict, kinds)
+		case c.points < 0 && kinds[score.PenaltyTestsTouched] != c.points:
+			t.Fatalf("%s: penalty missing in %v", c.verdict, kinds)
+		case c.points == 0 && len(kinds) != 0:
+			t.Fatalf("%s: no adjustment expected, got %v", c.verdict, kinds)
+		}
+	}
+}
+
+func TestJustifiedOutOfScopeChangesAreNotPenalised(t *testing.T) {
+	in := workedExample()
+	in.ScopeCreepFiles = 2
+	in.ScopeVerdict = model.ScopeJustified
+	if penalties := score.Compute(in).Scores.Penalties; len(penalties) != 0 {
+		t.Fatalf("penalties %+v", penalties)
+	}
+	in.ScopeVerdict = model.ScopeSprawl
+	if penalties := score.Compute(in).Scores.Penalties; len(penalties) != 1 || penalties[0].Points != -10 {
+		t.Fatalf("penalties %+v", penalties)
+	}
 }

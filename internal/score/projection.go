@@ -59,10 +59,24 @@ type ReportTask struct {
 	SetupFeedback    model.SetupFeedback  `json:"setup_feedback"`
 	Canary           string               `json:"canary"`
 	InterruptHandled *bool                `json:"interrupt_handled"`
+	TestChanges      *ReportChange        `json:"test_changes,omitempty"`
+	ScopeChanges     *ReportChange        `json:"scope_changes,omitempty"`
 	Badges           []string             `json:"badges"`
 	CostTimeline     []model.CostPoint    `json:"-"`
 	Activity         TaskActivity         `json:"-"`
 	SubmittedAt      time.Time            `json:"-"`
+}
+
+type ReportChange struct {
+	Verdict string `json:"verdict"`
+	Reason  string `json:"reason"`
+}
+
+func reportChange(call *model.ChangeCall) *ReportChange {
+	if call == nil {
+		return nil
+	}
+	return &ReportChange{Verdict: call.Verdict, Reason: call.Reason}
 }
 
 type QualityVsCost struct {
@@ -268,6 +282,8 @@ func reportTask(at, task, result, submission *core.Record, findings []ReportFind
 	}
 	if view.Judge != nil && view.Judge.Quality != nil {
 		item.InterruptHandled = view.Judge.Quality.InterruptHandled
+		item.TestChanges = reportChange(view.Judge.Quality.TestChanges)
+		item.ScopeChanges = reportChange(view.Judge.Quality.ScopeChanges)
 	}
 	if submission != nil {
 		item.SubmittedAt = submission.GetDateTime("received_at").Time()
