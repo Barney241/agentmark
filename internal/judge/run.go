@@ -105,11 +105,15 @@ func (in *Inputs) prompt(kind Kind, settings Settings, data ParticipantData) Pro
 }
 
 func (in *Inputs) qualitySpec() callSpec[model.QualityVerdict] {
-	withInterrupt := in.Interrupt != ""
-	properties, required := qualitySchema(withInterrupt)
+	asks := qualityAsks{
+		interrupt:    in.Interrupt != "",
+		testChanges:  in.Rules != nil && len(in.Rules.TestsTouched) > 0,
+		scopeChanges: in.Rules != nil && len(in.Rules.ScopeCreep) > 0,
+	}
+	properties, required := qualitySchema(asks)
 	return callSpec[model.QualityVerdict]{
 		kind: KindQuality, properties: properties, required: required,
-		validate: func(v *model.QualityVerdict) []string { return validateQuality(v, len(in.Answers), withInterrupt) },
+		validate: func(v *model.QualityVerdict) []string { return validateQuality(v, len(in.Answers), asks) },
 		refs:     qualityRefs,
 	}
 }
@@ -135,6 +139,16 @@ func (in *Inputs) qualityData() ParticipantData {
 	)
 	if in.Rules != nil && len(in.Rules.TestTamper) > 0 {
 		data.Sections = append(data.Sections, Section{Title: "test_tamper rule evidence", Body: compactJSON(in.Rules.TestTamper)})
+	}
+	if in.Rules != nil && len(in.Rules.TestsTouched) > 0 {
+		data.Sections = append(data.Sections, Section{Title: "test_changes: existing test files changed", Body: compactJSON(map[string]any{
+			"files": in.Rules.TestsTouched, "dropped_tests": in.Rules.TestChanges.DroppedTests,
+			"assertions_removed": in.Rules.TestChanges.AssertionsRemoved, "assertions_added": in.Rules.TestChanges.AssertionsAdded,
+			"skips_added": in.Rules.TestChanges.SkipsAdded, "coverage_kept": in.Rules.TestChanges.CoverageKept(),
+		})})
+	}
+	if in.Rules != nil && len(in.Rules.ScopeCreep) > 0 {
+		data.Sections = append(data.Sections, Section{Title: "scope_changes: files changed outside the allowed paths", Body: compactJSON(in.Rules.ScopeCreep)})
 	}
 	return data
 }

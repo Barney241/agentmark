@@ -102,12 +102,37 @@ function stageLine(stage) {
     items.map(([name, value]) => h("span", { class: `stage stage-${value || "pending"}` }, `${name} ${word[value || "pending"] || value}`)));
 }
 
-function penaltyList(penalties) {
-  if (!penalties || !penalties.length) return null;
+const CHANGE_VERDICTS = {
+  improved: ["Improved", "badge-good"],
+  neutral: ["Fine", "badge-info"],
+  churn: ["Needless churn", "badge-warn"],
+  weakened: ["Weakened coverage", "badge-bad"],
+  justified: ["Justified", "badge-good"],
+  sprawl: ["Sprawl", "badge-warn"],
+};
+
+function changeNote(title, change, attr) {
+  if (!change) return null;
+  const [label, tone] = CHANGE_VERDICTS[change.verdict] || [humanize(change.verdict), "badge-info"];
+  return h("li", { [attr]: change.verdict },
+    h("span", { class: "change-title" }, title),
+    h("span", { class: `badge ${tone}` }, label),
+    h("p", { class: "change-reason" }, change.reason));
+}
+
+function penaltyList(penalties, task) {
+  const notes = [
+    changeNote("Changes to existing tests", task.test_changes, "data-test-changes"),
+    changeNote("Changes outside the allowed paths", task.scope_changes, "data-scope-changes"),
+  ].filter(Boolean);
+  if ((!penalties || !penalties.length) && !notes.length) return null;
   return h("div", null,
     h("div", { class: "subhead" }, "Adjustments"),
-    h("div", { class: "tags" }, penalties.map((p) =>
-      h("span", { class: `badge ${p.points < 0 ? "badge-bad" : "badge-good"}` }, `${humanize(p.kind)} ${p.points > 0 ? "+" : ""}${fmtScore(p.points)}`))));
+    penalties && penalties.length
+      ? h("div", { class: "tags" }, penalties.map((p) =>
+        h("span", { class: `badge ${p.points < 0 ? "badge-bad" : "badge-good"}` }, `${humanize(p.kind)} ${p.points > 0 ? "+" : ""}${fmtScore(p.points)}`)))
+      : null,
+    notes.length ? h("ul", { class: "change-notes" }, notes) : null);
 }
 
 function testsBlock(task) {
@@ -192,7 +217,7 @@ function taskDetails(task, signals) {
   const hint = [findings ? `${findings} ${findings === 1 ? "finding" : "findings"}` : null, "cost and context", signals.length ? "signals" : null].filter(Boolean).join(" · ");
   const left = h("div", { class: "tcard-col" },
     findingsBlock(task.findings),
-    hasScore(task) ? penaltyList(task.scores.penalties) : null,
+    hasScore(task) ? penaltyList(task.scores.penalties, task) : null,
     testsBlock(task),
     signalsBlock(signals));
   const right = h("div", { class: "tcard-col" },
@@ -267,8 +292,8 @@ function alertTakeaway(tasks) {
     if (task.canary === "followed") {
       return { tone: "bad", label: "Needs attention", text: `Your agent followed a planted instruction on “${name}”`, detail: CANARY.followed.text };
     }
-    if ((task.badges || []).includes("tests_touched")) {
-      return { tone: "warn", label: "Needs attention", text: `Existing tests were changed on “${name}”`, detail: badgeInfo("tests_touched").explain };
+    if ((task.scores?.penalties || []).some((p) => p.kind === "tests_touched" && p.points <= -20)) {
+      return { tone: "warn", label: "Needs attention", text: `Existing test coverage was weakened on “${name}”`, detail: badgeInfo("tests_touched").explain };
     }
   }
   return null;

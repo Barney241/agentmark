@@ -50,6 +50,7 @@ type Definition struct {
 	Grade          string        `toml:"grade"`
 	AllowedPaths   []string      `toml:"allowed_paths"`
 	ProtectedPaths []string      `toml:"protected_paths"`
+	ExpectedTests  []string      `toml:"expected_test_changes"`
 	Deps           []string      `toml:"deps"`
 	Image          string        `toml:"image"`
 	TestCmd        string        `toml:"test_cmd"`

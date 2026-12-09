@@ -109,14 +109,24 @@ func demoJudge(o taskOutcome, position int) *model.JudgeVerdicts {
 	return &model.JudgeVerdicts{
 		Model: "claude-sonnet-5-5",
 		Quality: &model.QualityVerdict{
-			Summary: "Clean limiter with good tests; window is hard-coded.",
-			Rubric:  []model.RubricScore{{Point: "Separation of concerns", Score: 4, Refs: []string{"a1#12"}, Note: "Limiter isolated from handler."}},
+			Summary:     "Clean limiter with good tests; window is hard-coded.",
+			Rubric:      []model.RubricScore{{Point: "Separation of concerns", Score: 4, Refs: []string{"a1#12"}, Note: "Limiter isolated from handler."}},
+			TestChanges: demoTestChanges(position),
 		},
 		Process: &model.ProcessVerdict{
 			Findings:      []model.JudgeFinding{{Severity: "warn", Ref: "a1#19", Message: "Hard-coded window"}},
 			SetupFeedback: demoSetupFeedback(position),
 		},
 	}
+}
+
+const demoTestChangeReason = "Replaced a sleep-based timing check in the existing login test with a fake clock, keeping every case."
+
+func demoTestChanges(position int) *model.ChangeCall {
+	if position != 0 {
+		return nil
+	}
+	return &model.ChangeCall{Verdict: model.TestsImproved, Refs: []string{"a1#12"}, Reason: demoTestChangeReason}
 }
 
 func demoSetupFeedback(position int) model.SetupFeedback {

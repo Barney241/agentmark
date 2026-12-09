@@ -10,7 +10,7 @@ import (
 
 const (
 	ProtectedPathsNote = "these files are restored before grading; changes to them are discarded"
-	ExistingTestsNote  = "Existing tests: add new cases freely, but changing or deleting tests that were already in the repo costs 20 points."
+	ExistingTestsNote  = "Existing tests: add new cases freely. Changes to tests that were already in the repo are reviewed: a real improvement that keeps every case earns 3 points, needless churn costs 5 and weakening or deleting coverage costs 20."
 )
 
 func MCPTools(sources []string) []string {

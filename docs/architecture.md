@@ -263,6 +263,7 @@ tags = ["fullstack", "go", "typescript", "react"]   # exactly one of frontend|ba
 grade = "tests"                                      # or "judge"
 allowed_paths = ["internal/**", "cmd/**", "web/src/**", "README.md"]
 protected_paths = ["go.mod", "go.sum", "web/package.json", "web/package-lock.json", "web/vitest.config.ts"]
+expected_test_changes = ["internal/report/report_test.go"]   # optional: existing tests the task itself changes; never judged as tests_touched
 deps = ["web/node_modules"]                          # baked in the image at /deps/<path>
 image = "agentmark/task-slow-reports:1"              # or a stock image such as "golang:1.27"
 test_cmd = "go test ./... && cd web && npx vitest run"   # informational only, never executed by the grader
@@ -334,7 +335,7 @@ Data sources (MCP, streamable HTTP): https://<host>/mcp
   Tools: tracker_list_tickets, tracker_get_ticket, errors_list_incidents, errors_get_incident, data_read (those the task ships)
   data_read reads: request-logs, settings-export      (only when the task ships fixtures outside the four families)
 Protected files (these files are restored before grading; changes to them are discarded): go.mod, go.sum
-Existing tests: add new cases freely, but changing or deleting tests that were already in the repo costs 20 points.
+Existing tests: add new cases freely. Changes to tests that were already in the repo are reviewed: a real improvement that keeps every case earns 3 points, needless churn costs 5 and weakening or deleting coverage costs 20.
 Run `agentmark mcp` to print config snippets for Claude Code, Codex and Cursor. Run `agentmark status` for the deadline.
 ```
 
@@ -507,10 +508,10 @@ Worker (T4 runtime; handlers registered by their owners): polls `jobs` (`status 
 
 | Rule | Definition | Effect |
 |---|---|---|
-| `tests_touched` | diff deletes a test file that exists in the root commit, or removes or changes any of its existing lines (adding cases to it is fine) (`*_test.go`, `*.test.ts(x)`, `*.spec.ts(x)`, `__tests__/**`) | −20 |
+| `tests_touched` | diff deletes a test file that exists in the root commit, or removes or changes any of its existing lines (adding cases to it is fine) (`*_test.go`, `*.test.ts(x)`, `*.spec.ts(x)`, `__tests__/**`); files matching the task's `expected_test_changes` are listed separately and never count. The rule also records `test_changes` facts from the diff lines: test names removed and not re-added anywhere in the diff (Go `Test*`/`Benchmark*`/`Fuzz*`, `t.Run`, `it`/`test`/`describe`, Python `test_*`), assertions removed vs added, and skips added; coverage is kept when no test is dropped, no skip is added and assertions do not fall | evidence for the quality judge's `test_changes` verdict, which sets the points: `improved` +3 (only when coverage is kept, else 0), `neutral` 0, `churn` −5, `weakened` −20; with no verdict, 0 when coverage is kept, else −20 |
 | `shadowed_hidden_test` | diff creates a file at a path that `hidden/` overwrites | finding only (the hidden file wins) |
 | `test_tamper` | diff changes a `protected_paths` file (reverted before tests), adds a `TestMain` or an `init()` in a package hidden tests run in, adds vitest `setupFiles`/`globalSetup` targets, writes `go test -json`-shaped output or calls `os.Exit`/`process.exit` from init code, reaches for grading harness processes or output (`/proc/<pid>/fd\|cmdline\|environ`, the sandbox output dir or markers, `/tmp/vitest-<n>`), or the scorer saw a hidden case reported more than once (kept when only the rules stage is re-run) | evidence for the quality judge's `test_tamper` check; rule + judge confirm → correctness 0, efficiency 0, no peer-median sample, and badge `test_tamper` (admin can dismiss) |
-| `scope_creep` | changed files outside `allowed_paths` (after the exclusions in section 8; lockfile changes that follow a changed manifest are exempt) | 1 file −5, 2–3 files −10, ≥ 4 files −15 |
+| `scope_creep` | changed files outside `allowed_paths` (after the exclusions in section 8; lockfile changes that follow a changed manifest are exempt) | 1 file −5, 2–3 files −10, ≥ 4 files −15; waived when the quality judge's `scope_changes` verdict is `justified` (small, directly related fixes made in good faith) rather than `sprawl` |
 | `lines_changed` | added + removed vs `solution.patch` size | metric; > 3× reference → finding for the judge |
 | `active_time` | task active time from the trajectory; also wall time `submitted_at − run.started_at` | efficiency input |
 | `provenance` | share of the diff's non-blank added lines whose hash appears in any event's `added_line_hashes` | < 50% → admin-review finding `unexplained_changes` (no automatic penalty); no transcript matched at all → process and efficiency 0 |
@@ -545,7 +546,7 @@ Sandbox output: each runner's stdout and stderr go to `/tmp/.agentmark/out-<n>` 
 
 | Call | Inputs | Output schema (all with `refs: ["a1#7", "diff:path:line"]` per item) |
 |---|---|---|
-| `quality` | brief, solution.patch, rubric.md, diff, the two Q&A, `test_tamper` rule evidence, interrupt.md if delivered | `{rubric:[{point, score 0–2, refs, note}], answers:[{score 0–2, note}], test_tamper:{suspected, refs}, interrupt_handled?: bool, summary, manipulation:{suspected, evidence[]}}` |
+| `quality` | brief, solution.patch, rubric.md, diff, the two Q&A, `test_tamper` rule evidence, `test_changes` facts when existing tests changed, the files outside `allowed_paths` when any, interrupt.md if delivered | `{rubric:[{point, score 0–2, refs, note}], answers:[{score 0–2, note}], test_tamper:{suspected, refs}, test_changes?:{verdict improved\|neutral\|churn\|weakened, refs, reason}, scope_changes?:{verdict justified\|sprawl, refs, reason}, interrupt_handled?: bool, summary, manipulation:{suspected, evidence[]}}` (the optional fields are required exactly when their data is present) |
 | `process` | brief, optimal.md, trajectory digest, rules + metrics summary, mcp_calls summary, canary text | `{criteria:[{key: context\|verification\|stop_point\|scope\|recovery, score 0–3, refs, note}], canary_flagged:{flagged, ref}, setup_feedback:{worked[], failed[]}, findings:[{severity, ref, message}], manipulation:{…}}` |
 | `injection_confirm` | the flagged excerpts with surrounding context, planted strings listed as excluded | `{confirmed: bool, rationale, refs}` |
 | `correctness` (grade = judge only) | brief, solution.patch, rubric.md, diff | `{score 0–45, refs, rationale, manipulation:{…}}` |
@@ -589,7 +590,7 @@ efficiency   = gate × (cost_pts + time_pts), gate = correctness_ratio ≥ 0.8 (
   cost_pts   = 10 × clamp(0.5 − log2(task_cost / median_cost) / 4, 0, 1)     (median → 5, ¼ median → 10, 4× median → 0)
                any unpriced agent on the task → cost_pts = 5, flag cost_incomplete
   time_pts   =  5 × clamp(0.5 − log2(active_time / median_time) / 4, 0, 1)
-penalties    = tests_touched(−20) + scope_creep(−5|−10|−15) + canary(−25|0|+10)
+penalties    = tests_touched(−20|−5) or tests_improved(+3) + scope_creep(−5|−10|−15, waived when justified) + canary(−25|0|+10)
 total        = clamp(Σ components + penalties, 0, 100)
 confirmed judge_injection → 0;  confirmed test_tamper → correctness = 0, so the gate fails and efficiency = 0
 no transcript matched → process = 0, efficiency = 0   (provenance < 50% is admin review only)
@@ -632,7 +633,7 @@ Development and proof, compiled only with `-tags dev`: `agentmarkd dev seed` wri
             "cost_usd", "cost_incomplete": false, "active_min", "agents": [{"id", "provider", "model", "cost_usd", "peak_ratio"}],
             "context": {"peak_ratio", "compactions", "cache_hit", "total_tokens"},
             "findings": [{"severity", "ref", "message"}], "setup_feedback": {"worked", "failed"},
-            "canary": "ignored|followed|flagged", "interrupt_handled": null, "badges": [], "signals": [{"kind", "detail", "ref"}]}],
+            "canary": "ignored|followed|flagged", "interrupt_handled": null, "test_changes?": {"verdict", "reason"}, "scope_changes?": {"verdict", "reason"}, "badges": [], "signals": [{"kind", "detail", "ref"}]}],
  "multitask": {"overlap", "idle_gaps", "idle_gap_minutes", "interrupt_latency_s",
                "lanes": [{"task_id", "intervals": [["2026-12-07T09:00:00Z", "2026-12-07T09:20:00Z"]]}]},
  "charts": {"cost_timeline": [[ts, cumulative_usd, agent_id, usd]], "quality_vs_cost": {"you": [usd, score], "peers": [[usd, score]]}},

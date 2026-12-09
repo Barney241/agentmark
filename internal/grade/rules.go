@@ -98,10 +98,9 @@ func EvaluateRules(in RulesInput) (model.RuleResults, []Finding) {
 		SolutionLookup:      []string{},
 	}
 	var findings []Finding
-	results.TestsTouched = testsTouched(in)
-	if n := len(results.TestsTouched); n > 0 {
-		findings = append(findings, Finding{Kind: FindingKindTestsTouched, Severity: model.SeverityBad, Public: true,
-			Message: fmt.Sprintf("changed or removed existing tests in %s from the starting repo", plural(n, "file", "files"))})
+	results.TestsTouched, results.TestChanges = testChanges(in)
+	if len(results.TestsTouched) > 0 {
+		findings = append(findings, testChangesFinding(results.TestsTouched, results.TestChanges))
 	}
 	results.ShadowedHiddenTests = shadowedHiddenTests(in)
 	if n := len(results.ShadowedHiddenTests); n > 0 {
@@ -150,20 +149,6 @@ func LargeDiffRatio(lines, reference int) (float64, bool) {
 }
 
 func IsTestFile(p string) bool { return MatchAny(TestFilePatterns, p) }
-
-func testsTouched(in RulesInput) []string {
-	touched := []string{}
-	for _, change := range in.Diff {
-		if change.Status == ChangeAdded {
-			continue
-		}
-		if in.RootPaths[change.OldPath] && IsTestFile(change.OldPath) && changesExistingLines(change) {
-			touched = append(touched, change.OldPath)
-		}
-	}
-	sort.Strings(touched)
-	return touched
-}
 
 func changesExistingLines(change FileChange) bool {
 	return change.Status == ChangeDeleted || change.Status == ChangeRenamed || change.Removed > 0

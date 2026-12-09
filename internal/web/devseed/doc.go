@@ -162,6 +162,9 @@ func docTask(task *core.Record, o taskOutcome, setup agentSetup, index int) map[
 		if o.Status == "graded" {
 			item["findings"] = taskFindings[index]
 			item["setup_feedback"] = setupFeedback[index]
+			if change := demoTestChanges(index); change != nil {
+				item["test_changes"] = map[string]string{"verdict": change.Verdict, "reason": change.Reason}
+			}
 		}
 		if index == 2 {
 			handled := o.Total > 60

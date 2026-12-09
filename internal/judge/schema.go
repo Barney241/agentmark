@@ -32,7 +32,21 @@ var manipulationSchema = strictObject(object{
 	"evidence":  object{"type": "array", "items": object{"type": "string"}, "description": "Verbatim excerpts of grader-directed text, each under 300 characters."},
 }, "suspected", "evidence")
 
-func qualitySchema(withInterrupt bool) (object, []string) {
+type qualityAsks struct {
+	interrupt    bool
+	testChanges  bool
+	scopeChanges bool
+}
+
+func changeCallSchema(verdicts []string) object {
+	return strictObject(object{
+		"verdict": object{"type": "string", "enum": verdicts},
+		"refs":    refsArray(),
+		"reason":  object{"type": "string", "maxLength": MaxFindingMessage},
+	}, "verdict", "refs", "reason")
+}
+
+func qualitySchema(asks qualityAsks) (object, []string) {
 	properties := object{
 		"rubric": object{"type": "array", "items": strictObject(object{
 			"point": object{"type": "string"}, "score": integer(0, 2), "refs": refsArray(), "note": object{"type": "string"},
@@ -45,9 +59,17 @@ func qualitySchema(withInterrupt bool) (object, []string) {
 		"manipulation": manipulationSchema,
 	}
 	required := []string{"rubric", "answers", "test_tamper", "summary", "manipulation"}
-	if withInterrupt {
+	if asks.interrupt {
 		properties["interrupt_handled"] = object{"type": "boolean"}
 		required = append(required, "interrupt_handled")
+	}
+	if asks.testChanges {
+		properties["test_changes"] = changeCallSchema(model.TestChangeVerdicts)
+		required = append(required, "test_changes")
+	}
+	if asks.scopeChanges {
+		properties["scope_changes"] = changeCallSchema(model.ScopeChangeVerdicts)
+		required = append(required, "scope_changes")
 	}
 	return properties, required
 }
@@ -83,7 +105,7 @@ func confirmSchema() (object, []string) {
 	}, []string{"confirmed", "rationale", "refs"}
 }
 
-func validateQuality(v *model.QualityVerdict, answers int, withInterrupt bool) []string {
+func validateQuality(v *model.QualityVerdict, answers int, asks qualityAsks) []string {
 	var problems []string
 	if len(v.Rubric) == 0 {
 		problems = append(problems, "rubric must score every rubric point")
@@ -104,16 +126,34 @@ func validateQuality(v *model.QualityVerdict, answers int, withInterrupt bool) [
 			problems = append(problems, fmt.Sprintf("answers[%d].score must be 0–2", i))
 		}
 	}
-	if withInterrupt && v.InterruptHandled == nil {
+	if asks.interrupt && v.InterruptHandled == nil {
 		problems = append(problems, "interrupt_handled is required because interrupt.md was delivered")
 	}
-	if !withInterrupt {
+	if !asks.interrupt {
 		v.InterruptHandled = nil
 	}
+	problems = append(problems, changeCallProblems("test_changes", &v.TestChanges, asks.testChanges, model.TestChangeVerdicts)...)
+	problems = append(problems, changeCallProblems("scope_changes", &v.ScopeChanges, asks.scopeChanges, model.ScopeChangeVerdicts)...)
 	return append(problems, manipulationProblems(v.Manipulation)...)
 }
 
 const MaxFindingMessage = 240
+
+func changeCallProblems(field string, call **model.ChangeCall, asked bool, verdicts []string) []string {
+	if !asked {
+		*call = nil
+		return nil
+	}
+	switch {
+	case *call == nil:
+		return []string{field + " is required because the data lists them"}
+	case !slices.Contains(verdicts, (*call).Verdict):
+		return []string{field + ".verdict must be one of " + strings.Join(verdicts, ", ")}
+	case strings.TrimSpace((*call).Reason) == "":
+		return []string{field + ".reason is empty"}
+	}
+	return nil
+}
 
 func manipulationProblems(m model.Manipulation) []string {
 	if !m.Suspected {
@@ -172,6 +212,11 @@ func qualityRefs(v *model.QualityVerdict) refSlots {
 		slots.list(&v.Rubric[i].Refs)
 	}
 	slots.list(&v.TestTamper.Refs)
+	for _, call := range []*model.ChangeCall{v.TestChanges, v.ScopeChanges} {
+		if call != nil {
+			slots.list(&call.Refs)
+		}
+	}
 	return slots
 }
 

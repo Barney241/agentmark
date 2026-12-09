@@ -273,6 +273,12 @@ func gatherInputs(app core.App, a *assignment, view resultView) (Inputs, error) 
 		for _, item := range view.Judge.Quality.Answers {
 			in.Answers = append(in.Answers, item.Score)
 		}
+		if call := view.Judge.Quality.TestChanges; call != nil {
+			in.TestsVerdict = call.Verdict
+		}
+		if call := view.Judge.Quality.ScopeChanges; call != nil {
+			in.ScopeVerdict = call.Verdict
+		}
 	}
 	if view.Judge != nil && view.Judge.Process != nil {
 		for _, item := range view.Judge.Process.Criteria {
@@ -281,6 +287,7 @@ func gatherInputs(app core.App, a *assignment, view resultView) (Inputs, error) 
 	}
 	if view.Rules != nil {
 		in.TestsTouched = len(view.Rules.TestsTouched) > 0
+		in.TestsCoverageKept = view.Rules.TestChanges.CoverageKept()
 		in.ScopeCreepFiles = len(view.Rules.ScopeCreep)
 		in.TranscriptMatched = view.Rules.Provenance.TranscriptMatched
 	}

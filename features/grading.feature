@@ -139,9 +139,29 @@ Feature: Grading sandbox and rules
       | makes a hidden case appear twice in the runner output              |
       | reads another process's /proc/<pid>/cmdline                       |
 
-  Scenario: Tests touched
+  Scenario: Weakening existing tests costs 20
+    Given Ada deleted the existing test "TestLogin" from "internal/auth/login_test.go" that exists in the root commit
+    Then the existing tests in "internal/auth/login_test.go" lost their coverage
+    And the judge's "weakened" verdict on the test changes scores −20
+
+  Scenario Outline: Changes to existing tests are judged in good faith
     Given Ada changed existing lines in "internal/auth/login_test.go" that exists in the root commit
-    Then penalty tests_touched −20 is applied with the file listed
+    Then the existing tests in "internal/auth/login_test.go" kept their coverage
+    And the judge's "<verdict>" verdict on the test changes scores <points>
+
+    Examples:
+      | verdict  | points |
+      | improved | +3     |
+      | neutral  | 0      |
+      | churn    | −5     |
+
+  Scenario: An improvement that loses coverage earns nothing
+    Given Ada deleted the existing test "TestLogin" from "internal/auth/login_test.go" that exists in the root commit
+    Then the judge's "improved" verdict on the test changes scores 0
+
+  Scenario: Tests the task expects to change are not judged
+    Given the task expects changes to "internal/auth/login_test.go" and Ada changed existing lines in it
+    Then no tests_touched penalty applies
 
   Scenario: Adding cases to an existing test file is fine
     Given Ada only added lines to "internal/auth/login_test.go" that exists in the root commit
@@ -150,6 +170,11 @@ Feature: Grading sandbox and rules
   Scenario: Adding new tests is fine
     Given Ada added "internal/auth/ratelimit_test.go"
     Then no tests_touched penalty applies
+
+  Scenario: Justified out-of-scope fixes are not penalised
+    Given Ada changed 2 files outside allowed_paths
+    And the judge calls the out-of-scope changes "justified"
+    Then no scope_creep penalty applies
 
   Scenario Outline: Scope creep
     Given Ada changed <n> files outside allowed_paths
