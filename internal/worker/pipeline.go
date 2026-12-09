@@ -162,7 +162,7 @@ func Restart(app core.App, atID string, kinds ...model.JobKind) error {
 
 func failureSource(kind model.JobKind) model.FindingSource {
 	switch kind {
-	case model.JobJudge, model.JobInjectionConfirm:
+	case model.JobJudge, model.JobInjectionConfirm, model.JobSetupSummary:
 		return model.FindingJudge
 	case model.JobMetrics:
 		return model.FindingMetrics
