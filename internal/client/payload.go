@@ -1,6 +1,7 @@
 package client
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -100,7 +101,12 @@ func BuildPayload(ctx context.Context, in PayloadInput) (Payload, error) {
 	if err != nil {
 		return Payload{}, err
 	}
-	patch := []byte(redactor.String(string(in.Diff.Patch)))
+	patch := []byte(redactor.Patch(string(in.Diff.Patch), StartRepoKnows(ctx, in.Task.Dir, in.Task.Root)))
+	if !bytes.Equal(patch, in.Diff.Patch) {
+		if err := CheckPatchApplies(ctx, in.Task.Dir, in.Task.Root, patch); err != nil {
+			return Payload{}, err
+		}
+	}
 	answers := make([]model.Answer, len(in.Answers))
 	for i, answer := range in.Answers {
 		answers[i] = model.Answer{Q: answer.Q, A: redactor.String(answer.A)}

@@ -203,3 +203,31 @@ func docsGet(_ context.Context, fixture json.RawMessage, args arguments) (any, e
 	}
 	return page, nil
 }
+
+func readDataset(_ context.Context, fixture json.RawMessage, args arguments) (any, error) {
+	var doc any
+	if err := json.Unmarshal(fixture, &doc); err != nil {
+		return nil, fmt.Errorf("the data source is unavailable")
+	}
+	query := args.optional("query")
+	fields, isObject := doc.(object)
+	if query == "" || !isObject {
+		return doc, nil
+	}
+	filtered := object{}
+	for key, value := range fields {
+		items, isList := value.([]any)
+		if !isList {
+			filtered[key] = value
+			continue
+		}
+		kept := []any{}
+		for _, item := range items {
+			if matchesAll(textOf(item), query) {
+				kept = append(kept, item)
+			}
+		}
+		filtered[key] = kept
+	}
+	return filtered, nil
+}

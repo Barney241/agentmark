@@ -42,9 +42,10 @@ const (
 	JobInterrupt        JobKind = "interrupt"
 	JobExpire           JobKind = "expire"
 	JobPurge            JobKind = "purge"
+	JobSetupSummary     JobKind = "setup_summary"
 )
 
-var JobKinds = []JobKind{JobRules, JobTests, JobMetrics, JobJudge, JobInjectionConfirm, JobScore, JobInterrupt, JobExpire, JobPurge}
+var JobKinds = []JobKind{JobRules, JobTests, JobMetrics, JobJudge, JobInjectionConfirm, JobScore, JobInterrupt, JobExpire, JobPurge, JobSetupSummary}
 
 type JobStatus string
 

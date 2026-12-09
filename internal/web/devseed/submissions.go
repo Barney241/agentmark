@@ -102,7 +102,7 @@ func demoMetrics(o taskOutcome, setup agentSetup) model.TaskMetrics {
 	}
 }
 
-func demoJudge(o taskOutcome) *model.JudgeVerdicts {
+func demoJudge(o taskOutcome, position int) *model.JudgeVerdicts {
 	if o.Stage != stageDone {
 		return nil
 	}
@@ -112,8 +112,16 @@ func demoJudge(o taskOutcome) *model.JudgeVerdicts {
 			Summary: "Clean limiter with good tests; window is hard-coded.",
 			Rubric:  []model.RubricScore{{Point: "Separation of concerns", Score: 4, Refs: []string{"a1#12"}, Note: "Limiter isolated from handler."}},
 		},
-		Process: &model.ProcessVerdict{Findings: []model.JudgeFinding{{Severity: "warn", Ref: "a1#19", Message: "Hard-coded window"}}},
+		Process: &model.ProcessVerdict{
+			Findings:      []model.JudgeFinding{{Severity: "warn", Ref: "a1#19", Message: "Hard-coded window"}},
+			SetupFeedback: demoSetupFeedback(position),
+		},
 	}
+}
+
+func demoSetupFeedback(position int) model.SetupFeedback {
+	notes := setupFeedback[position%len(setupFeedback)]
+	return model.SetupFeedback{Worked: notes["worked"], Failed: notes["failed"]}
 }
 
 func (s *seeder) seedFindings(assignmentID, key string, position int) error {

@@ -410,3 +410,42 @@ func TestInterruptAppearsAsATrackerComment(t *testing.T) {
 		t.Fatalf("interrupt comment: %v", comments)
 	}
 }
+
+func TestEveryMockFileIsReachableThroughATool(t *testing.T) {
+	started := apptest.StartExample(t, func(taskDir string) {
+		apptest.WriteFile(t, apptest.ExampleMock(taskDir, "incidents"), apptest.SyntheticMocks["errors"])
+		apptest.WriteFile(t, apptest.ExampleMock(taskDir, "request-logs"), `{"window":"night","entries":[
+  {"at":"02:14","route":"DELETE /tickets/7","status":204},
+  {"at":"02:15","route":"GET /tickets","status":200}
+]}`)
+		apptest.WriteFile(t, apptest.ExampleMock(taskDir, "settings-export"), `{"settings":{"trash_days":0}}`)
+	})
+	client := newClient(t, started)
+
+	want := []string{"errors_list_incidents", "errors_get_incident", "tracker_list_tickets", "tracker_get_ticket", mcpmock.DatasetTool}
+	if got := started.Start.Tasks[0].MCP.Tools; strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Fatalf("tools = %v, want %v", got, want)
+	}
+	if incidents := client.toolJSON("errors_list_incidents", nil); !strings.Contains(fmt.Sprint(incidents["incidents"]), "INC-7") {
+		t.Fatalf("incidents.json not served by the error tools: %v", incidents)
+	}
+	logs := client.toolJSON(mcpmock.DatasetTool, map[string]any{"source": "request-logs", "query": "delete"})
+	if got := fmt.Sprint(logs["entries"]); !strings.Contains(got, "DELETE /tickets/7") || strings.Contains(got, "GET /tickets") || logs["window"] != "night" {
+		t.Fatalf("request logs filtered by query: %v", logs)
+	}
+	settings := client.toolJSON(mcpmock.DatasetTool, map[string]any{"source": "settings-export"})
+	if fmt.Sprint(settings["settings"]) != "map[trash_days:0]" {
+		t.Fatalf("settings export: %v", settings)
+	}
+	if reply := client.call("tools/call", map[string]any{"name": mcpmock.DatasetTool, "arguments": map[string]any{"source": "tracker"}}); reply.Error == nil {
+		t.Fatalf("data_read must refuse a source served by its own tools: %s", reply.Result)
+	}
+
+	sources := map[string]bool{}
+	for _, call := range mcpCalls(t, started) {
+		sources[fmt.Sprint(call["source"])] = true
+	}
+	if !sources["incidents"] || !sources["request-logs"] || !sources["settings-export"] || len(sources) != 3 {
+		t.Fatalf("calls must be logged under the file's own source name: %v", sources)
+	}
+}

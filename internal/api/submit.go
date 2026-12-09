@@ -2,6 +2,7 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -15,6 +16,7 @@ import (
 	"github.com/pocketbase/pocketbase/core"
 	"github.com/pocketbase/pocketbase/tools/filesystem"
 
+	"github.com/Barney241/agentmark/internal/grade"
 	"github.com/Barney241/agentmark/internal/model"
 	"github.com/Barney241/agentmark/internal/redact"
 	"github.com/Barney241/agentmark/internal/registry/routes"
@@ -81,7 +83,9 @@ func submit(e *core.RequestEvent) error {
 	if err := CheckDiffSafety(in.diff); err != nil {
 		return fail(e, http.StatusUnprocessableEntity, ErrUnsafeDiff, err.Error())
 	}
-	stored, err := reRedact(in, assignment)
+	known, release := startRepoKnows(e.Request.Context(), e.App, assignment)
+	stored, err := reRedact(in, assignment, known)
+	release()
 	if err != nil {
 		return fail(e, http.StatusUnprocessableEntity, ErrInvalidPayload, err.Error())
 	}
@@ -175,7 +179,29 @@ type redactedUpload struct {
 	parser       string
 }
 
-func reRedact(in upload, assignment *core.Record) (redactedUpload, error) {
+func startRepoKnows(ctx context.Context, app core.App, assignment *core.Record) (redact.Known, func()) {
+	unknown := func(string) bool { return false }
+	material, err := grade.LoadMaterial(app, assignment.Id)
+	if err != nil {
+		app.Logger().Warn("start repo for redaction", "error", err)
+		return unknown, func() {}
+	}
+	origin, err := material.Origin(ctx, app)
+	if err != nil {
+		app.Logger().Warn("start repo for redaction", "error", err)
+		return unknown, func() {}
+	}
+	seen := map[string]bool{}
+	return func(value string) bool {
+		if found, ok := seen[value]; ok {
+			return found
+		}
+		seen[value] = origin.Contains(ctx, value)
+		return seen[value]
+	}, origin.Close
+}
+
+func reRedact(in upload, assignment *core.Record, known redact.Known) (redactedUpload, error) {
 	redactor, err := redact.New(redact.Options{Keep: []string{assignment.GetString("task_token")}})
 	if err != nil {
 		return redactedUpload{}, err
@@ -193,7 +219,7 @@ func reRedact(in upload, assignment *core.Record) (redactedUpload, error) {
 		return redactedUpload{}, err
 	}
 	out := redactedUpload{
-		diff:       []byte(redactor.String(string(in.diff))),
+		diff:       []byte(redactor.Patch(string(in.diff), known)),
 		trajectory: encoded,
 		parser:     trajectory.ParserVersion,
 	}

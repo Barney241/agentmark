@@ -85,6 +85,20 @@ type ReportDoc struct {
 	Tasks       []ReportTask       `json:"tasks"`
 	Multitask   ReportMultitask    `json:"multitask"`
 	Charts      ReportCharts       `json:"charts"`
+	Setup       *ReportSetup       `json:"setup_summary"`
+}
+
+type ReportSetup struct {
+	Summary         string                      `json:"summary"`
+	Recommendations []model.SetupRecommendation `json:"recommendations"`
+}
+
+func reportSetup(run *core.Record) *ReportSetup {
+	var summary model.SetupSummary
+	if err := run.UnmarshalJSONField("setup_summary", &summary); err != nil || summary.Summary == "" {
+		return nil
+	}
+	return &ReportSetup{Summary: summary.Summary, Recommendations: summary.Recommendations}
 }
 
 type ReportMultitask struct {
@@ -294,6 +308,7 @@ func buildDoc(run, session, participant *core.Record, tasks []ReportTask) Report
 		Charts:      ReportCharts{CostTimeline: [][4]any{}, QualityVsCost: QualityVsCost{Peers: [][2]float64{}}},
 	}
 	doc.Status = reportStatus(run, session, tasks)
+	doc.Setup = reportSetup(run)
 	totals := make([]float64, 0, len(tasks))
 	var activity []TaskActivity
 	lanes := make([]ActivityLane, 0, len(tasks))

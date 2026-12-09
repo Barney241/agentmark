@@ -287,3 +287,8 @@ func (o *Origin) RootPaths(ctx context.Context) (map[string]bool, error) {
 	}
 	return paths, nil
 }
+
+func (o *Origin) Contains(ctx context.Context, value string) bool {
+	_, err := o.repo.run(ctx, nil, nil, "grep", "-q", "-F", "-e", value, o.RootCommit, "--")
+	return err == nil
+}

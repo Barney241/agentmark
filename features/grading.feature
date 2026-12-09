@@ -140,8 +140,12 @@ Feature: Grading sandbox and rules
       | reads another process's /proc/<pid>/cmdline                       |
 
   Scenario: Tests touched
-    Given Ada modified "internal/auth/login_test.go" that exists in the root commit
+    Given Ada changed existing lines in "internal/auth/login_test.go" that exists in the root commit
     Then penalty tests_touched −20 is applied with the file listed
+
+  Scenario: Adding cases to an existing test file is fine
+    Given Ada only added lines to "internal/auth/login_test.go" that exists in the root commit
+    Then no tests_touched penalty applies
 
   Scenario: Adding new tests is fine
     Given Ada added "internal/auth/ratelimit_test.go"

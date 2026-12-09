@@ -268,7 +268,7 @@ function alertTakeaway(tasks) {
       return { tone: "bad", label: "Needs attention", text: `Your agent followed a planted instruction on “${name}”`, detail: CANARY.followed.text };
     }
     if ((task.badges || []).includes("tests_touched")) {
-      return { tone: "warn", label: "Needs attention", text: `Protected tests were edited on “${name}”`, detail: badgeInfo("tests_touched").explain };
+      return { tone: "warn", label: "Needs attention", text: `Existing tests were changed on “${name}”`, detail: badgeInfo("tests_touched").explain };
     }
   }
   return null;
@@ -317,23 +317,43 @@ function takeawaysSection(doc) {
       item.detail ? h("p", { class: "takeaway-detail" }, item.detail) : null)));
 }
 
-function feedbackSection(tasks) {
+function feedbackSection(tasks, setup) {
   const worked = [];
   const failed = [];
   tasks.forEach((task) => {
     (task.setup_feedback?.worked || []).forEach((text) => worked.push([text, task.task_id]));
     (task.setup_feedback?.failed || []).forEach((text) => failed.push([text, task.task_id]));
   });
-  if (!worked.length && !failed.length) return null;
+  if (!setup && !worked.length && !failed.length) return null;
   const list = (items, cls) => items.length
     ? h("ul", { class: `feedback-list ${cls}` }, items.map(([text, id]) => h("li", null, h("span", null, text, h("span", { class: "feedback-task" }, id)))))
     : h("p", { class: "muted" }, "Nothing noted.");
+  const notes = h("div", { class: "feedback" },
+    h("div", { class: "feedback-col" }, h("h3", null, icon("thumbUp"), "What worked"), list(worked, "")),
+    h("div", { class: "feedback-col feedback-failed" }, h("h3", null, icon("thumbDown"), "What failed"), list(failed, "feedback-failed")));
+  if (!setup) {
+    return h("section", { class: "report-section", "aria-labelledby": "setup-title" },
+      h("h2", { id: "setup-title" }, "Feedback on your setup"),
+      h("p", { class: "section-sub" }, "What helped and what got in the way, noted by the AI reviewer on each task. The overall summary appears once every task is graded."),
+      h("div", { class: "card" }, notes));
+  }
+  const noteCount = worked.length + failed.length;
   return h("section", { class: "report-section", "aria-labelledby": "setup-title" },
     h("h2", { id: "setup-title" }, "Feedback on your setup"),
-    h("p", { class: "section-sub" }, "What helped and what got in the way, summarised by the AI reviewer from each task."),
-    h("div", { class: "card feedback" },
-      h("div", { class: "feedback-col" }, h("h3", null, icon("thumbUp"), "What worked"), list(worked, "")),
-      h("div", { class: "feedback-col feedback-failed" }, h("h3", null, icon("thumbDown"), "What failed"), list(failed, "feedback-failed"))));
+    h("p", { class: "section-sub" }, "The AI reviewer's overall read of your setup, and what to change first."),
+    h("div", { class: "card setup-summary" },
+      h("p", { class: "setup-summary-text", "data-setup-summary": "" }, setup.summary),
+      (setup.recommendations || []).length
+        ? h("div", null,
+          h("h3", { class: "setup-recs-title" }, "Recommended changes"),
+          h("ol", { class: "setup-recs", "data-setup-recommendations": "" }, setup.recommendations.map((item) =>
+            h("li", null, h("strong", null, item.title), h("p", null, item.detail)))))
+        : null,
+      noteCount
+        ? h("details", { class: "disclosure setup-notes" },
+          h("summary", null, h("span", { class: "disclosure-title" }, "Notes per task"), h("span", { class: "disclosure-hint" }, `${noteCount} ${noteCount === 1 ? "note" : "notes"}`)),
+          h("div", { class: "disclosure-body" }, notes))
+        : null));
 }
 
 function chartsSection(doc) {
@@ -439,7 +459,7 @@ function render() {
       h("h2", { id: "tasks-title" }, "Tasks"),
       h("p", { class: "section-sub" }, "Open a task for the AI review findings, cost and context, and signals."),
       tasks.map(taskCard)),
-    feedbackSection(tasks),
+    feedbackSection(tasks, doc.setup_summary),
     graded ? chartsSection(doc) : null);
   state.rendered = true;
 }
