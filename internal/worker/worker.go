@@ -94,7 +94,7 @@ func (j *inflightJobs) wait() {
 func newPools() []*pool {
 	return []*pool{
 		{name: "tests", kinds: []model.JobKind{model.JobTests}, size: func(app core.App) int { return settingInt(app, "workers_tests", DefaultTestsWorkers) }, budget: TestsMemoryBudget},
-		{name: "judge", kinds: []model.JobKind{model.JobJudge, model.JobInjectionConfirm}, size: func(app core.App) int { return settingInt(app, "workers_judge", DefaultJudgeWorkers) }},
+		{name: "judge", kinds: []model.JobKind{model.JobJudge, model.JobInjectionConfirm, model.JobSetupSummary}, size: func(app core.App) int { return settingInt(app, "workers_judge", DefaultJudgeWorkers) }},
 		{name: "general", kinds: []model.JobKind{model.JobRules, model.JobMetrics, model.JobScore, model.JobInterrupt, model.JobExpire, model.JobPurge}, size: func(core.App) int { return GeneralWorkers }},
 	}
 }
