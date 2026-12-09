@@ -111,26 +111,34 @@ func (r *Redactor) count(kind string, n int) {
 	r.mu.Unlock()
 }
 
+type Known func(value string) bool
+
+func nothingKnown(string) bool { return false }
+
 func (r *Redactor) String(text string) string {
+	return r.redact(text, nothingKnown)
+}
+
+func (r *Redactor) redact(text string, known Known) string {
 	if text == "" {
 		return text
 	}
 	text, kept := r.protect(text)
 	for _, rule := range credentialRules {
-		text = r.applyRule(text, rule)
+		text = r.applyRule(text, rule, known)
 	}
 	for _, rule := range knownTokenRules {
-		text = r.applyRule(text, rule)
+		text = r.applyRule(text, rule, known)
 	}
 	for _, secret := range r.env {
-		if n := strings.Count(text, secret.value); n > 0 {
+		if n := strings.Count(text, secret.value); n > 0 && !known(secret.value) {
 			text = strings.ReplaceAll(text, secret.value, "[REDACTED:env:"+secret.name+"]")
 			r.count(KindEnv, n)
 		}
 	}
-	text = r.redactEntropy(text)
+	text = r.redactEntropy(text, known)
 	for _, pattern := range r.extra {
-		text = r.applyRule(text, tokenRule{kind: KindCustom, pattern: pattern})
+		text = r.applyRule(text, tokenRule{kind: KindCustom, pattern: pattern}, known)
 	}
 	text = r.anonymizePaths(text)
 	return restore(text, kept)
@@ -166,14 +174,18 @@ func restore(text string, kept []string) string {
 	})
 }
 
-func (r *Redactor) applyRule(text string, rule tokenRule) string {
+func (r *Redactor) applyRule(text string, rule tokenRule, known Known) string {
 	matches := rule.pattern.FindAllStringSubmatchIndex(text, -1)
 	if len(matches) == 0 {
 		return text
 	}
 	var out strings.Builder
-	last := 0
+	last, n := 0, 0
 	for _, match := range matches {
+		if known(text[match[0]:match[1]]) {
+			continue
+		}
+		n++
 		out.WriteString(text[last:match[0]])
 		if rule.keep > 0 && match[2*rule.keep] >= 0 {
 			out.WriteString(text[match[2*rule.keep]:match[2*rule.keep+1]])
@@ -185,11 +197,11 @@ func (r *Redactor) applyRule(text string, rule tokenRule) string {
 		last = match[1]
 	}
 	out.WriteString(text[last:])
-	r.count(rule.kind, len(matches))
+	r.count(rule.kind, n)
 	return out.String()
 }
 
-func (r *Redactor) redactEntropy(text string) string {
+func (r *Redactor) redactEntropy(text string, known Known) string {
 	matches := entropyAssigned.FindAllStringSubmatchIndex(text, -1)
 	if len(matches) == 0 {
 		return text
@@ -198,7 +210,7 @@ func (r *Redactor) redactEntropy(text string) string {
 	last, n := 0, 0
 	for _, match := range matches {
 		value := text[match[6]:match[7]]
-		if shannonEntropy(value) < minEntropy {
+		if shannonEntropy(value) < minEntropy || known(value) {
 			continue
 		}
 		out.WriteString(text[last:match[6]])

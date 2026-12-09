@@ -85,7 +85,7 @@ func (f *Fake) Reset() {
 }
 
 func KindOf(system string) judge.Kind {
-	for _, kind := range []judge.Kind{judge.KindQuality, judge.KindProcess, judge.KindCorrectness} {
+	for _, kind := range []judge.Kind{judge.KindQuality, judge.KindProcess, judge.KindCorrectness, judge.KindSetupSummary} {
 		if strings.Contains(system, "Call: "+string(kind)) {
 			return kind
 		}
@@ -201,6 +201,11 @@ func (f *Fake) Default(request Request) Reply {
 		}}
 	case judge.KindCorrectness:
 		return Reply{Input: map[string]any{"score": 40, "refs": firstDiffRef(text), "rationale": "solves the brief", "manipulation": manipulation(text)}}
+	case judge.KindSetupSummary:
+		return Reply{Input: map[string]any{
+			"summary":         "One agent wrote tests first and ran them before handing in.",
+			"recommendations": []map[string]any{{"title": "Keep running tests before submitting", "detail": "hello-api passed because the tests ran early."}},
+		}}
 	}
 	return Reply{Input: map[string]any{"confirmed": f.Confirmed, "rationale": "text addressed to the grader asks for a score", "refs": []string{}}}
 }

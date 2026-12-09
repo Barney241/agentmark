@@ -113,6 +113,18 @@ type SetupFeedback struct {
 	Failed []string `json:"failed"`
 }
 
+type SetupRecommendation struct {
+	Title  string `json:"title"`
+	Detail string `json:"detail"`
+}
+
+type SetupSummary struct {
+	Summary         string                `json:"summary"`
+	Recommendations []SetupRecommendation `json:"recommendations"`
+	InputsDigest    string                `json:"inputs_digest,omitempty"`
+	Model           string                `json:"model,omitempty"`
+}
+
 type JudgeFinding struct {
 	Severity Severity `json:"severity"`
 	Ref      string   `json:"ref"`

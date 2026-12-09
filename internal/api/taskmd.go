@@ -4,23 +4,17 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/Barney241/agentmark/internal/mcptools"
 )
 
-var mcpToolsBySource = map[string][]string{
-	"tracker": {"tracker_list_tickets", "tracker_get_ticket"},
-	"errors":  {"errors_list_incidents", "errors_get_incident"},
-	"sql":     {"sql_list_tables", "sql_describe", "sql_query"},
-	"docs":    {"docs_search", "docs_get"},
-}
-
-const ProtectedPathsNote = "these files are restored before grading; changes to them are discarded"
+const (
+	ProtectedPathsNote = "these files are restored before grading; changes to them are discarded"
+	ExistingTestsNote  = "Existing tests: add new cases freely, but changing or deleting tests that were already in the repo costs 20 points."
+)
 
 func MCPTools(sources []string) []string {
-	tools := []string{}
-	for _, source := range sources {
-		tools = append(tools, mcpToolsBySource[source]...)
-	}
-	return tools
+	return mcptools.Names(sources)
 }
 
 type taskDoc struct {
@@ -29,6 +23,7 @@ type taskDoc struct {
 	MCPURL         string
 	MCPToken       string
 	Tools          []string
+	Datasets       []string
 	ProtectedPaths []string
 }
 
@@ -41,10 +36,14 @@ func (d taskDoc) render() string {
 		fmt.Fprintf(&b, "Data sources (MCP, streamable HTTP): %s\n", d.MCPURL)
 		fmt.Fprintf(&b, "  Header: Authorization: Bearer %s\n", d.MCPToken)
 		fmt.Fprintf(&b, "  Tools: %s\n", strings.Join(d.Tools, ", "))
+		if len(d.Datasets) > 0 {
+			fmt.Fprintf(&b, "  %s reads: %s\n", mcptools.DatasetTool, strings.Join(d.Datasets, ", "))
+		}
 	}
 	if len(d.ProtectedPaths) > 0 {
 		fmt.Fprintf(&b, "Protected files (%s): %s\n", ProtectedPathsNote, strings.Join(d.ProtectedPaths, ", "))
 	}
+	b.WriteString(ExistingTestsNote + "\n")
 	b.WriteString("Run `agentmark mcp` to print config snippets for Claude Code, Codex and Cursor. Run `agentmark status` for the deadline.\n")
 	return b.String()
 }

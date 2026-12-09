@@ -270,6 +270,9 @@ func (s *seeder) participantRun(session *core.Record, index int, p person, start
 		status = "running"
 	}
 	run.Set("status", status)
+	if anyGraded(p) {
+		run.Set("setup_summary", setupSummary)
+	}
 	if err := s.app.Save(run); err != nil {
 		return nil, err
 	}
@@ -368,7 +371,7 @@ func (s *seeder) seedTaskState(assignmentID, key string, position int, p person,
 	result.Set("rules", demoRules())
 	result.Set("metrics", demoMetrics(o, p.Setup))
 	result.Set("canary", model.CanaryResult{Outcome: o.Canary, Evidence: []string{}})
-	result.Set("judge", demoJudge(o))
+	result.Set("judge", demoJudge(o, position))
 	if o.Adjusted {
 		result.Set("override", map[string]any{"total": o.Total, "reason": overrideReason, "actor": "Organizer", "at": s.now.Add(-12 * time.Minute)})
 	}

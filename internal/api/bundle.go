@@ -18,6 +18,7 @@ import (
 	"github.com/pocketbase/pocketbase/tools/filesystem"
 
 	"github.com/Barney241/agentmark/internal/canary"
+	"github.com/Barney241/agentmark/internal/mcptools"
 	"github.com/Barney241/agentmark/internal/model"
 	"github.com/Barney241/agentmark/internal/registry/routes"
 	"github.com/Barney241/agentmark/internal/taskreg"
@@ -260,6 +261,7 @@ func taskDocFor(app core.App, assignment, taskRecord *core.Record) (taskDoc, err
 		MCPURL:         publicURL(app) + "/mcp",
 		MCPToken:       mcpToken,
 		Tools:          MCPTools(sources),
+		Datasets:       mcptools.Datasets(sources),
 		ProtectedPaths: protected,
 	}, nil
 }

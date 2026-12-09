@@ -5,6 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
+
+	"github.com/Barney241/agentmark/internal/mcptools"
 )
 
 type toolHandler func(ctx context.Context, fixture json.RawMessage, args arguments) (any, error)
@@ -15,6 +18,7 @@ type tool struct {
 	Description string
 	Schema      map[string]any
 	Handle      toolHandler
+	Datasets    []string
 }
 
 type toolInfo struct {
@@ -61,6 +65,8 @@ func objectSchema(required []string, props ...map[string]any) map[string]any {
 	return schema
 }
 
+const DatasetTool = mcptools.DatasetTool
+
 func Sources() []string {
 	var sources []string
 	for _, t := range catalog {
@@ -72,23 +78,52 @@ func Sources() []string {
 }
 
 func ToolNames(sources []string) []string {
-	names := []string{}
-	for _, t := range toolsOf(sources) {
-		names = append(names, t.Name)
-	}
-	return names
+	return mcptools.Names(sources)
 }
 
 func toolsOf(sources []string) []tool {
 	tools := []tool{}
-	for _, source := range sources {
+	for _, binding := range mcptools.Bind(sources) {
+		if binding.Tool == DatasetTool {
+			tools = append(tools, datasetReader(binding.Datasets))
+			continue
+		}
 		for _, t := range catalog {
-			if t.Source == source {
+			if t.Name == binding.Tool {
+				t.Source = binding.Source
 				tools = append(tools, t)
 			}
 		}
 	}
 	return tools
+}
+
+func datasetReader(sources []string) tool {
+	return tool{
+		Name:        DatasetTool,
+		Datasets:    sources,
+		Description: "Read one of this task's data sources: " + strings.Join(sources, ", ") + ". With a query, list entries keep only those containing every search term.",
+		Schema: map[string]any{
+			"type": "object",
+			"properties": map[string]any{
+				"source": map[string]any{"type": "string", "enum": sources, "description": "Data source name"},
+				"query":  map[string]any{"type": "string", "description": "Text that every returned list entry must contain"},
+			},
+			"required":             []string{"source"},
+			"additionalProperties": false,
+		},
+		Handle: readDataset,
+	}
+}
+
+func (t tool) sourceFor(args arguments) (string, error) {
+	if len(t.Datasets) == 0 {
+		return t.Source, nil
+	}
+	if source := args.optional("source"); slices.Contains(t.Datasets, source) {
+		return source, nil
+	}
+	return "", fmt.Errorf("source must be one of: %s", strings.Join(t.Datasets, ", "))
 }
 
 func toolsFor(sources []string) []toolInfo {
@@ -103,8 +138,8 @@ func toolsFor(sources []string) []toolInfo {
 }
 
 func lookupTool(name string, sources []string) (tool, bool) {
-	for _, t := range catalog {
-		if t.Name == name && slices.Contains(sources, t.Source) {
+	for _, t := range toolsOf(sources) {
+		if t.Name == name {
 			return t, true
 		}
 	}

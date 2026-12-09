@@ -40,6 +40,14 @@ var setupFeedback = []map[string][]string{
 	{"worked": {"Started from a profile, not a guess."}, "failed": {"Let the agent retry the same slow query several times."}},
 }
 
+var setupSummary = map[string]any{
+	"summary": "One Claude agent did the work in each task, with a second model for review on the larger ones. Tests ran before every hand-in, which kept correctness high, but the agent rarely opened the task's data sources, so two diagnoses came from code reading alone.",
+	"recommendations": []map[string]string{
+		{"title": "Read the incident and docs sources before editing", "detail": "On auth-rate-limit and slow-reports the root cause was guessed from code; the docs and error tracker held it."},
+		{"title": "Cap retries on slow commands", "detail": "slow-reports spent several turns re-running the same query; stop after two and profile instead."},
+	},
+}
+
 func buildDoc(session *core.Record, entry *boardEntry, tasks []*core.Record, of int, peers [][2]float64, final bool) map[string]any {
 	p := entry.person
 	status := "live"
@@ -84,14 +92,19 @@ func buildDoc(session *core.Record, entry *boardEntry, tasks []*core.Record, of 
 			timeline = append(timeline, [4]any{rfc(at), round2(cumulative), agentIDs[step], round2(usd)})
 		}
 	}
+	var summary map[string]any
+	if anyGraded(p) {
+		summary = setupSummary
+	}
 	return map[string]any{
-		"participant": p.Name,
-		"session":     map[string]any{"code": session.GetString("code"), "title": session.GetString("title")},
-		"status":      status,
-		"total":       round1(entry.total),
-		"rank":        entry.rank,
-		"of":          of,
-		"tasks":       docTasks,
+		"setup_summary": summary,
+		"participant":   p.Name,
+		"session":       map[string]any{"code": session.GetString("code"), "title": session.GetString("title")},
+		"status":        status,
+		"total":         round1(entry.total),
+		"rank":          entry.rank,
+		"of":            of,
+		"tasks":         docTasks,
 		"multitask": map[string]any{
 			"overlap": 0.34, "idle_gaps": 1, "idle_gap_minutes": 6.5, "interrupt_latency_s": 95,
 			"lanes": lanes,

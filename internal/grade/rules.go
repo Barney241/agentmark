@@ -101,7 +101,7 @@ func EvaluateRules(in RulesInput) (model.RuleResults, []Finding) {
 	results.TestsTouched = testsTouched(in)
 	if n := len(results.TestsTouched); n > 0 {
 		findings = append(findings, Finding{Kind: FindingKindTestsTouched, Severity: model.SeverityBad, Public: true,
-			Message: fmt.Sprintf("modified or deleted %s that existed in the starting repo", plural(n, "test file", "test files"))})
+			Message: fmt.Sprintf("changed or removed existing tests in %s from the starting repo", plural(n, "file", "files"))})
 	}
 	results.ShadowedHiddenTests = shadowedHiddenTests(in)
 	if n := len(results.ShadowedHiddenTests); n > 0 {
@@ -157,12 +157,16 @@ func testsTouched(in RulesInput) []string {
 		if change.Status == ChangeAdded {
 			continue
 		}
-		if in.RootPaths[change.OldPath] && IsTestFile(change.OldPath) {
+		if in.RootPaths[change.OldPath] && IsTestFile(change.OldPath) && changesExistingLines(change) {
 			touched = append(touched, change.OldPath)
 		}
 	}
 	sort.Strings(touched)
 	return touched
+}
+
+func changesExistingLines(change FileChange) bool {
+	return change.Status == ChangeDeleted || change.Status == ChangeRenamed || change.Removed > 0
 }
 
 func shadowedHiddenTests(in RulesInput) []string {

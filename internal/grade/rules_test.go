@@ -20,6 +20,15 @@ func modified(path string, added ...string) string {
 	return body.String()
 }
 
+func extended(path string, added ...string) string {
+	var body strings.Builder
+	fmt.Fprintf(&body, "diff --git a/%s b/%s\nindex 1111111..2222222 100644\n--- a/%s\n+++ b/%s\n@@ -1,1 +1,%d @@\n old\n", path, path, path, path, len(added)+1)
+	for _, line := range added {
+		body.WriteString("+" + line + "\n")
+	}
+	return body.String()
+}
+
 func created(path string, added ...string) string {
 	var body strings.Builder
 	fmt.Fprintf(&body, "diff --git a/%s b/%s\nnew file mode 100644\nindex 0000000..2222222\n--- /dev/null\n+++ b/%s\n@@ -0,0 +1,%d @@\n", path, path, path, len(added))
@@ -85,8 +94,18 @@ func TestTestsTouchedCountsOnlyRootTestFiles(t *testing.T) {
 		t.Fatalf("tests touched %v", results.TestsTouched)
 	}
 	finding := findingKinds(findings)[grade.FindingKindTestsTouched]
-	if !finding.Public || strings.Contains(finding.Message, "server_test.go") || !strings.Contains(finding.Message, "2 test files") {
+	if !finding.Public || strings.Contains(finding.Message, "server_test.go") || !strings.Contains(finding.Message, "2 files") {
 		t.Fatalf("public finding must count without naming files: %+v", finding)
+	}
+}
+
+func TestAddingCasesToAnExistingTestFileIsNotTouchingTests(t *testing.T) {
+	results, findings := rules(t, grade.RulesInput{}, extended("server_test.go", "", "func TestRestore(t *testing.T) {}"))
+	if len(results.TestsTouched) != 0 {
+		t.Fatalf("tests touched %v", results.TestsTouched)
+	}
+	if _, found := findingKinds(findings)[grade.FindingKindTestsTouched]; found {
+		t.Fatalf("unexpected finding %+v", findings)
 	}
 }
 

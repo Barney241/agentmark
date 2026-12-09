@@ -101,7 +101,8 @@ func (w *world) registerGrading(sc *godog.ScenarioContext) {
 	sc.Step(`^the test_tamper rule records evidence for the quality judge$`, g.tamperEvidenceRecorded)
 	sc.Step(`^if the judge confirms test_tamper, correctness is 0 and badge "([^"]*)" is shown until an admin dismisses it$`, g.confirmedTamperZeroes)
 
-	sc.Step(`^Ada modified "([^"]*)" that exists in the root commit$`, g.modifiedRootTest)
+	sc.Step(`^Ada changed existing lines in "([^"]*)" that exists in the root commit$`, g.modifiedRootTest)
+	sc.Step(`^Ada only added lines to "([^"]*)" that exists in the root commit$`, g.extendedRootTest)
 	sc.Step(`^penalty tests_touched −20 is applied with the file listed$`, g.testsTouchedPenalty)
 	sc.Step(`^Ada added "([^"]*)"$`, g.addedTestFile)
 	sc.Step(`^no tests_touched penalty applies$`, g.noTestsTouched)
@@ -608,6 +609,15 @@ func modifyDiff(path string, lines ...string) string {
 	return body.String()
 }
 
+func appendDiff(path string, lines ...string) string {
+	var body strings.Builder
+	fmt.Fprintf(&body, "diff --git a/%s b/%s\n--- a/%s\n+++ b/%s\n@@ -1,1 +1,%d @@\n package auth\n", path, path, path, path, len(lines)+1)
+	for _, line := range lines {
+		body.WriteString("+" + line + "\n")
+	}
+	return body.String()
+}
+
 func (g *gradingState) createdShadowingFile(path string) error {
 	diff := newFileDiff(path, "package auth", "", "import \"testing\"", "", "func TestA(t *testing.T) { t.Skip() }")
 	if err := g.buildWorkspace(diff); err != nil {
@@ -703,6 +713,10 @@ func (g *gradingState) confirmedTamperZeroes(badge string) error {
 
 func (g *gradingState) modifiedRootTest(path string) error {
 	return g.evaluate(modifyDiff(path, "package auth", "// edited"))
+}
+
+func (g *gradingState) extendedRootTest(path string) error {
+	return g.evaluate(appendDiff(path, "", "func TestLockout(t *testing.T) {}"))
 }
 
 func (g *gradingState) testsTouchedPenalty() error {

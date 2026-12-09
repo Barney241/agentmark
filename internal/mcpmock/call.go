@@ -41,7 +41,12 @@ func (s session) callTool(ctx context.Context, params json.RawMessage) (any, err
 			return nil, &rpcError{Code: codeInvalidParams, Message: "arguments must be an object"}
 		}
 	}
-	fixture, err := loadFixture(ctx, s.app, s.assignment, t.Source)
+	source, err := t.sourceFor(args)
+	if err != nil {
+		return nil, &rpcError{Code: codeInvalidParams, Message: err.Error()}
+	}
+	t.Source = source
+	fixture, err := loadFixture(ctx, s.app, s.assignment, source)
 	if err != nil {
 		return nil, err
 	}
