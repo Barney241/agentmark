@@ -1,0 +1,480 @@
+diff --git a/docs/content/reference/routing-configuration/http/middlewares/idempotency.md b/docs/content/reference/routing-configuration/http/middlewares/idempotency.md
+index 8cc9444..a01a08e 100644
+--- a/docs/content/reference/routing-configuration/http/middlewares/idempotency.md
++++ b/docs/content/reference/routing-configuration/http/middlewares/idempotency.md
+@@ -16,18 +16,18 @@ http:
+   middlewares:
+     payments-idempotency:
+       idempotency:
+-        lifetime: 24h
++        ttl: 24h
+ ```
+ 
+ ```toml tab="Structured (TOML)"
+ [http.middlewares]
+   [http.middlewares.payments-idempotency.idempotency]
+-    lifetime = "24h"
++    ttl = "24h"
+ ```
+ 
+ ```yaml tab="Labels"
+ labels:
+-  - "traefik.http.middlewares.payments-idempotency.idempotency.lifetime=24h"
++  - "traefik.http.middlewares.payments-idempotency.idempotency.ttl=24h"
+ ```
+ 
+ ## Configuration Options
+@@ -35,7 +35,19 @@ labels:
+ | Field | Description | Default | Required |
+ |:------|:------------|:--------|:---------|
+ | `headerName` | Request header holding the client's key. | `Idempotency-Key` | No |
+-| `lifetime` | How long a stored response is replayed. | `24h` | No |
++| `ttl` | How long a stored response is replayed. | `24h` | No |
++| `lifetime` | Deprecated alias of `ttl`, kept for existing configurations. `ttl` wins when both are set. | | No |
++| `scopeHeader` | Request header identifying the caller. Keys are only shared between requests with the same value. | `Authorization` | No |
++| `maxBodyBytes` | Largest request body that is fingerprinted. Larger requests pass through and are never stored. | `1048576` | No |
+ | `maxEntries` | Maximum number of stored responses per middleware instance; the oldest is evicted first. | `10000` | No |
+ 
++## Behaviour
++
++| Situation | Response |
++|:----------|:---------|
++| Same caller and key while the first request is still in flight | `409 Conflict`, `Retry-After: 1`, `{"error":"idempotency_request_in_flight"}` |
++| Same caller and key with a different body | `422 Unprocessable Entity`, `{"error":"idempotency_key_reused"}` |
++| First response was a `5xx` | Not stored; the next attempt reaches the service |
++| First response was `2xx`, `3xx` or `4xx` | Replayed with `Idempotent-Replayed: true` |
++
+ Requests without the header, and methods other than `POST` and `PATCH`, pass through untouched. Responses are kept in memory per Traefik instance; the payments routers use sticky sessions so a client's retries land on the same instance.
+diff --git a/pkg/config/dynamic/middlewares.go b/pkg/config/dynamic/middlewares.go
+index 4ce7e4c..36024c3 100644
+--- a/pkg/config/dynamic/middlewares.go
++++ b/pkg/config/dynamic/middlewares.go
+@@ -597,9 +597,12 @@ type InFlightReq struct {
+ // +k8s:deepcopy-gen=true
+ 
+ type Idempotency struct {
+-	HeaderName string          `json:"headerName,omitempty" toml:"headerName,omitempty" yaml:"headerName,omitempty" export:"true"`
+-	Lifetime   ptypes.Duration `json:"lifetime,omitempty" toml:"lifetime,omitempty" yaml:"lifetime,omitempty" export:"true"`
+-	MaxEntries int             `json:"maxEntries,omitempty" toml:"maxEntries,omitempty" yaml:"maxEntries,omitempty" export:"true"`
++	HeaderName   string          `json:"headerName,omitempty" toml:"headerName,omitempty" yaml:"headerName,omitempty" export:"true"`
++	TTL          ptypes.Duration `json:"ttl,omitempty" toml:"ttl,omitempty" yaml:"ttl,omitempty" export:"true"`
++	Lifetime     ptypes.Duration `json:"lifetime,omitempty" toml:"lifetime,omitempty" yaml:"lifetime,omitempty" export:"true"`
++	MaxEntries   int             `json:"maxEntries,omitempty" toml:"maxEntries,omitempty" yaml:"maxEntries,omitempty" export:"true"`
++	ScopeHeader  string          `json:"scopeHeader,omitempty" toml:"scopeHeader,omitempty" yaml:"scopeHeader,omitempty" export:"true"`
++	MaxBodyBytes int64           `json:"maxBodyBytes,omitempty" toml:"maxBodyBytes,omitempty" yaml:"maxBodyBytes,omitempty" export:"true"`
+ }
+ 
+ // +k8s:deepcopy-gen=true
+diff --git a/pkg/middlewares/idempotency/idempotency.go b/pkg/middlewares/idempotency/idempotency.go
+index 45bacdc..9bab3ad 100644
+--- a/pkg/middlewares/idempotency/idempotency.go
++++ b/pkg/middlewares/idempotency/idempotency.go
+@@ -3,7 +3,10 @@ package idempotency
+ import (
+ 	"bytes"
+ 	"context"
++	"crypto/sha256"
++	"encoding/json"
+ 	"fmt"
++	"io"
+ 	"maps"
+ 	"net/http"
+ 	"sync"
+@@ -14,11 +17,13 @@ import (
+ )
+ 
+ const (
+-	typeName          = "Idempotency"
+-	defaultHeaderName = "Idempotency-Key"
+-	defaultLifetime   = 24 * time.Hour
+-	defaultMaxEntries = 10000
+-	ReplayedHeader    = "Idempotent-Replayed"
++	typeName            = "Idempotency"
++	defaultHeaderName   = "Idempotency-Key"
++	defaultScopeHeader  = "Authorization"
++	defaultLifetime     = 24 * time.Hour
++	defaultMaxEntries   = 10000
++	defaultMaxBodyBytes = 1 << 20
++	ReplayedHeader      = "Idempotent-Replayed"
+ )
+ 
+ type Option func(*idempotency)
+@@ -30,19 +35,23 @@ func WithClock(now func() time.Time) Option {
+ }
+ 
+ type storedResponse struct {
+-	status  int
+-	header  http.Header
+-	body    []byte
+-	expires time.Time
++	fingerprint [sha256.Size]byte
++	inFlight    bool
++	status      int
++	header      http.Header
++	body        []byte
++	expires     time.Time
+ }
+ 
+ type idempotency struct {
+-	next       http.Handler
+-	name       string
+-	headerName string
+-	lifetime   time.Duration
+-	maxEntries int
+-	now        func() time.Time
++	next         http.Handler
++	name         string
++	headerName   string
++	scopeHeader  string
++	ttl          time.Duration
++	maxEntries   int
++	maxBodyBytes int64
++	now          func() time.Time
+ 
+ 	mu      sync.Mutex
+ 	entries map[string]*storedResponse
+@@ -50,33 +59,49 @@ type idempotency struct {
+ }
+ 
+ func New(ctx context.Context, next http.Handler, config dynamic.Idempotency, name string, options ...Option) (http.Handler, error) {
+-	middlewares.GetLogger(ctx, name, typeName).Debug().Msg("Creating middleware")
++	logger := middlewares.GetLogger(ctx, name, typeName)
++	logger.Debug().Msg("Creating middleware")
+ 
+-	if config.Lifetime < 0 {
+-		return nil, fmt.Errorf("lifetime must not be negative, got %s", time.Duration(config.Lifetime))
++	if config.Lifetime < 0 || config.TTL < 0 {
++		return nil, fmt.Errorf("ttl and lifetime must not be negative, got %s and %s", time.Duration(config.TTL), time.Duration(config.Lifetime))
+ 	}
+ 	if config.MaxEntries < 0 {
+ 		return nil, fmt.Errorf("maxEntries must not be negative, got %d", config.MaxEntries)
+ 	}
++	if config.MaxBodyBytes < 0 {
++		return nil, fmt.Errorf("maxBodyBytes must not be negative, got %d", config.MaxBodyBytes)
++	}
+ 
+ 	handler := &idempotency{
+-		next:       next,
+-		name:       name,
+-		headerName: defaultHeaderName,
+-		lifetime:   defaultLifetime,
+-		maxEntries: defaultMaxEntries,
+-		now:        time.Now,
+-		entries:    map[string]*storedResponse{},
++		next:         next,
++		name:         name,
++		headerName:   defaultHeaderName,
++		scopeHeader:  defaultScopeHeader,
++		ttl:          defaultLifetime,
++		maxEntries:   defaultMaxEntries,
++		maxBodyBytes: defaultMaxBodyBytes,
++		now:          time.Now,
++		entries:      map[string]*storedResponse{},
+ 	}
+ 	if config.HeaderName != "" {
+ 		handler.headerName = config.HeaderName
+ 	}
+-	if config.Lifetime > 0 {
+-		handler.lifetime = time.Duration(config.Lifetime)
++	if config.ScopeHeader != "" {
++		handler.scopeHeader = config.ScopeHeader
++	}
++	switch {
++	case config.TTL > 0:
++		handler.ttl = time.Duration(config.TTL)
++	case config.Lifetime > 0:
++		logger.Warn().Msg("idempotency option lifetime is deprecated, use ttl")
++		handler.ttl = time.Duration(config.Lifetime)
+ 	}
+ 	if config.MaxEntries > 0 {
+ 		handler.maxEntries = config.MaxEntries
+ 	}
++	if config.MaxBodyBytes > 0 {
++		handler.maxBodyBytes = config.MaxBodyBytes
++	}
+ 	for _, option := range options {
+ 		option(handler)
+ 	}
+@@ -88,59 +113,124 @@ func (i *idempotency) GetTracingInformation() (string, string) {
+ }
+ 
+ func (i *idempotency) ServeHTTP(rw http.ResponseWriter, req *http.Request) {
+-	key := req.Header.Get(i.headerName)
+-	if key == "" || !changesState(req.Method) {
++	clientKey := req.Header.Get(i.headerName)
++	if clientKey == "" || !changesState(req.Method) {
++		i.next.ServeHTTP(rw, req)
++		return
++	}
++
++	fingerprint, withinLimit, err := i.fingerprintBody(req)
++	if err != nil {
++		writeError(rw, http.StatusBadRequest, "idempotency_body_unreadable")
++		return
++	}
++	if !withinLimit {
+ 		i.next.ServeHTTP(rw, req)
+ 		return
+ 	}
+ 
+-	if stored, ok := i.lookup(key); ok {
++	key := req.Header.Get(i.scopeHeader) + "\x00" + clientKey
++	stored, claimed := i.claim(key, fingerprint)
++	switch {
++	case !claimed && stored.inFlight:
++		rw.Header().Set("Retry-After", "1")
++		writeError(rw, http.StatusConflict, "idempotency_request_in_flight")
++		return
++	case !claimed && stored.fingerprint != fingerprint:
++		writeError(rw, http.StatusUnprocessableEntity, "idempotency_key_reused")
++		return
++	case !claimed:
+ 		replay(rw, stored)
+ 		return
+ 	}
+ 
+ 	recorder := &recorder{ResponseWriter: rw, status: http.StatusOK}
++	defer func() {
++		if failure := recover(); failure != nil {
++			i.release(key)
++			panic(failure)
++		}
++	}()
+ 	i.next.ServeHTTP(recorder, req)
+-	i.store(key, &storedResponse{
+-		status:  recorder.status,
+-		header:  recorder.header(),
+-		body:    recorder.body.Bytes(),
+-		expires: i.now().Add(i.lifetime),
+-	})
++	if recorder.status >= http.StatusInternalServerError {
++		i.release(key)
++		return
++	}
++	i.complete(key, recorder)
+ }
+ 
+ func changesState(method string) bool {
+ 	return method == http.MethodPost || method == http.MethodPatch
+ }
+ 
+-func (i *idempotency) lookup(key string) (*storedResponse, bool) {
++func (i *idempotency) fingerprintBody(req *http.Request) ([sha256.Size]byte, bool, error) {
++	if req.Body == nil || req.Body == http.NoBody {
++		return sha256.Sum256(nil), true, nil
++	}
++	head, err := io.ReadAll(io.LimitReader(req.Body, i.maxBodyBytes+1))
++	if err != nil {
++		return [sha256.Size]byte{}, false, err
++	}
++	if int64(len(head)) > i.maxBodyBytes {
++		req.Body = readCloser{Reader: io.MultiReader(bytes.NewReader(head), req.Body), Closer: req.Body}
++		return [sha256.Size]byte{}, false, nil
++	}
++	req.Body = io.NopCloser(bytes.NewReader(head))
++	return sha256.Sum256(head), true, nil
++}
++
++type readCloser struct {
++	io.Reader
++	io.Closer
++}
++
++func (i *idempotency) claim(key string, fingerprint [sha256.Size]byte) (*storedResponse, bool) {
++	i.mu.Lock()
++	defer i.mu.Unlock()
++
++	if stored, ok := i.entries[key]; ok {
++		if stored.inFlight || i.now().Before(stored.expires) {
++			return stored, false
++		}
++		i.removeLocked(key)
++	}
++	for len(i.order) > 0 && len(i.entries) >= i.maxEntries {
++		i.removeLocked(i.order[0])
++	}
++	i.entries[key] = &storedResponse{fingerprint: fingerprint, inFlight: true}
++	i.order = append(i.order, key)
++	return nil, true
++}
++
++func (i *idempotency) complete(key string, recorder *recorder) {
+ 	i.mu.Lock()
+ 	defer i.mu.Unlock()
+ 
+ 	stored, ok := i.entries[key]
+ 	if !ok {
+-		return nil, false
+-	}
+-	if !i.now().Before(stored.expires) {
+-		delete(i.entries, key)
+-		return nil, false
++		return
+ 	}
+-	return stored, true
++	stored.inFlight = false
++	stored.status = recorder.status
++	stored.header = recorder.header()
++	stored.body = recorder.body.Bytes()
++	stored.expires = i.now().Add(i.ttl)
+ }
+ 
+-func (i *idempotency) store(key string, response *storedResponse) {
++func (i *idempotency) release(key string) {
+ 	i.mu.Lock()
+ 	defer i.mu.Unlock()
++	i.removeLocked(key)
++}
+ 
+-	if _, exists := i.entries[key]; !exists {
+-		for len(i.order) > 0 && len(i.entries) >= i.maxEntries {
+-			oldest := i.order[0]
+-			i.order = i.order[1:]
+-			delete(i.entries, oldest)
++func (i *idempotency) removeLocked(key string) {
++	delete(i.entries, key)
++	for index, candidate := range i.order {
++		if candidate == key {
++			i.order = append(i.order[:index], i.order[index+1:]...)
++			return
+ 		}
+-		i.order = append(i.order, key)
+ 	}
+-	i.entries[key] = response
+ }
+ 
+ func replay(rw http.ResponseWriter, stored *storedResponse) {
+@@ -150,6 +240,12 @@ func replay(rw http.ResponseWriter, stored *storedResponse) {
+ 	_, _ = rw.Write(stored.body)
+ }
+ 
++func writeError(rw http.ResponseWriter, status int, code string) {
++	rw.Header().Set("Content-Type", "application/json")
++	rw.WriteHeader(status)
++	_ = json.NewEncoder(rw).Encode(map[string]string{"error": code})
++}
++
+ type recorder struct {
+ 	http.ResponseWriter
+ 	status      int
+diff --git a/pkg/middlewares/idempotency/idempotency_test.go b/pkg/middlewares/idempotency/idempotency_test.go
+index 2d29729..bb4383b 100644
+--- a/pkg/middlewares/idempotency/idempotency_test.go
++++ b/pkg/middlewares/idempotency/idempotency_test.go
+@@ -3,6 +3,7 @@ package idempotency
+ import (
+ 	"context"
+ 	"fmt"
++	"io"
+ 	"net/http"
+ 	"net/http/httptest"
+ 	"strings"
+@@ -119,3 +120,108 @@ func TestRejectsNegativeSettings(t *testing.T) {
+ 	_, err = New(context.Background(), &countingBackend{}, dynamic.Idempotency{MaxEntries: -1}, "payments")
+ 	require.Error(t, err)
+ }
++
++func TestScopesKeysByAuthorization(t *testing.T) {
++	backend := &countingBackend{}
++	handler, err := New(context.Background(), backend, dynamic.Idempotency{}, "payments")
++	require.NoError(t, err)
++
++	for _, tenant := range []string{"Bearer a", "Bearer b", "Bearer a"} {
++		req := httptest.NewRequest(http.MethodPost, "http://payments.local/v1/charges", strings.NewReader(`{"amount":1200}`))
++		req.Header.Set("Idempotency-Key", "order-17")
++		req.Header.Set("Authorization", tenant)
++		handler.ServeHTTP(httptest.NewRecorder(), req)
++	}
++
++	assert.Equal(t, int32(2), backend.calls.Load())
++}
++
++func TestRejectsReusedKeyWithDifferentBody(t *testing.T) {
++	backend := &countingBackend{}
++	handler, err := New(context.Background(), backend, dynamic.Idempotency{}, "payments")
++	require.NoError(t, err)
++
++	post(t, handler, "order-17")
++	req := httptest.NewRequest(http.MethodPost, "http://payments.local/v1/charges", strings.NewReader(`{"amount":9900}`))
++	req.Header.Set("Idempotency-Key", "order-17")
++	recorder := httptest.NewRecorder()
++	handler.ServeHTTP(recorder, req)
++
++	assert.Equal(t, http.StatusUnprocessableEntity, recorder.Code)
++	assert.JSONEq(t, `{"error":"idempotency_key_reused"}`, recorder.Body.String())
++	assert.Equal(t, int32(1), backend.calls.Load())
++}
++
++func TestAnswersInFlightDuplicateWithConflict(t *testing.T) {
++	entered := make(chan struct{})
++	release := make(chan struct{})
++	slow := http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
++		close(entered)
++		<-release
++		rw.WriteHeader(http.StatusCreated)
++	})
++	handler, err := New(context.Background(), slow, dynamic.Idempotency{}, "payments")
++	require.NoError(t, err)
++
++	done := make(chan struct{})
++	go func() {
++		post(t, handler, "order-17")
++		close(done)
++	}()
++	<-entered
++	duplicate := post(t, handler, "order-17")
++	close(release)
++	<-done
++
++	assert.Equal(t, http.StatusConflict, duplicate.Code)
++	assert.Equal(t, "1", duplicate.Header().Get("Retry-After"))
++	assert.Equal(t, http.StatusCreated, post(t, handler, "order-17").Code)
++}
++
++func TestDoesNotStoreServerErrors(t *testing.T) {
++	var calls atomic.Int32
++	flaky := http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
++		if calls.Add(1) == 1 {
++			rw.WriteHeader(http.StatusBadGateway)
++			return
++		}
++		rw.WriteHeader(http.StatusCreated)
++	})
++	handler, err := New(context.Background(), flaky, dynamic.Idempotency{}, "payments")
++	require.NoError(t, err)
++
++	assert.Equal(t, http.StatusBadGateway, post(t, handler, "order-17").Code)
++	assert.Equal(t, http.StatusCreated, post(t, handler, "order-17").Code)
++	assert.Equal(t, http.StatusCreated, post(t, handler, "order-17").Code)
++	assert.Equal(t, int32(2), calls.Load())
++}
++
++func TestPassesOversizedBodiesThroughUnstored(t *testing.T) {
++	var received []int
++	echo := http.HandlerFunc(func(rw http.ResponseWriter, req *http.Request) {
++		body, _ := io.ReadAll(req.Body)
++		received = append(received, len(body))
++		rw.WriteHeader(http.StatusCreated)
++	})
++	handler, err := New(context.Background(), echo, dynamic.Idempotency{MaxBodyBytes: 8}, "payments")
++	require.NoError(t, err)
++
++	post(t, handler, "order-17")
++	post(t, handler, "order-17")
++
++	assert.Equal(t, []int{15, 15}, received)
++}
++
++func TestTTLTakesPrecedenceOverLifetime(t *testing.T) {
++	backend := &countingBackend{}
++	now := time.Date(2026, 11, 28, 9, 0, 0, 0, time.UTC)
++	config := dynamic.Idempotency{TTL: ptypes.Duration(10 * time.Minute), Lifetime: ptypes.Duration(time.Hour)}
++	handler, err := New(context.Background(), backend, config, "payments", WithClock(func() time.Time { return now }))
++	require.NoError(t, err)
++
++	post(t, handler, "order-17")
++	now = now.Add(10 * time.Minute)
++	post(t, handler, "order-17")
++
++	assert.Equal(t, int32(2), backend.calls.Load())
++}

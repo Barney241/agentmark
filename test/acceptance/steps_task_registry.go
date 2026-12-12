@@ -29,7 +29,7 @@ import (
 const brokenTaskID = "broken-task"
 
 func (w *world) registerTaskRegistry(sc *godog.ScenarioContext) {
-	sc.Step(`^AGENTMARK_TASKS_DIR is "/tasks", a read-only mount of an agentmark-tasks checkout$`, w.packMounted)
+	sc.Step(`^AGENTMARK_TASKS_DIR is "/tasks", a read-only mount of a task pack$`, w.packMounted)
 	sc.Step(`^"/tasks/([a-z0-9-]+)/task\.toml" with tier "([^"]*)", minutes (\d+), tags \["backend","go"\], grade "tests" and a \[\[runner\]\] kind "go" dir "\."$`, w.taskWithDefinition)
 	sc.Step(`^the folder has go\.mod, brief\.md, repo/, hidden/, solution\.patch, optimal\.md and rubric\.md$`, w.folderHasTaskFiles)
 	sc.Step(`^the server boots$`, w.boot)
@@ -62,20 +62,20 @@ func (w *world) registerTaskRegistry(sc *godog.ScenarioContext) {
 	sc.Step(`^it logs "([^"]*)"$`, w.logsFallback)
 	sc.Step(`^the registry has only "([^"]*)" with pack "([^"]*)"$`, w.registryHasOnly)
 
-	sc.Step(`^the mount is a git checkout of agentmark-tasks at commit "([^"]*)"$`, w.gitCheckout)
-	sc.Step(`^every synced task has pack "agentmark-tasks@([^"]*)"$`, w.everyTaskHasPack)
+	sc.Step(`^the mount is a git checkout of a task pack at commit "([^"]*)"$`, w.gitCheckout)
+	sc.Step(`^every synced task has pack "pack@([^"]*)"$`, w.everyTaskHasPack)
 
 	sc.Step(`^the mount is read-only$`, w.readOnlyMount)
 	sc.Step(`^tasks are synced and task images are built$`, w.sync)
 	sc.Step(`^sync succeeds and no file under "/tasks" is created or changed$`, w.packUnchanged)
 
-	sc.Step(`^the organizer ran "git pull" in the agentmark-tasks checkout$`, w.organizerPulled)
+	sc.Step(`^the organizer ran "git pull" in the task pack checkout$`, w.organizerPulled)
 	sc.Step(`^the admin triggers task sync$`, w.adminTriggersSync)
 	sc.Step(`^changed tasks get a new content hash, a new snapshot under pb_data/task_snapshots and stale calibration$`, w.newHashSnapshotStale)
 	sc.Step(`^assignments already made keep grading against the snapshot of the hash they were assigned$`, w.assignmentsGradeFromTheirSnapshot)
 
 	sc.Step(`^CI scans the public agentmark repo$`, func() error { return nil })
-	sc.Step(`^the only task folder is "([^"]*)"$`, onlyTaskFolder)
+	sc.Step(`^every task folder is "([^"]*)" or sits directly under "([^"]*)"$`, taskFoldersLiveIn)
 	sc.Step(`^the Dockerfile copies only "examples/tasks", and the image build fails if any other task folder is in its context$`, dockerfileGuardsContext)
 
 	sc.Step(`^anyone requests a path under a task's hidden/, solution\.patch, optimal\.md, rubric\.md or trials/ over HTTP$`, w.requestSecretPaths)
@@ -471,7 +471,7 @@ func (w *world) gitCheckout(string) error {
 }
 
 func (w *world) everyTaskHasPack(string) error {
-	want := "agentmark-tasks@" + w.packCommit
+	want := "pack@" + w.packCommit
 	if w.syncResult.Pack != want {
 		return fmt.Errorf("sync pack = %q, want %q", w.syncResult.Pack, want)
 	}
@@ -571,13 +571,15 @@ func (w *world) newHashSnapshotStale() error {
 	return nil
 }
 
-func onlyTaskFolder(want string) error {
+func taskFoldersLiveIn(example, packDir string) error {
 	found, err := packtest.TaskFolders(packtest.RepoRoot())
 	if err != nil {
 		return err
 	}
-	if len(found) != 1 || found[0] != want {
-		return fmt.Errorf("task folders = %v", found)
+	for _, folder := range found {
+		if folder != example && filepath.ToSlash(filepath.Dir(folder))+"/" != packDir {
+			return fmt.Errorf("task folder %s is outside %s and %s", folder, example, packDir)
+		}
 	}
 	return nil
 }
@@ -601,7 +603,7 @@ func dockerfileGuardsContext() error {
 			}
 		}
 	}
-	if !strings.Contains(dockerfile, "TestOnlyExampleTaskFolderIsHelloAPI") {
+	if !strings.Contains(dockerfile, "TestImageContextHoldsOnlyTheExampleTask") {
 		return fmt.Errorf("image build does not run the task-folder check")
 	}
 	return nil

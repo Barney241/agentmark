@@ -19,7 +19,7 @@ Feature: Trial runs and end-to-end testing
 
   Scenario: Recording a fixture
     When a trial is saved as a fixture
-    Then transcripts are redacted, the task dir and task token are replaced by "{{TASK_DIR}}" and "{{TASK_TOKEN}}", timestamps become offsets from run start, and they are stored with the diff and answers under "e2e/fixtures/<task>/<run>/" in the repo that owns the task (public for hello-api, agentmark-tasks for real tasks)
+    Then transcripts are redacted, the task dir and task token are replaced by "{{TASK_DIR}}" and "{{TASK_TOKEN}}", timestamps become offsets from run start, and they are stored with the diff and answers under "e2e/fixtures/<task>/<run>/" (tasks/e2e/fixtures/ for the tasks in tasks/)
     And a SHA-256 manifest is written so CI detects edits
 
   Scenario: Fixtures are bound to the live run
@@ -35,11 +35,11 @@ Feature: Trial runs and end-to-end testing
     And the stubbed judge replays recorded responses
     And the report and leaderboard show the expected score within ±0.1
 
-  Scenario: Private pack e2e
-    Given recorded fixtures for 3 real tasks stored in agentmark-tasks
-    When agentmark-tasks CI checks out agentmark at a pinned ref and mounts itself as AGENTMARK_TASKS_DIR
+  Scenario: Task pack e2e
+    Given recorded fixtures for 3 tasks of a pack
+    When the e2e runs with that pack as AGENTMARK_TASKS_DIR
     Then the same e2e runs over all 3 tasks
-    And no private fixture or task file is ever committed to the public repo
+    And "e2e/fixtures" holds only hello-api fixtures
 
   Scenario: Live e2e with real agents
     Given ANTHROPIC_API_KEY is available in a manual workflow

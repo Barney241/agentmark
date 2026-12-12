@@ -5,7 +5,7 @@
 - **Go only.** Server, CLI, tests, tooling and fixtures are Go. Makefile targets may only call `go` (plus `docker`/`docker compose` for the image). No shell, Python or Node scripts. The exceptions are `scripts/install.sh`, the POSIX sh installer the server serves at `/install.sh`, which must stay `shellcheck`-clean; `npm/`, the zero-dependency Node wrapper published as `@barney241/agentmark` and tested with `node --test`; and `flake.nix`.
 - **No code comments.** Name things so the code reads on its own. Extract a function or type rather than explain one.
 - **The spec is the source of truth.** `docs/architecture.md` and `features/*.feature` describe the behaviour. When you change a behaviour, update its feature file and the architecture doc in the same PR. Never change code to contradict the spec silently.
-- **The private task pack is never committed.** Real tasks live in the private repo `agentmark-tasks`, cloned to `./agentmark-tasks` (gitignored, excluded from the docker build context). The only task folder in this repo is `examples/tasks/hello-api`; CI and the image build both fail if another one appears.
+- **Tasks stay out of the image.** The task pack lives in `tasks/`, its own Go module with its own README. It is mounted at runtime and excluded from the docker build context; the image bakes in only `examples/tasks/hello-api`, and the image build fails if another task folder reaches it. After changing a file agents see, recalibrate; `content_hash` in `trials/calibration.json` must match.
 - **Never commit secrets.** `secrets/` is gitignored except `secrets/README.md`. No API keys, admin secrets, tokens or `.env` files in commits, fixtures, logs or test output.
 
 ## Layout
@@ -32,7 +32,8 @@
 | `internal/web` | page routes, security headers, board meta; `devseed` and `devfixtures` build only with `-tags dev` |
 | `web` | embedded static pages, CSS, ES modules, vendored PocketBase SDK |
 | `taskpack` | public package: task.toml format, loading, validation, hashing, scorer/validator interfaces |
-| `examples/tasks/hello-api` | the one public example task |
+| `examples/tasks/hello-api` | the example task baked into the image |
+| `tasks` | the task pack: six tasks, validator, calibration harness, e2e fixtures (separate Go module) |
 | `docs` | architecture, participant and hosting guides, design, roadmap, README images |
 | `features` | Gherkin spec, run by `test/acceptance` (godog) |
 | `test/acceptance` | godog harness and step definitions |
@@ -46,7 +47,7 @@ Add a feature by implementing its package, registering routes/jobs/commands/prov
 ```sh
 go test ./...
 make build
-AGENTMARK_PUBLIC_URL=http://localhost:8090 AGENTMARK_TASKS_DIR=./agentmark-tasks AGENTMARK_EXAMPLES_DIR=./examples/tasks ./bin/agentmarkd serve
+AGENTMARK_PUBLIC_URL=http://localhost:8090 AGENTMARK_TASKS_DIR=./tasks AGENTMARK_EXAMPLES_DIR=./examples/tasks ./bin/agentmarkd serve
 make up
 make down
 ```

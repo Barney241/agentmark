@@ -27,7 +27,7 @@ Feature: Deployment
   Scenario: Single binary
     Then agentmarkd embeds PocketBase, the API, worker, grader, judge, mock MCP, canary and the static web
     And the runtime image contains only agentmarkd, git, ca-certificates, tzdata and the example task at /examples/tasks
-    And it never contains a task from the private pack
+    And it never contains a task from the pack in tasks/
 
   Scenario: Image runs as non-root with a writable data volume
     When the image is built with "--build-arg VERSION=v0.3.0"
@@ -38,13 +38,13 @@ Feature: Deployment
     Given Caddy terminates TLS and AGENTMARK_TRUSTED_PROXY_HEADERS is "X-Forwarded-For"
     Then rate limits and audit IP hashes use the forwarded client IP
 
-  Scenario: Private task pack mounted read-only
-    Given "./agentmark-tasks" is a clone of the private repo github.com/Barney241/agentmark-tasks
+  Scenario: Task pack mounted read-only
+    Given AGENTMARK_TASKS_PATH is a git checkout of a task pack
     When I run "docker compose up -d"
     Then compose mounts it at "/tasks" read-only and AGENTMARK_TASKS_DIR "/tasks" loads its tasks
 
-  Scenario: Compose without the private pack
-    Given "./agentmark-tasks" does not exist
+  Scenario: Compose without a task pack
+    Given AGENTMARK_TASKS_PATH is an empty folder
     When I run "docker compose up -d"
     Then agentmarkd starts with only the example task and logs "no task pack mounted; loading examples only"
 

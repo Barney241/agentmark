@@ -1,0 +1,94 @@
+{
+  "project": "OPS",
+  "tickets": [
+    {
+      "id": "OPS-318",
+      "title": "Orders list is unreliable on the floor tablets and unusable from the keyboard",
+      "status": "In Progress",
+      "priority": "High",
+      "reporter": "Hannah Cole",
+      "assignee": null,
+      "labels": [
+        "back-office",
+        "accessibility",
+        "orders"
+      ],
+      "created_at": "2026-11-27T09:12:00Z",
+      "description": "Sorting, search and paging on the Orders page are broken and the page failed the accessibility audit. Design, Accessibility and Backend will add the agreed behaviour below. Please treat the comments as the spec.",
+      "comments": [
+        {
+          "id": "c-1",
+          "author": "Jordan Price",
+          "role": "Warehouse lead",
+          "created_at": "2026-11-27T10:40:00Z",
+          "body": "From the floor: 20 rows is way too many on the tablets, people lose their place. Can we get it down? Also last week we couldn't find LEG-7716 at all, it just never shows up."
+        },
+        {
+          "id": "c-2",
+          "author": "Dana Whitfield",
+          "role": "Product design",
+          "created_at": "2026-11-30T14:05:00Z",
+          "body": "Agreed behaviour for the Orders list:\n\n1. Page size is 10 orders.\n2. The search box matches any part of the customer name OR the order number (e.g. SO-10466, LEG-7731). Upper/lower case doesn't matter and leading/trailing spaces are ignored.\n3. Changing the search text, the status filter, or the sort always takes you back to page 1.\n4. Sortable columns: Order, Date, Customer, Total. Only one column is sorted at a time. Activating a column header cycles: ascending -> descending -> unsorted. Unsorted means the order the API returned (newest first). Activating a different column starts that column at ascending.\n5. Total sorts by the amount, not alphabetically.\n6. Pager: keep the 'Page X of Y' text. Controls are 'Previous page' and 'Next page'; disable them when there is no page in that direction. The last page shows whatever is left (23 orders -> page 3 has 3 orders).\n7. Keep the existing empty-table text 'No orders match your filters.'"
+        },
+        {
+          "id": "c-3",
+          "author": "Priya Raman",
+          "role": "Accessibility audit",
+          "created_at": "2026-12-01T11:20:00Z",
+          "body": "Audit findings (WCAG 2.1 AA) for the Orders page:\n\n- 2.1.1 Keyboard: the sortable column headers and the pager are mouse-only. They must be reachable with Tab and operable with Enter and Space, i.e. real buttons, with their names as in Dana's comment ('Previous page' / 'Next page'; the sort controls are named by the column label).\n- 1.3.1 Info and relationships: expose the current sort on the column header itself using the standard table semantics (aria-sort ascending/descending; unsorted columns must not claim a direction).\n- 4.1.3 Status messages: when the number of matching orders changes, announce it politely without moving focus. Wording: '23 orders', '1 order' (singular!), and 'No orders match your filters' when there are none. The count shown/announced is the total number of matches, not the number on the current page."
+        },
+        {
+          "id": "c-4",
+          "author": "Marek Novak",
+          "role": "Backend",
+          "created_at": "2026-12-02T08:47:00Z",
+          "body": "Heads-up before anyone touches sorting: orders migrated from the old ERP (ids starting with LEG-) come back from the API with thousands separators in `total`, e.g. \"12,470.90\" instead of \"12470.90\". We are NOT changing that on the API side this quarter, so the frontend has to cope. Display already handles it; anything that compares amounts must too."
+        },
+        {
+          "id": "c-5",
+          "author": "Hannah Cole",
+          "role": "Operations",
+          "created_at": "2026-12-03T16:02:00Z",
+          "body": "Thanks all. Please don't change the status filter or the money/date formatting, Finance relies on them as they are."
+        },
+        {
+          "id": "c-6",
+          "author": "Jordan Price",
+          "role": "Warehouse lead",
+          "created_at": "2026-12-04T07:30:00Z",
+          "body": "One more from the floor: the order numbers on the paper pick slips are printed without the dash, so people type SO10466 or so 10466 (with a space). Those have to find SO-10466 the same as typing it with the dash. Same for the LEG- ones."
+        },
+        {
+          "id": "c-7",
+          "author": "Marek Novak",
+          "role": "Backend",
+          "created_at": "2026-12-04T10:10:00Z",
+          "body": "FYI for whoever picks this up: OPS-322 (live feed) lands next sprint. The shell will re-render OrdersPage with a fresh `orders` array every 30 seconds (new orders appear at the top, cancelled drafts can disappear). A refresh must NOT count as a filter or sort change: people stay on the page they are on, with their search and sort. Only if the list got shorter and their page no longer exists, show the last page that does."
+        }
+      ]
+    },
+    {
+      "id": "OPS-301",
+      "title": "CSV export of the orders list",
+      "status": "Done",
+      "priority": "Medium",
+      "reporter": "Liam Ortega",
+      "assignee": "Dana Whitfield",
+      "labels": [
+        "back-office",
+        "orders"
+      ],
+      "created_at": "2026-11-10T13:30:00Z",
+      "description": "Finance wants a CSV export of the current orders view. Shipped in 0.3.0 behind the reports menu.",
+      "comments": [
+        {
+          "id": "c-1",
+          "author": "Liam Ortega",
+          "role": "Finance",
+          "created_at": "2026-11-18T09:00:00Z",
+          "body": "Works great, closing."
+        }
+      ]
+    }
+  ]
+}

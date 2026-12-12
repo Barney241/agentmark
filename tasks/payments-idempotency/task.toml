@@ -1,0 +1,29 @@
+id = "payments-idempotency"
+title = "Duplicate charges through the gateway (INC-2291)"
+tier = "medium"
+minutes = 30
+tags = ["backend", "go"]
+grade = "tests"
+allowed_paths = ["pkg/**", "docs/**", "FORK.md"]
+test_cmd = "go test ./pkg/middlewares/idempotency/ ./pkg/config/... ./pkg/server/middleware/"
+image = "agentmark/task-payments-idempotency:1"
+setup = "go mod download && go build ./pkg/... ./cmd/... && go test -count=1 -run '^$' ./pkg/middlewares/... ./pkg/config/... ./pkg/server/middleware/"
+setup_minutes = 4
+requires = ["go>=1.27"]
+deps = []
+protected_paths = ["go.mod", "go.sum"]
+
+[sandbox]
+tmp = "3g"
+memory = "3900m"
+cpus = 2
+
+[source]
+repo = "https://github.com/traefik/traefik"
+commit = "7f6c396774a2bdd95c708c7fa8e6af1779a4fc7b"
+license = "MIT"
+
+[[runner]]
+kind = "go"
+dir = "."
+suite = ["./agentmarkhidden/...", "./pkg/middlewares/idempotency/...", "./pkg/config/dynamic/...", "./pkg/config/label/...", "./pkg/server/middleware/..."]

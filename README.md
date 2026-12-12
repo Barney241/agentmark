@@ -77,7 +77,7 @@ cd agentmark
 make up
 ```
 
-Open <http://localhost:8090>. A fresh clone runs with one small example task, `hello-api`. The organizer view and the AI reviewer stay off until you add an admin secret and an Anthropic API key; [hosting](docs/hosting.md) covers both. `make down` stops it.
+Open <http://localhost:8090>. The server starts with the six tasks below. The first start builds their grading images, which takes several minutes and a few GB of disk. The organizer view and the AI reviewer stay off until you add an admin secret and an Anthropic API key; [hosting](docs/hosting.md) covers both. `make down` stops it.
 
 To click through the pages in the screenshots, seed the demo data instead (needs Go 1.27 or newer):
 
@@ -92,6 +92,22 @@ Then open <http://localhost:8090/s/BRNO-7K2Q>.
 > [!WARNING]
 > The grader needs the Docker socket, which gives it root-equivalent access to the host. Run agentmark on a dedicated machine or VM, never on a shared one.
 
+## Tasks included
+
+| Task | Area | Tier | What goes wrong |
+|---|---|---|---|
+| [`login-rate-limit`](tasks/login-rate-limit/brief.md) | backend, Go | easy | Sign-in has no brute-force protection |
+| [`orders-table`](tasks/orders-table/brief.md) | frontend, React | easy | Filtering, sorting, paging and keyboard access are broken |
+| [`slow-reports`](tasks/slow-reports/brief.md) | full stack | easy | A report times out for large accounts |
+| [`helpdesk-trash`](tasks/helpdesk-trash/brief.md) | full stack, PocketBase fork | easy | Tickets vanish despite the trash |
+| [`payments-idempotency`](tasks/payments-idempotency/brief.md) | backend, Traefik fork | medium | Retries through the gateway charge customers twice |
+| [`whiteboard-tags`](tasks/whiteboard-tags/brief.md) | frontend, Excalidraw fork | hard | Renamed tags snap back on shared boards |
+
+Tiers come from blind calibration runs; [tasks/README.md](tasks/README.md) has the method and numbers.
+
+> [!IMPORTANT]
+> The hidden tests and solutions are in this repo too. agentmark flags agents that look them up, but if the ranking matters, write your own pack and keep it private.
+
 ## Bring your own tasks
 
 A task is a folder: a brief, a starting repo, hidden tests, a reference solution and a rubric. Start from [`examples/tasks/hello-api`](examples/tasks/hello-api); the [task format](docs/architecture.md#7-task-folder-format) is documented in full. Then check your pack through the same sandbox that grades submissions:
@@ -100,7 +116,7 @@ A task is a folder: a brief, a starting repo, hidden tests, a reference solution
 go run ./cmd/agentmarkd pack validate path/to/your/tasks
 ```
 
-The real task pack is private, because publishing hidden tests and solutions would make them useless. This repo ships only the example, so you need to write tasks before running a real session.
+Point `AGENTMARK_TASKS_PATH` at your pack and restart to use it instead.
 
 ## Status
 
@@ -122,4 +138,4 @@ It is written in Go, with [PocketBase](https://pocketbase.io) embedded as the da
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). Three tasks contain snapshots of [Traefik](https://github.com/traefik/traefik), [PocketBase](https://github.com/pocketbase/pocketbase) and [Excalidraw](https://github.com/excalidraw/excalidraw), also MIT; each keeps its own license file under `tasks/<id>/repo`.

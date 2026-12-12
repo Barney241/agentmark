@@ -1,0 +1,27 @@
+id = "slow-reports"
+title = "Receivables report times out for large accounts"
+tier = "easy"
+minutes = 30
+tags = ["fullstack", "go", "typescript", "react"]
+grade = "tests"
+allowed_paths = [
+  "internal/**",
+  "cmd/**",
+  "web/src/**",
+  "README.md",
+]
+test_cmd = "go test ./... && cd web && npx vitest run"
+image = "agentmark/task-slow-reports:2"
+setup = "go mod download && cd web && npm ci"
+setup_minutes = 1
+requires = ["go>=1.27", "node>=22.13"]
+deps = ["web/node_modules"]
+protected_paths = ["go.mod", "web/package.json", "web/package-lock.json", "web/vite.config.ts", "web/src/setupTests.ts"]
+
+[[runner]]
+kind = "go"
+dir = "."
+
+[[runner]]
+kind = "vitest"
+dir = "web"

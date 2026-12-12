@@ -1,0 +1,399 @@
+diff --git a/internal/httpapi/device.go b/internal/httpapi/device.go
+index 645b9c1ab3120539b3e638a3ee4d28a7808ddd18..e0cb1f0f280a506417bcbfad8f1355136d9ac856 100644
+--- a/internal/httpapi/device.go
++++ b/internal/httpapi/device.go
+@@ -18,6 +18,10 @@ func (s *Server) handleDeviceSignIn(w http.ResponseWriter, r *http.Request) {
+ 		return
+ 	}
+ 
++	guard, allowed := s.admit(w, r, username)
++	if !allowed {
++		return
++	}
+ 	user, ok, err := s.users.Authenticate(username, secret)
+ 	if err != nil {
+ 		s.logger.Error("device authenticate", "err", err)
+@@ -25,6 +29,7 @@ func (s *Server) handleDeviceSignIn(w http.ResponseWriter, r *http.Request) {
+ 		return
+ 	}
+ 	if !ok {
++		guard.failed()
+ 		s.audit(r, "device_login.failed", username)
+ 		writeError(w, http.StatusUnauthorized, "invalid credentials")
+ 		return
+@@ -33,6 +38,7 @@ func (s *Server) handleDeviceSignIn(w http.ResponseWriter, r *http.Request) {
+ 		writeError(w, http.StatusForbidden, "account disabled")
+ 		return
+ 	}
++	guard.succeeded()
+ 	issued, err := s.sessions.Issue(user.ID)
+ 	if err != nil {
+ 		s.logger.Error("issue device session", "err", err)
+diff --git a/internal/httpapi/login.go b/internal/httpapi/login.go
+index 4595c3db47702f0d58012f0de0f416ab643ddd1d..e59bee357b2a81bd6325065cd4296cb730a2925d 100644
+--- a/internal/httpapi/login.go
++++ b/internal/httpapi/login.go
+@@ -39,6 +39,10 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
+ 		return
+ 	}
+ 
++	guard, allowed := s.admit(w, r, req.Username)
++	if !allowed {
++		return
++	}
+ 	user, ok, err := s.users.Authenticate(req.Username, req.Password)
+ 	if err != nil {
+ 		s.logger.Error("authenticate", "err", err)
+@@ -46,6 +50,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
+ 		return
+ 	}
+ 	if !ok {
++		guard.failed()
+ 		s.audit(r, "login.failed", req.Username)
+ 		writeError(w, http.StatusUnauthorized, "invalid credentials")
+ 		return
+@@ -56,6 +61,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
+ 		return
+ 	}
+ 
++	guard.succeeded()
+ 	issued, err := s.sessions.Issue(user.ID)
+ 	if err != nil {
+ 		s.logger.Error("issue session", "err", err)
+diff --git a/internal/httpapi/ratelimit.go b/internal/httpapi/ratelimit.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..ed71d82e581829f62f16bad9bd232be4d17af6ac
+--- /dev/null
++++ b/internal/httpapi/ratelimit.go
+@@ -0,0 +1,149 @@
++package httpapi
++
++import (
++	"net"
++	"net/http"
++	"net/netip"
++	"strconv"
++	"strings"
++	"sync"
++	"time"
++
++	"github.com/acmehq/accounts/internal/users"
++)
++
++// Limits from SEC-324 (hard-coded on purpose).
++const (
++	failureWindow     = 15 * time.Minute
++	accountMaxFailure = 10
++	clientMaxFailure  = 20
++)
++
++// failureLimiter tracks failed sign-ins per account and per client in memory.
++// Records older than the window are pruned on access and by a periodic sweep,
++// so state stays bounded between restarts.
++type failureLimiter struct {
++	mu        sync.Mutex
++	accounts  map[string][]time.Time
++	clients   map[string][]time.Time
++	nextSweep time.Time
++}
++
++func newFailureLimiter() *failureLimiter {
++	return &failureLimiter{
++		accounts: map[string][]time.Time{},
++		clients:  map[string][]time.Time{},
++	}
++}
++
++// prune drops failures that are more than the window old.
++func prune(list []time.Time, now time.Time) []time.Time {
++	i := 0
++	for i < len(list) && now.Sub(list[i]) > failureWindow {
++		i++
++	}
++	return list[i:]
++}
++
++func (l *failureLimiter) sweep(now time.Time) {
++	if now.Before(l.nextSweep) {
++		return
++	}
++	l.nextSweep = now.Add(time.Minute)
++	for _, m := range []map[string][]time.Time{l.accounts, l.clients} {
++		for k, v := range m {
++			if v = prune(v, now); len(v) == 0 {
++				delete(m, k)
++			} else {
++				m[k] = v
++			}
++		}
++	}
++}
++
++// wait returns how long until an attempt for the key would be allowed (0 if allowed now).
++func wait(m map[string][]time.Time, key string, limit int, now time.Time) time.Duration {
++	list := prune(m[key], now)
++	if len(list) == 0 {
++		delete(m, key)
++		return 0
++	}
++	m[key] = list
++	if len(list) < limit {
++		return 0
++	}
++	return list[len(list)-limit].Add(failureWindow).Sub(now)
++}
++
++// check reports whether the attempt is blocked and, if so, the time until it would go through.
++func (l *failureLimiter) check(account, client string, now time.Time) (time.Duration, bool) {
++	l.mu.Lock()
++	defer l.mu.Unlock()
++	l.sweep(now)
++	d := max(wait(l.accounts, account, accountMaxFailure, now), wait(l.clients, client, clientMaxFailure, now))
++	return d, d > 0
++}
++
++func (l *failureLimiter) fail(account, client string, now time.Time) {
++	l.mu.Lock()
++	defer l.mu.Unlock()
++	l.accounts[account] = append(prune(l.accounts[account], now), now)
++	l.clients[client] = append(prune(l.clients[client], now), now)
++}
++
++// succeed clears the account's failures only.
++func (l *failureLimiter) succeed(account string) {
++	l.mu.Lock()
++	defer l.mu.Unlock()
++	delete(l.accounts, account)
++}
++
++// clientKey identifies the caller: the last X-Forwarded-For entry (the only one
++// the gateway vouches for), else the RemoteAddr host. IPv6 maps to its /64.
++func clientKey(r *http.Request) string {
++	raw := ""
++	if xff := strings.Join(r.Header.Values("X-Forwarded-For"), ","); xff != "" {
++		parts := strings.Split(xff, ",")
++		raw = strings.TrimSpace(parts[len(parts)-1])
++	}
++	if raw == "" {
++		raw = r.RemoteAddr
++		if host, _, err := net.SplitHostPort(raw); err == nil {
++			raw = host
++		}
++	}
++	raw = strings.TrimSuffix(strings.TrimPrefix(raw, "["), "]")
++	addr, err := netip.ParseAddr(raw)
++	if err != nil {
++		return raw
++	}
++	addr = addr.WithZone("").Unmap()
++	if addr.Is6() {
++		p, _ := addr.Prefix(64)
++		return p.String()
++	}
++	return addr.String()
++}
++
++// attemptGuard applies the limiter to one sign-in attempt.
++type attemptGuard struct {
++	s       *Server
++	account string
++	client  string
++}
++
++// admit returns false (after writing the 429) when the attempt must be refused.
++func (s *Server) admit(w http.ResponseWriter, r *http.Request, username string) (attemptGuard, bool) {
++	g := attemptGuard{s: s, account: users.NormalizeUsername(username), client: clientKey(r)}
++	d, blocked := s.limiter.check(g.account, g.client, s.clock.Now())
++	if blocked {
++		secs := int64((d + time.Second - 1) / time.Second)
++		w.Header().Set("Retry-After", strconv.FormatInt(max(secs, 1), 10))
++		writeError(w, http.StatusTooManyRequests, "too many attempts")
++		return g, false
++	}
++	return g, true
++}
++
++func (g attemptGuard) failed()    { g.s.limiter.fail(g.account, g.client, g.s.clock.Now()) }
++func (g attemptGuard) succeeded() { g.s.limiter.succeed(g.account) }
+diff --git a/internal/httpapi/ratelimit_test.go b/internal/httpapi/ratelimit_test.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..9894fc6dc65b7f372663c47c42dc32567ca112b8
+--- /dev/null
++++ b/internal/httpapi/ratelimit_test.go
+@@ -0,0 +1,156 @@
++package httpapi_test
++
++import (
++	"encoding/json"
++	"net/http"
++	"net/http/httptest"
++	"net/url"
++	"strings"
++	"testing"
++	"time"
++)
++
++func (f fixture) loginFrom(t *testing.T, username, secret, xff, remote string) *httptest.ResponseRecorder {
++	t.Helper()
++	body, _ := json.Marshal(map[string]string{"username": username, "password": secret})
++	req := httptest.NewRequest(http.MethodPost, "/api/login", strings.NewReader(string(body)))
++	if xff != "" {
++		req.Header.Set("X-Forwarded-For", xff)
++	}
++	if remote != "" {
++		req.RemoteAddr = remote
++	}
++	rec := httptest.NewRecorder()
++	f.server.ServeHTTP(rec, req)
++	return rec
++}
++
++func wantLimited(t *testing.T, rec *httptest.ResponseRecorder, retry string) {
++	t.Helper()
++	if rec.Code != 429 || rec.Header().Get("Retry-After") != retry ||
++		strings.TrimSpace(rec.Body.String()) != `{"error":"too many attempts"}` {
++		t.Fatalf("got %d retry=%q body=%s; want 429 retry=%s", rec.Code, rec.Header().Get("Retry-After"), rec.Body, retry)
++	}
++}
++
++func TestAccountLockout(t *testing.T) {
++	f := newFixture(t)
++	for i := 0; i < 10; i++ {
++		if c := f.loginFrom(t, "alice", "bad", "1.1.1.1", "").Code; c != 401 {
++			t.Fatalf("attempt %d = %d", i, c)
++		}
++		f.clock.Advance(time.Second)
++	}
++	// 10 failures; oldest was 10s ago -> 890s left. Correct password refused, from any client.
++	wantLimited(t, f.loginFrom(t, " ALICE", "wonderland-42", "9.9.9.9", ""), "890")
++	// rejected attempts don't extend the block
++	f.clock.Advance(889 * time.Second)
++	wantLimited(t, f.loginFrom(t, "alice", "wonderland-42", "9.9.9.9", ""), "1")
++	f.clock.Advance(time.Second)
++	if c := f.loginFrom(t, "alice", "wonderland-42", "9.9.9.9", "").Code; c != 200 {
++		t.Fatalf("after window = %d", c)
++	}
++}
++
++func TestSuccessClearsAccountNotClient(t *testing.T) {
++	f := newFixture(t)
++	for i := 0; i < 9; i++ {
++		f.loginFrom(t, "alice", "bad", "2.2.2.2", "")
++	}
++	if c := f.loginFrom(t, "alice", "wonderland-42", "2.2.2.2", "").Code; c != 200 {
++		t.Fatalf("success = %d", c)
++	}
++	for i := 0; i < 9; i++ { // account counter restarted
++		f.loginFrom(t, "alice", "bad", "3.3.3.3", "")
++	}
++	if c := f.loginFrom(t, "alice", "wonderland-42", "3.3.3.3", "").Code; c != 200 {
++		t.Fatalf("account should have been cleared, got %d", c)
++	}
++	// client 2.2.2.2 still has 9 failures: 11 more across ghosts trips 20.
++	for i := 0; i < 11; i++ {
++		f.loginFrom(t, ghostName(i), "bad", "2.2.2.2", "")
++	}
++	wantLimited(t, f.loginFrom(t, "alice", "wonderland-42", "2.2.2.2", ""), "900")
++}
++
++func TestClientLockoutAndUnknownUsersIdentical(t *testing.T) {
++	f := newFixture(t)
++	real := f.loginFrom(t, "alice", "bad", "4.4.4.4", "")
++	fake := f.loginFrom(t, "nobody", "bad", "4.4.4.4", "")
++	if real.Code != 401 || real.Body.String() != fake.Body.String() {
++		t.Fatalf("401 differs: %q vs %q", real.Body, fake.Body)
++	}
++	for i := 0; i < 18; i++ {
++		f.loginFrom(t, ghostName(i), "bad", "4.4.4.4", "")
++	}
++	wantLimited(t, f.loginFrom(t, "alice", "wonderland-42", "4.4.4.4", ""), "900")
++	if c := f.loginFrom(t, "alice", "wonderland-42", "4.4.4.5", "").Code; c != 200 {
++		t.Fatalf("other client = %d", c)
++	}
++}
++
++func TestRetryAfterIsLongestReason(t *testing.T) {
++	f := newFixture(t)
++	for i := 0; i < 10; i++ {
++		f.loginFrom(t, "alice", "bad", "1.1.1.1", "")
++	}
++	f.clock.Advance(5 * time.Minute)
++	for i := 0; i < 20; i++ { // client blocked 15 min, account only 10 more
++		f.loginFrom(t, ghostName(i), "bad", "5.5.5.5", "")
++	}
++	wantLimited(t, f.loginFrom(t, "alice", "x", "5.5.5.5", ""), "900")
++}
++
++func TestSpoofedForwardedForIgnored(t *testing.T) {
++	f := newFixture(t)
++	for i := 0; i < 20; i++ {
++		f.loginFrom(t, ghostName(i), "bad", "fake"+string(rune('a'+i))+", 6.6.6.6", "")
++	}
++	wantLimited(t, f.loginFrom(t, "alice", "wonderland-42", "other, 6.6.6.6", ""), "900")
++}
++
++func TestRemoteAddrFallbackAndIPv6(t *testing.T) {
++	f := newFixture(t)
++	for i := 0; i < 20; i++ {
++		f.loginFrom(t, ghostName(i), "bad", "", "[2001:db8:5:7::1]:51000")
++	}
++	wantLimited(t, f.loginFrom(t, "alice", "wonderland-42", "2001:db8:5:7:ffff::9", ""), "900")
++	if c := f.loginFrom(t, "alice", "wonderland-42", "2001:db8:5:8::1", "").Code; c != 200 {
++		t.Fatalf("different /64 = %d", c)
++	}
++	for i := 0; i < 20; i++ {
++		f.loginFrom(t, ghostName(i), "bad", "::ffff:203.0.113.5", "")
++	}
++	wantLimited(t, f.loginFrom(t, "alice", "wonderland-42", "203.0.113.5", ""), "900")
++}
++
++func TestMalformedNotCounted(t *testing.T) {
++	f := newFixture(t)
++	for i := 0; i < 30; i++ {
++		f.loginFrom(t, "alice", "", "7.7.7.7", "")
++	}
++	if c := f.loginFrom(t, "alice", "wonderland-42", "7.7.7.7", "").Code; c != 200 {
++		t.Fatalf("= %d", c)
++	}
++}
++
++func TestDeviceSignInLimited(t *testing.T) {
++	f := newFixture(t)
++	post := func(pw string) *httptest.ResponseRecorder {
++		req := httptest.NewRequest(http.MethodPost, "/api/device/sign-in",
++			strings.NewReader(url.Values{"username": {"alice"}, "password": {pw}}.Encode()))
++		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
++		req.Header.Set("X-Forwarded-For", "8.8.8.8")
++		rec := httptest.NewRecorder()
++		f.server.ServeHTTP(rec, req)
++		return rec
++	}
++	for i := 0; i < 10; i++ {
++		post("bad")
++	}
++	wantLimited(t, post("wonderland-42"), "900")
++	// shared with /api/login
++	wantLimited(t, f.loginFrom(t, "alice", "wonderland-42", "1.2.3.4", ""), "900")
++}
++
++func ghostName(i int) string { return "ghost" + string(rune('a'+i%26)) + string(rune('a'+i/26)) }
+diff --git a/internal/httpapi/server.go b/internal/httpapi/server.go
+index 126f2b60e6df1c361eff52c67bffbe2848352878..5028bfc9db124e594b6e3e39a30c666aa3c59f2a 100644
+--- a/internal/httpapi/server.go
++++ b/internal/httpapi/server.go
+@@ -23,6 +23,7 @@ type Server struct {
+ 	clock    clock.Clock
+ 	logger   *slog.Logger
+ 	mux      *http.ServeMux
++	limiter  *failureLimiter
+ }
+ 
+ func New(cfg Config) *Server {
+@@ -41,6 +42,7 @@ func New(cfg Config) *Server {
+ 		clock:    cfg.Clock,
+ 		logger:   cfg.Logger,
+ 		mux:      http.NewServeMux(),
++		limiter:  newFailureLimiter(),
+ 	}
+ 	s.routes()
+ 	return s

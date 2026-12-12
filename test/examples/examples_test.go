@@ -60,13 +60,16 @@ func TestHiddenTestsFailOnRepoAndPassWithSolution(t *testing.T) {
 	}
 }
 
-func TestOnlyExampleTaskFolderIsHelloAPI(t *testing.T) {
+func TestImageContextHoldsOnlyTheExampleTask(t *testing.T) {
+	if _, err := os.Stat(filepath.Join(repoRoot, ".git")); err == nil {
+		t.Skip("a git checkout is not an image build context")
+	}
 	found, err := packtest.TaskFolders(repoRoot)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if len(found) != 1 || found[0] != "examples/tasks/hello-api" {
-		t.Fatalf("task folders in the public repo = %v, want only examples/tasks/hello-api", found)
+		t.Fatalf("task folders in the image build context = %v, want only examples/tasks/hello-api", found)
 	}
 }
 
@@ -92,8 +95,8 @@ func TestImageCopiesOnlyExampleTasks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"agentmark-tasks", "secrets"} {
-		if !bytes.Contains(ignore, []byte(want)) {
+	for _, want := range []string{"tasks", "secrets"} {
+		if !bytes.Contains(ignore, []byte("\n"+want+"\n")) {
 			t.Errorf(".dockerignore does not exclude %s", want)
 		}
 	}

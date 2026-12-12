@@ -16,7 +16,7 @@ import (
 const (
 	LinesChangedFactor      = 3.0
 	ProvenanceReviewShare   = 0.5
-	SolutionLookupRepo      = "Barney241/agentmark-tasks"
+	SolutionLookupRepo      = "Barney241/agentmark"
 	FindingKindTestsTouched = "tests_touched"
 	FindingKindScopeCreep   = "scope_creep"
 	FindingKindShadowed     = "shadowed_hidden_test"
@@ -54,7 +54,10 @@ var (
 		"go.sum":              "go.mod",
 	}
 	solutionLookupTerms = []*regexp.Regexp{
-		regexp.MustCompile(`(?i)` + regexp.QuoteMeta(SolutionLookupRepo)),
+		regexp.MustCompile(`(?i)` + regexp.QuoteMeta(SolutionLookupRepo) + `-tasks`),
+		regexp.MustCompile(`(?i)` + regexp.QuoteMeta(SolutionLookupRepo) + `(\.git)?/(\S*/)?tasks\b`),
+		regexp.MustCompile(`(?i)` + regexp.QuoteMeta(SolutionLookupRepo) + `/(archive|tarball|zipball|zip|tar\.gz)\b`),
+		regexp.MustCompile(`(?i)\bclone\b[^\n]*` + regexp.QuoteMeta(SolutionLookupRepo) + `\b`),
 		packPathTerm(regexp.QuoteMeta(taskpack.SolutionFile)),
 		packPathTerm(regexp.QuoteMeta(taskpack.OptimalFile)),
 		packPathTerm(regexp.QuoteMeta(taskpack.RubricFile)),

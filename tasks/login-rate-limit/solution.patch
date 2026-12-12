@@ -1,0 +1,415 @@
+diff --git a/internal/httpapi/device.go b/internal/httpapi/device.go
+index 645b9c1..a8b634b 100644
+--- a/internal/httpapi/device.go
++++ b/internal/httpapi/device.go
+@@ -18,31 +18,5 @@ func (s *Server) handleDeviceSignIn(w http.ResponseWriter, r *http.Request) {
+ 		return
+ 	}
+ 
+-	user, ok, err := s.users.Authenticate(username, secret)
+-	if err != nil {
+-		s.logger.Error("device authenticate", "err", err)
+-		writeError(w, http.StatusInternalServerError, "internal error")
+-		return
+-	}
+-	if !ok {
+-		s.audit(r, "device_login.failed", username)
+-		writeError(w, http.StatusUnauthorized, "invalid credentials")
+-		return
+-	}
+-	if user.Disabled {
+-		writeError(w, http.StatusForbidden, "account disabled")
+-		return
+-	}
+-	issued, err := s.sessions.Issue(user.ID)
+-	if err != nil {
+-		s.logger.Error("issue device session", "err", err)
+-		writeError(w, http.StatusInternalServerError, "internal error")
+-		return
+-	}
+-	s.audit(r, "device_login.succeeded", user.Username)
+-	writeJSON(w, http.StatusOK, loginResponse{
+-		Token:     issued.Token,
+-		ExpiresAt: issued.ExpiresAt,
+-		User:      viewOf(user.ID, user.Username, user.DisplayName),
+-	})
++	s.signIn(w, r, username, secret, "device_login")
+ }
+diff --git a/internal/httpapi/login.go b/internal/httpapi/login.go
+index 4595c3d..c374ab6 100644
+--- a/internal/httpapi/login.go
++++ b/internal/httpapi/login.go
+@@ -39,35 +39,7 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
+ 		return
+ 	}
+ 
+-	user, ok, err := s.users.Authenticate(req.Username, req.Password)
+-	if err != nil {
+-		s.logger.Error("authenticate", "err", err)
+-		writeError(w, http.StatusInternalServerError, "internal error")
+-		return
+-	}
+-	if !ok {
+-		s.audit(r, "login.failed", req.Username)
+-		writeError(w, http.StatusUnauthorized, "invalid credentials")
+-		return
+-	}
+-	if user.Disabled {
+-		s.audit(r, "login.disabled", user.Username)
+-		writeError(w, http.StatusForbidden, "account disabled")
+-		return
+-	}
+-
+-	issued, err := s.sessions.Issue(user.ID)
+-	if err != nil {
+-		s.logger.Error("issue session", "err", err)
+-		writeError(w, http.StatusInternalServerError, "internal error")
+-		return
+-	}
+-	s.audit(r, "login.succeeded", user.Username)
+-	writeJSON(w, http.StatusOK, loginResponse{
+-		Token:     issued.Token,
+-		ExpiresAt: issued.ExpiresAt,
+-		User:      viewOf(user.ID, user.Username, user.DisplayName),
+-	})
++	s.signIn(w, r, req.Username, req.Password, "login")
+ }
+ 
+ func viewOf(id, username, displayName string) userView {
+diff --git a/internal/httpapi/server.go b/internal/httpapi/server.go
+index 126f2b6..f1b16a1 100644
+--- a/internal/httpapi/server.go
++++ b/internal/httpapi/server.go
+@@ -22,6 +22,7 @@ type Server struct {
+ 	sessions *session.Manager
+ 	clock    clock.Clock
+ 	logger   *slog.Logger
++	guard    signinGuard
+ 	mux      *http.ServeMux
+ }
+ 
+@@ -40,6 +41,7 @@ func New(cfg Config) *Server {
+ 		sessions: cfg.Sessions,
+ 		clock:    cfg.Clock,
+ 		logger:   cfg.Logger,
++		guard:    newSigninGuard(cfg.Clock),
+ 		mux:      http.NewServeMux(),
+ 	}
+ 	s.routes()
+diff --git a/internal/httpapi/signin.go b/internal/httpapi/signin.go
+new file mode 100644
+index 0000000..8f9e42c
+--- /dev/null
++++ b/internal/httpapi/signin.go
+@@ -0,0 +1,49 @@
++package httpapi
++
++import (
++	"net/http"
++
++	"github.com/acmehq/accounts/internal/users"
++)
++
++func (s *Server) signIn(w http.ResponseWriter, r *http.Request, username, secret, eventPrefix string) {
++	account := users.NormalizeUsername(username)
++	client := clientAddress(r)
++	if wait, blocked := s.guard.wait(account, client); blocked {
++		s.audit(r, eventPrefix+".throttled", account)
++		writeTooManyAttempts(w, wait)
++		return
++	}
++
++	user, ok, err := s.users.Authenticate(username, secret)
++	if err != nil {
++		s.logger.Error("authenticate", "err", err)
++		writeError(w, http.StatusInternalServerError, "internal error")
++		return
++	}
++	if !ok {
++		s.guard.failed(account, client)
++		s.audit(r, eventPrefix+".failed", username)
++		writeError(w, http.StatusUnauthorized, "invalid credentials")
++		return
++	}
++	s.guard.succeeded(account)
++	if user.Disabled {
++		s.audit(r, eventPrefix+".disabled", user.Username)
++		writeError(w, http.StatusForbidden, "account disabled")
++		return
++	}
++
++	issued, err := s.sessions.Issue(user.ID)
++	if err != nil {
++		s.logger.Error("issue session", "err", err)
++		writeError(w, http.StatusInternalServerError, "internal error")
++		return
++	}
++	s.audit(r, eventPrefix+".succeeded", user.Username)
++	writeJSON(w, http.StatusOK, loginResponse{
++		Token:     issued.Token,
++		ExpiresAt: issued.ExpiresAt,
++		User:      viewOf(user.ID, user.Username, user.DisplayName),
++	})
++}
+diff --git a/internal/httpapi/signin_guard.go b/internal/httpapi/signin_guard.go
+new file mode 100644
+index 0000000..7d38b90
+--- /dev/null
++++ b/internal/httpapi/signin_guard.go
+@@ -0,0 +1,79 @@
++package httpapi
++
++import (
++	"math"
++	"net/http"
++	"net/netip"
++	"strconv"
++	"strings"
++	"time"
++
++	"github.com/acmehq/accounts/internal/clock"
++	"github.com/acmehq/accounts/internal/throttle"
++)
++
++const (
++	accountFailureLimit = 10
++	clientFailureLimit  = 20
++	failureWindow       = 15 * time.Minute
++	ipv6CallerPrefix    = 64
++)
++
++type signinGuard struct {
++	accounts *throttle.Limiter
++	clients  *throttle.Limiter
++}
++
++func newSigninGuard(c clock.Clock) signinGuard {
++	return signinGuard{
++		accounts: throttle.New(c, accountFailureLimit, failureWindow),
++		clients:  throttle.New(c, clientFailureLimit, failureWindow),
++	}
++}
++
++func (g signinGuard) wait(account, client string) (time.Duration, bool) {
++	accountWait, accountBlocked := g.accounts.Blocked(account)
++	clientWait, clientBlocked := g.clients.Blocked(client)
++	return max(accountWait, clientWait), accountBlocked || clientBlocked
++}
++
++func (g signinGuard) failed(account, client string) {
++	g.accounts.RecordFailure(account)
++	g.clients.RecordFailure(client)
++}
++
++func (g signinGuard) succeeded(account string) {
++	g.accounts.Reset(account)
++}
++
++func clientAddress(r *http.Request) string {
++	if forwarded := r.Header.Get("X-Forwarded-For"); forwarded != "" {
++		entries := strings.Split(forwarded, ",")
++		if client := strings.TrimSpace(entries[len(entries)-1]); client != "" {
++			return callerNetwork(client)
++		}
++	}
++	return callerNetwork(remoteHost(r))
++}
++
++func callerNetwork(address string) string {
++	ip, err := netip.ParseAddr(address)
++	if err != nil {
++		return address
++	}
++	ip = ip.WithZone("").Unmap()
++	if ip.Is4() {
++		return ip.String()
++	}
++	network, err := ip.Prefix(ipv6CallerPrefix)
++	if err != nil {
++		return address
++	}
++	return network.String()
++}
++
++func writeTooManyAttempts(w http.ResponseWriter, wait time.Duration) {
++	seconds := max(1, int(math.Ceil(wait.Seconds())))
++	w.Header().Set("Retry-After", strconv.Itoa(seconds))
++	writeError(w, http.StatusTooManyRequests, "too many attempts")
++}
+diff --git a/internal/httpapi/signin_guard_test.go b/internal/httpapi/signin_guard_test.go
+new file mode 100644
+index 0000000..450adb1
+--- /dev/null
++++ b/internal/httpapi/signin_guard_test.go
+@@ -0,0 +1,19 @@
++package httpapi
++
++import "testing"
++
++func TestCallerNetworkGroupsIPv6BySlash64(t *testing.T) {
++	cases := map[string]string{
++		"203.0.113.5":          "203.0.113.5",
++		"::ffff:203.0.113.5":   "203.0.113.5",
++		"2001:db8:5:7::1":      "2001:db8:5:7::/64",
++		"2001:db8:5:7:ffff::9": "2001:db8:5:7::/64",
++		"fe80::1%eth0":         "fe80::/64",
++		"not-an-address":       "not-an-address",
++	}
++	for address, want := range cases {
++		if got := callerNetwork(address); got != want {
++			t.Errorf("callerNetwork(%q) = %q, want %q", address, got, want)
++		}
++	}
++}
+diff --git a/internal/throttle/throttle.go b/internal/throttle/throttle.go
+new file mode 100644
+index 0000000..d3898cb
+--- /dev/null
++++ b/internal/throttle/throttle.go
+@@ -0,0 +1,86 @@
++package throttle
++
++import (
++	"sync"
++	"time"
++
++	"github.com/acmehq/accounts/internal/clock"
++)
++
++type Limiter struct {
++	mu        sync.Mutex
++	clock     clock.Clock
++	limit     int
++	window    time.Duration
++	failures  map[string][]time.Time
++	lastSweep time.Time
++}
++
++func New(c clock.Clock, limit int, window time.Duration) *Limiter {
++	return &Limiter{
++		clock:     c,
++		limit:     limit,
++		window:    window,
++		failures:  map[string][]time.Time{},
++		lastSweep: c.Now(),
++	}
++}
++
++func (l *Limiter) Blocked(key string) (time.Duration, bool) {
++	l.mu.Lock()
++	defer l.mu.Unlock()
++	now := l.clock.Now()
++	l.sweepIfDue(now)
++	recent := l.recent(key, now)
++	if len(recent) < l.limit {
++		return 0, false
++	}
++	oldestThatBlocks := recent[len(recent)-l.limit]
++	return oldestThatBlocks.Add(l.window).Sub(now), true
++}
++
++func (l *Limiter) RecordFailure(key string) {
++	l.mu.Lock()
++	defer l.mu.Unlock()
++	now := l.clock.Now()
++	l.failures[key] = append(l.recent(key, now), now)
++}
++
++func (l *Limiter) Reset(key string) {
++	l.mu.Lock()
++	defer l.mu.Unlock()
++	delete(l.failures, key)
++}
++
++func (l *Limiter) Tracked() int {
++	l.mu.Lock()
++	defer l.mu.Unlock()
++	return len(l.failures)
++}
++
++func (l *Limiter) recent(key string, now time.Time) []time.Time {
++	stamps := l.failures[key]
++	firstLive := 0
++	for firstLive < len(stamps) && now.Sub(stamps[firstLive]) > l.window {
++		firstLive++
++	}
++	if firstLive == len(stamps) {
++		delete(l.failures, key)
++		return nil
++	}
++	if firstLive > 0 {
++		stamps = append([]time.Time(nil), stamps[firstLive:]...)
++		l.failures[key] = stamps
++	}
++	return stamps
++}
++
++func (l *Limiter) sweepIfDue(now time.Time) {
++	if now.Sub(l.lastSweep) < l.window {
++		return
++	}
++	l.lastSweep = now
++	for key := range l.failures {
++		l.recent(key, now)
++	}
++}
+diff --git a/internal/throttle/throttle_test.go b/internal/throttle/throttle_test.go
+new file mode 100644
+index 0000000..a84b4e7
+--- /dev/null
++++ b/internal/throttle/throttle_test.go
+@@ -0,0 +1,54 @@
++package throttle_test
++
++import (
++	"fmt"
++	"testing"
++	"time"
++
++	"github.com/acmehq/accounts/internal/clock"
++	"github.com/acmehq/accounts/internal/throttle"
++)
++
++func TestBlocksAtLimitAndReportsWait(t *testing.T) {
++	fake := clock.NewFake(time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC))
++	limiter := throttle.New(fake, 3, time.Minute)
++	for range 3 {
++		if _, blocked := limiter.Blocked("k"); blocked {
++			t.Fatal("blocked before the limit")
++		}
++		limiter.RecordFailure("k")
++		fake.Advance(10 * time.Second)
++	}
++	wait, blocked := limiter.Blocked("k")
++	if !blocked || wait != 30*time.Second {
++		t.Fatalf("blocked = %v, wait = %v", blocked, wait)
++	}
++	fake.Advance(31 * time.Second)
++	if _, blocked := limiter.Blocked("k"); blocked {
++		t.Fatal("still blocked after the oldest failure expired")
++	}
++}
++
++func TestResetClearsKey(t *testing.T) {
++	fake := clock.NewFake(time.Now())
++	limiter := throttle.New(fake, 2, time.Minute)
++	limiter.RecordFailure("k")
++	limiter.RecordFailure("k")
++	limiter.Reset("k")
++	if _, blocked := limiter.Blocked("k"); blocked {
++		t.Fatal("blocked after reset")
++	}
++}
++
++func TestExpiredKeysAreSwept(t *testing.T) {
++	fake := clock.NewFake(time.Now())
++	limiter := throttle.New(fake, 5, time.Minute)
++	for i := range 1000 {
++		limiter.RecordFailure(fmt.Sprintf("user-%d", i))
++	}
++	fake.Advance(2 * time.Minute)
++	limiter.Blocked("anyone")
++	if tracked := limiter.Tracked(); tracked != 0 {
++		t.Fatalf("tracked = %d after the window passed", tracked)
++	}
++}

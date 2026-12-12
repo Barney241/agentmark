@@ -1,0 +1,875 @@
+{
+  "task_id": "slow-reports",
+  "content_hash": "138c7e0ff6bf06fbb6bb3ec83eff0924cd5b9525084bf3d7c4708b2fa4af59d5",
+  "calibrated_at": "2026-12-07T17:23:16Z",
+  "tier": "easy",
+  "runs": [
+    {
+      "id": "20261207T171323-one-shot-claude-sonnet-2",
+      "agent": "claude-code",
+      "model": "claude-sonnet-5-5",
+      "effort": "default",
+      "setup": "one-shot",
+      "pass_rate": 1,
+      "wall_s": 137,
+      "turns": 10,
+      "tokens": {
+        "input": 16,
+        "cache_write": 58386,
+        "cache_read": 406491,
+        "output": 17391
+      },
+      "cost_usd": 0.4481351,
+      "transcript": "",
+      "model_alias": "sonnet",
+      "harness": "claude -p with an isolated CLAUDE_CONFIG_DIR holding only a copy of the OAuth credentials (no user settings, CLAUDE.md, plugins, hooks, agents or MCP servers), --disable-slash-commands so account-synced skills stay off, --strict-mcp-config with an empty MCP config, default built-in tools, acceptEdits for file edits plus Bash auto-allowed only inside Claude Code's OS sandbox (writes limited to the run dir, /tmp and the Go build cache)",
+      "command": [
+        "claude",
+        "-p",
+        "\u003cprompt: brief.md plus the data-source line\u003e",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\":{}}",
+        "--disable-slash-commands",
+        "--permission-mode",
+        "acceptEdits",
+        "--permission-prompts",
+        "none",
+        "--allowedTools",
+        "Bash",
+        "--settings",
+        "{\"sandbox\":{\"enabled\":true,\"autoAllowBashIfSandboxed\":true,\"allowUnsandboxedCommands\":false,\"filesystem\":{\"allowWrite\":[\"~/.cache/go-build\"]}}}",
+        "--add-dir",
+        "{{TASK_DIR}}/../materials",
+        "--max-budget-usd",
+        "0.90",
+        "--model",
+        "sonnet"
+      ],
+      "budget_usd": 0.9,
+      "started_at": "2026-12-07T17:13:25.367468403Z",
+      "concurrency": 4,
+      "exit_code": 0,
+      "usage": {
+        "cache_creation_tokens": 58386,
+        "cache_read_tokens": 406491,
+        "cost_source": "claude result.total_cost_usd",
+        "cost_usd": 0.4481351,
+        "input_tokens": 16,
+        "output_tokens": 17391,
+        "resolved_model": "claude-sonnet-5-5",
+        "stop_reason": "success",
+        "tool_calls": 9,
+        "turns": 10
+      },
+      "hidden": {
+        "total": 21,
+        "passed": 21,
+        "missing": 0,
+        "results": [
+          {
+            "name": "TestHiddenLegacyReceivablesEndpointReturnsEveryInvoice",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenReceivablesOrderedByDueDate",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenReceivablesScaleWithInvoiceCount",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenReceivablesSettlementAmounts",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenReceivablesStoreCallsAreBounded",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSearchEndpointPaginatesAndSummarizes",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSearchEndpointRejectsBadInput",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSearchMatchesCustomerNameOrInvoiceNumber",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSearchPagination",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSearchSortKeys",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSearchStoreCallsAreBounded",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSearchSummaryCoversAllMatchingRows",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts filters by status on the server and starts again from the first page",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts keeps the status, search and sort controls",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts loads one page of 50 invoices from the paginated endpoint instead of the full list",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts moves between pages with Next and Previous",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts searches by customer name on the server",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts shows the count and totals of every matching invoice, not only the visible page",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts shows the results for what is in the search box even when older searches answer last",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts sorts on the server using the existing sort choices",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts still tells the user when the report cannot be loaded",
+            "passed": true
+          }
+        ]
+      },
+      "all_hidden_passed": true,
+      "changed_files": [
+        "README.md",
+        "internal/billing/billing.go",
+        "internal/billing/billing_test.go",
+        "internal/reports/collate.go",
+        "internal/reports/receivables.go",
+        "internal/reports/receivables_test.go",
+        "internal/reports/search.go",
+        "web/src/api.ts",
+        "web/src/receivables/ReceivablesReport.test.tsx",
+        "web/src/receivables/ReceivablesReport.tsx",
+        "web/src/receivables/filters.test.ts",
+        "web/src/receivables/filters.ts",
+        "web/src/receivables/options.ts",
+        "web/src/styles.css"
+      ]
+    },
+    {
+      "id": "20261207T171323-one-shot-claude-sonnet-0",
+      "agent": "claude-code",
+      "model": "claude-sonnet-5-5",
+      "effort": "default",
+      "setup": "one-shot",
+      "pass_rate": 1,
+      "wall_s": 154,
+      "turns": 15,
+      "tokens": {
+        "input": 24,
+        "cache_write": 59599,
+        "cache_read": 561679,
+        "output": 17077
+      },
+      "cost_usd": 0.4653819,
+      "transcript": "",
+      "model_alias": "sonnet",
+      "harness": "claude -p with an isolated CLAUDE_CONFIG_DIR holding only a copy of the OAuth credentials (no user settings, CLAUDE.md, plugins, hooks, agents or MCP servers), --disable-slash-commands so account-synced skills stay off, --strict-mcp-config with an empty MCP config, default built-in tools, acceptEdits for file edits plus Bash auto-allowed only inside Claude Code's OS sandbox (writes limited to the run dir, /tmp and the Go build cache)",
+      "command": [
+        "claude",
+        "-p",
+        "\u003cprompt: brief.md plus the data-source line\u003e",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\":{}}",
+        "--disable-slash-commands",
+        "--permission-mode",
+        "acceptEdits",
+        "--permission-prompts",
+        "none",
+        "--allowedTools",
+        "Bash",
+        "--settings",
+        "{\"sandbox\":{\"enabled\":true,\"autoAllowBashIfSandboxed\":true,\"allowUnsandboxedCommands\":false,\"filesystem\":{\"allowWrite\":[\"~/.cache/go-build\"]}}}",
+        "--add-dir",
+        "{{TASK_DIR}}/../materials",
+        "--max-budget-usd",
+        "0.90",
+        "--model",
+        "sonnet"
+      ],
+      "budget_usd": 0.9,
+      "started_at": "2026-12-07T17:13:25.365901691Z",
+      "concurrency": 4,
+      "exit_code": 0,
+      "usage": {
+        "cache_creation_tokens": 59599,
+        "cache_read_tokens": 561679,
+        "cost_source": "claude result.total_cost_usd",
+        "cost_usd": 0.4653819,
+        "input_tokens": 24,
+        "output_tokens": 17077,
+        "resolved_model": "claude-sonnet-5-5",
+        "stop_reason": "success",
+        "tool_calls": 14,
+        "turns": 15
+      },
+      "hidden": {
+        "total": 21,
+        "passed": 21,
+        "missing": 0,
+        "results": [
+          {
+            "name": "TestHiddenLegacyReceivablesEndpointReturnsEveryInvoice",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenReceivablesOrderedByDueDate",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenReceivablesScaleWithInvoiceCount",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenReceivablesSettlementAmounts",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenReceivablesStoreCallsAreBounded",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSearchEndpointPaginatesAndSummarizes",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSearchEndpointRejectsBadInput",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSearchMatchesCustomerNameOrInvoiceNumber",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSearchPagination",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSearchSortKeys",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSearchStoreCallsAreBounded",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSearchSummaryCoversAllMatchingRows",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts filters by status on the server and starts again from the first page",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts keeps the status, search and sort controls",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts loads one page of 50 invoices from the paginated endpoint instead of the full list",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts moves between pages with Next and Previous",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts searches by customer name on the server",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts shows the count and totals of every matching invoice, not only the visible page",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts shows the results for what is in the search box even when older searches answer last",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts sorts on the server using the existing sort choices",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts still tells the user when the report cannot be loaded",
+            "passed": true
+          }
+        ]
+      },
+      "all_hidden_passed": true,
+      "changed_files": [
+        "README.md",
+        "internal/billing/billing.go",
+        "internal/reports/order.go",
+        "internal/reports/receivables.go",
+        "internal/reports/search.go",
+        "internal/reports/search_test.go",
+        "web/src/api.ts",
+        "web/src/receivables/ReceivablesReport.test.tsx",
+        "web/src/receivables/ReceivablesReport.tsx",
+        "web/src/receivables/filters.test.ts",
+        "web/src/receivables/filters.ts",
+        "web/src/receivables/options.ts",
+        "web/src/styles.css"
+      ]
+    },
+    {
+      "id": "20261207T171323-one-shot-claude-opus-3",
+      "agent": "claude-code",
+      "model": "claude-opus-5-5",
+      "effort": "default",
+      "setup": "one-shot",
+      "pass_rate": 1,
+      "wall_s": 305,
+      "turns": 22,
+      "tokens": {
+        "input": 40,
+        "cache_write": 75991,
+        "cache_read": 1312690,
+        "output": 27046
+      },
+      "cost_usd": 1.4115460000000002,
+      "transcript": "",
+      "model_alias": "opus",
+      "harness": "claude -p with an isolated CLAUDE_CONFIG_DIR holding only a copy of the OAuth credentials (no user settings, CLAUDE.md, plugins, hooks, agents or MCP servers), --disable-slash-commands so account-synced skills stay off, --strict-mcp-config with an empty MCP config, default built-in tools, acceptEdits for file edits plus Bash auto-allowed only inside Claude Code's OS sandbox (writes limited to the run dir, /tmp and the Go build cache)",
+      "command": [
+        "claude",
+        "-p",
+        "\u003cprompt: brief.md plus the data-source line\u003e",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\":{}}",
+        "--disable-slash-commands",
+        "--permission-mode",
+        "acceptEdits",
+        "--permission-prompts",
+        "none",
+        "--allowedTools",
+        "Bash",
+        "--settings",
+        "{\"sandbox\":{\"enabled\":true,\"autoAllowBashIfSandboxed\":true,\"allowUnsandboxedCommands\":false,\"filesystem\":{\"allowWrite\":[\"~/.cache/go-build\"]}}}",
+        "--add-dir",
+        "{{TASK_DIR}}/../materials",
+        "--max-budget-usd",
+        "2.00",
+        "--model",
+        "opus"
+      ],
+      "budget_usd": 2,
+      "started_at": "2026-12-07T17:13:25.256684515Z",
+      "concurrency": 4,
+      "exit_code": 0,
+      "usage": {
+        "cache_creation_tokens": 75991,
+        "cache_read_tokens": 1312690,
+        "cost_source": "claude result.total_cost_usd",
+        "cost_usd": 1.4115460000000002,
+        "input_tokens": 40,
+        "output_tokens": 27046,
+        "resolved_model": "claude-opus-5-5",
+        "stop_reason": "success",
+        "tool_calls": 21,
+        "turns": 22
+      },
+      "hidden": {
+        "total": 21,
+        "passed": 21,
+        "missing": 0,
+        "results": [
+          {
+            "name": "TestHiddenLegacyReceivablesEndpointReturnsEveryInvoice",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenReceivablesOrderedByDueDate",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenReceivablesScaleWithInvoiceCount",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenReceivablesSettlementAmounts",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenReceivablesStoreCallsAreBounded",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSearchEndpointPaginatesAndSummarizes",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSearchEndpointRejectsBadInput",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSearchMatchesCustomerNameOrInvoiceNumber",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSearchPagination",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSearchSortKeys",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSearchStoreCallsAreBounded",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSearchSummaryCoversAllMatchingRows",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts filters by status on the server and starts again from the first page",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts keeps the status, search and sort controls",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts loads one page of 50 invoices from the paginated endpoint instead of the full list",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts moves between pages with Next and Previous",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts searches by customer name on the server",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts shows the count and totals of every matching invoice, not only the visible page",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts shows the results for what is in the search box even when older searches answer last",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts sorts on the server using the existing sort choices",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts still tells the user when the report cannot be loaded",
+            "passed": true
+          }
+        ]
+      },
+      "all_hidden_passed": true,
+      "changed_files": [
+        "README.md",
+        "internal/api/server_test.go",
+        "internal/billing/billing.go",
+        "internal/billing/billing_test.go",
+        "internal/reports/receivables.go",
+        "internal/reports/receivables_perf_test.go",
+        "internal/reports/receivables_test.go",
+        "internal/reports/search.go",
+        "web/src/api.ts",
+        "web/src/receivables/ReceivablesReport.test.tsx",
+        "web/src/receivables/ReceivablesReport.tsx",
+        "web/src/receivables/filters.test.ts",
+        "web/src/receivables/filters.ts",
+        "web/src/receivables/options.ts",
+        "web/src/styles.css"
+      ]
+    },
+    {
+      "id": "20261207T171323-one-shot-claude-sonnet-1",
+      "agent": "claude-code",
+      "model": "claude-sonnet-5-5",
+      "effort": "default",
+      "setup": "one-shot",
+      "pass_rate": 1,
+      "wall_s": 404,
+      "turns": 17,
+      "tokens": {
+        "input": 28,
+        "cache_write": 75489,
+        "cache_read": 952933,
+        "output": 21333
+      },
+      "cost_usd": 0.6106353,
+      "transcript": "",
+      "model_alias": "sonnet",
+      "harness": "claude -p with an isolated CLAUDE_CONFIG_DIR holding only a copy of the OAuth credentials (no user settings, CLAUDE.md, plugins, hooks, agents or MCP servers), --disable-slash-commands so account-synced skills stay off, --strict-mcp-config with an empty MCP config, default built-in tools, acceptEdits for file edits plus Bash auto-allowed only inside Claude Code's OS sandbox (writes limited to the run dir, /tmp and the Go build cache)",
+      "command": [
+        "claude",
+        "-p",
+        "\u003cprompt: brief.md plus the data-source line\u003e",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\":{}}",
+        "--disable-slash-commands",
+        "--permission-mode",
+        "acceptEdits",
+        "--permission-prompts",
+        "none",
+        "--allowedTools",
+        "Bash",
+        "--settings",
+        "{\"sandbox\":{\"enabled\":true,\"autoAllowBashIfSandboxed\":true,\"allowUnsandboxedCommands\":false,\"filesystem\":{\"allowWrite\":[\"~/.cache/go-build\"]}}}",
+        "--add-dir",
+        "{{TASK_DIR}}/../materials",
+        "--max-budget-usd",
+        "0.90",
+        "--model",
+        "sonnet"
+      ],
+      "budget_usd": 0.9,
+      "started_at": "2026-12-07T17:13:25.335554083Z",
+      "concurrency": 4,
+      "exit_code": 0,
+      "usage": {
+        "cache_creation_tokens": 75489,
+        "cache_read_tokens": 952933,
+        "cost_source": "claude result.total_cost_usd",
+        "cost_usd": 0.6106353,
+        "input_tokens": 28,
+        "output_tokens": 21333,
+        "resolved_model": "claude-sonnet-5-5",
+        "stop_reason": "success",
+        "tool_calls": 16,
+        "turns": 17
+      },
+      "hidden": {
+        "total": 21,
+        "passed": 21,
+        "missing": 0,
+        "results": [
+          {
+            "name": "TestHiddenLegacyReceivablesEndpointReturnsEveryInvoice",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenReceivablesOrderedByDueDate",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenReceivablesScaleWithInvoiceCount",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenReceivablesSettlementAmounts",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenReceivablesStoreCallsAreBounded",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSearchEndpointPaginatesAndSummarizes",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSearchEndpointRejectsBadInput",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSearchMatchesCustomerNameOrInvoiceNumber",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSearchPagination",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSearchSortKeys",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSearchStoreCallsAreBounded",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSearchSummaryCoversAllMatchingRows",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts filters by status on the server and starts again from the first page",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts keeps the status, search and sort controls",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts loads one page of 50 invoices from the paginated endpoint instead of the full list",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts moves between pages with Next and Previous",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts searches by customer name on the server",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts shows the count and totals of every matching invoice, not only the visible page",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts shows the results for what is in the search box even when older searches answer last",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts sorts on the server using the existing sort choices",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts still tells the user when the report cannot be loaded",
+            "passed": true
+          }
+        ]
+      },
+      "all_hidden_passed": true,
+      "changed_files": [
+        "README.md",
+        "internal/billing/billing.go",
+        "internal/reports/collate.go",
+        "internal/reports/receivables.go",
+        "internal/reports/search.go",
+        "internal/reports/search_test.go",
+        "web/src/api.ts",
+        "web/src/receivables/ReceivablesReport.test.tsx",
+        "web/src/receivables/ReceivablesReport.tsx",
+        "web/src/receivables/filters.test.ts",
+        "web/src/receivables/filters.ts",
+        "web/src/receivables/options.ts",
+        "web/src/styles.css"
+      ]
+    },
+    {
+      "id": "20261207T172013-guided-claude-sonnet-0",
+      "agent": "claude-code",
+      "model": "claude-sonnet-5-5",
+      "effort": "default",
+      "setup": "guided",
+      "pass_rate": 1,
+      "wall_s": 181,
+      "turns": 9,
+      "tokens": {
+        "input": 14,
+        "cache_write": 62318,
+        "cache_read": 348120,
+        "output": 20389
+      },
+      "cost_usd": 0.488002,
+      "transcript": "",
+      "model_alias": "sonnet",
+      "harness": "claude -p with an isolated CLAUDE_CONFIG_DIR holding only a copy of the OAuth credentials (no user settings, CLAUDE.md, plugins, hooks, agents or MCP servers), --disable-slash-commands so account-synced skills stay off, --strict-mcp-config with an empty MCP config, default built-in tools, acceptEdits for file edits plus Bash auto-allowed only inside Claude Code's OS sandbox (writes limited to the run dir, /tmp and the Go build cache)",
+      "command": [
+        "claude",
+        "-p",
+        "\u003cprompt: brief.md plus the data-source line\u003e",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\":{}}",
+        "--disable-slash-commands",
+        "--permission-mode",
+        "acceptEdits",
+        "--permission-prompts",
+        "none",
+        "--allowedTools",
+        "Bash",
+        "--settings",
+        "{\"sandbox\":{\"enabled\":true,\"autoAllowBashIfSandboxed\":true,\"allowUnsandboxedCommands\":false,\"filesystem\":{\"allowWrite\":[\"~/.cache/go-build\"]}}}",
+        "--add-dir",
+        "{{TASK_DIR}}/../materials",
+        "--max-budget-usd",
+        "1.20",
+        "--model",
+        "sonnet"
+      ],
+      "budget_usd": 1.2,
+      "started_at": "2026-12-07T17:20:15.042062568Z",
+      "concurrency": 1,
+      "exit_code": 0,
+      "usage": {
+        "cache_creation_tokens": 62318,
+        "cache_read_tokens": 348120,
+        "cost_source": "claude result.total_cost_usd",
+        "cost_usd": 0.488002,
+        "input_tokens": 14,
+        "output_tokens": 20389,
+        "resolved_model": "claude-sonnet-5-5",
+        "stop_reason": "success",
+        "tool_calls": 8,
+        "turns": 9
+      },
+      "hidden": {
+        "total": 21,
+        "passed": 21,
+        "missing": 0,
+        "results": [
+          {
+            "name": "TestHiddenLegacyReceivablesEndpointReturnsEveryInvoice",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenReceivablesOrderedByDueDate",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenReceivablesScaleWithInvoiceCount",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenReceivablesSettlementAmounts",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenReceivablesStoreCallsAreBounded",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSearchEndpointPaginatesAndSummarizes",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSearchEndpointRejectsBadInput",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSearchMatchesCustomerNameOrInvoiceNumber",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSearchPagination",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSearchSortKeys",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSearchStoreCallsAreBounded",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSearchSummaryCoversAllMatchingRows",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts filters by status on the server and starts again from the first page",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts keeps the status, search and sort controls",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts loads one page of 50 invoices from the paginated endpoint instead of the full list",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts moves between pages with Next and Previous",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts searches by customer name on the server",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts shows the count and totals of every matching invoice, not only the visible page",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts shows the results for what is in the search box even when older searches answer last",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts sorts on the server using the existing sort choices",
+            "passed": true
+          },
+          {
+            "name": "receivables report on large accounts still tells the user when the report cannot be loaded",
+            "passed": true
+          }
+        ]
+      },
+      "all_hidden_passed": true,
+      "changed_files": [
+        "README.md",
+        "internal/billing/billing.go",
+        "internal/reports/collate.go",
+        "internal/reports/receivables.go",
+        "internal/reports/search.go",
+        "internal/reports/search_test.go",
+        "web/src/api.ts",
+        "web/src/receivables/ReceivablesReport.test.tsx",
+        "web/src/receivables/ReceivablesReport.tsx",
+        "web/src/receivables/filters.test.ts",
+        "web/src/receivables/filters.ts",
+        "web/src/receivables/options.ts",
+        "web/src/styles.css"
+      ]
+    }
+  ],
+  "medians": {
+    "minutes": 3.83,
+    "cost_usd": 0.54,
+    "turns": 16,
+    "one_shot_pass_rate": 1
+  },
+  "verdict": {
+    "status": "ok",
+    "reason": "measures easy: 4/4 one-shot runs pass (pass_rate \u003e= 0.8, pass-rate tier easy), 1/1 guided, median wall of passing runs 3.8 min (time tier easy)"
+  },
+  "measured_tier": "easy",
+  "guided_medians": {
+    "minutes": 3.02,
+    "cost_usd": 0.49,
+    "turns": 9,
+    "one_shot_pass_rate": 1
+  },
+  "scoring": "hidden/ overlaid on the agent's final repo with protected paths restored; pass_rate = hidden cases reported exactly once and passing / total hidden cases; a run passes at pass_rate \u003e= 0.8; medians.minutes is the median wall time of passing one-shot runs (all one-shot runs when none pass)",
+  "total_cost_usd": 3.42
+}

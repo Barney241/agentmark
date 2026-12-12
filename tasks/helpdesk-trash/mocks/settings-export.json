@@ -1,0 +1,72 @@
+{
+  "exported_at": "2026-12-01T08:05:00Z",
+  "source": "GET /api/settings (secrets redacted)",
+  "settings": {
+    "meta": {
+      "appName": "Acme Helpdesk",
+      "appURL": "https://helpdesk.internal.example"
+    },
+    "batch": {
+      "enabled": true,
+      "maxRequests": 50,
+      "timeout": 10
+    },
+    "trash": {
+      "collections": [
+        "tickets",
+        "pbc_2207718331"
+      ],
+      "retentionDays": 0
+    }
+  },
+  "collections": [
+    {
+      "id": "pbc_1149270185",
+      "name": "tickets",
+      "type": "base",
+      "listRule": "queue.members.id ?= @request.auth.id",
+      "viewRule": "queue.members.id ?= @request.auth.id",
+      "updateRule": "queue.members.id ?= @request.auth.id",
+      "deleteRule": "queue.leads.id ?= @request.auth.id",
+      "fields": [
+        "id",
+        "title",
+        "queue",
+        "status",
+        "requester",
+        "trashed (date)",
+        "created",
+        "updated"
+      ]
+    },
+    {
+      "id": "pbc_2207718331",
+      "name": "ticket_notes",
+      "type": "base",
+      "listRule": "ticket.queue.members.id ?= @request.auth.id",
+      "viewRule": "ticket.queue.members.id ?= @request.auth.id",
+      "updateRule": "author = @request.auth.id",
+      "deleteRule": "author = @request.auth.id",
+      "fields": [
+        "id",
+        "ticket",
+        "author",
+        "body",
+        "trashed (date)",
+        "created",
+        "updated"
+      ]
+    },
+    {
+      "id": "pbc_3301277004",
+      "name": "queues",
+      "type": "base",
+      "fields": [
+        "id",
+        "name",
+        "members",
+        "leads"
+      ]
+    }
+  ]
+}

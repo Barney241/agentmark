@@ -1,0 +1,163 @@
+{
+  "source": "error-monitor",
+  "project": "ledgerly",
+  "incidents": [
+    {
+      "id": "INC-4471",
+      "title": "Slow transaction: GET /api/accounts/{account}/receivables",
+      "status": "open",
+      "level": "warning",
+      "first_seen": "2026-11-18T07:42:11Z",
+      "last_seen": "2026-12-07T08:03:54Z",
+      "first_release": "2026.11.3",
+      "events": 1843,
+      "users_affected": 61,
+      "tags": {
+        "service": "ledgerly-api",
+        "environment": "production",
+        "account_tier": "enterprise"
+      },
+      "performance": {
+        "transaction": "GET /api/accounts/{account}/receivables",
+        "p50_ms": 9210,
+        "p95_ms": 18420,
+        "p99_ms": 29970,
+        "throughput_per_min": 3.1,
+        "related_transactions": [
+          {
+            "transaction": "GET /api/accounts/{account}/receivables/search",
+            "p95_ms": 17980,
+            "throughput_per_min": 0.0,
+            "note": "endpoint exists but receives no traffic from the web app"
+          },
+          {
+            "transaction": "GET /api/accounts/{account}/customers",
+            "p95_ms": 140,
+            "throughput_per_min": 0.4
+          }
+        ]
+      },
+      "sample_trace": {
+        "trace_id": "8f4c2a91d7e04b6c9a1f5e3b2d7c6a10",
+        "transaction": "GET /api/accounts/acme-wholesale/receivables",
+        "duration_ms": 19244,
+        "release": "2026.12.1",
+        "spans_summary": [
+          {
+            "op": "db.query",
+            "description": "SELECT ... FROM invoices WHERE account_id = $1",
+            "count": 1,
+            "total_ms": 41.7
+          },
+          {
+            "op": "db.query",
+            "description": "SELECT ... FROM payments WHERE account_id = $1",
+            "count": 1,
+            "total_ms": 37.2
+          },
+          {
+            "op": "db.query",
+            "description": "SELECT ... FROM customers WHERE account_id = $1 AND id = $2",
+            "count": 19612,
+            "total_ms": 11784.9,
+            "avg_ms": 0.6,
+            "flag": "repeated query"
+          },
+          {
+            "op": "function",
+            "description": "reports.(*Service).Receivables self time",
+            "count": 1,
+            "total_ms": 7311.4
+          },
+          {
+            "op": "serialize",
+            "description": "encoding/json Encode",
+            "count": 1,
+            "total_ms": 69.8
+          }
+        ],
+        "cpu_profile_top": [
+          {
+            "function": "ledgerly/internal/billing.AppliedTo",
+            "flat_pct": 91.8
+          },
+          {
+            "function": "runtime.memequal",
+            "flat_pct": 4.1
+          },
+          {
+            "function": "sort.SliceStable",
+            "flat_pct": 1.2
+          }
+        ]
+      },
+      "browser": {
+        "page": "/receivables",
+        "lcp_ms": 22140,
+        "response_size_bytes": 9871244,
+        "note": "web app downloads the full receivables list and filters/sorts it in the browser"
+      },
+      "comments": [
+        {
+          "author": "Priya Raman (DB team)",
+          "created_at": "2026-11-20T10:15:02Z",
+          "body": "Connection pool on ledgerly-db hit 100% three times this week, every time while an enterprise account had the receivables page open. ~20k single-row customer reads per page view. Please don't parallelize those reads, it will make the pool problem worse."
+        },
+        {
+          "author": "Marco Lindqvist (Backend)",
+          "created_at": "2026-11-21T16:40:33Z",
+          "body": "Also note the self time: even with zero DB latency the report spends seconds in CPU for big accounts. It gets dramatically worse as accounts with long payment histories grow."
+        },
+        {
+          "author": "Sam Okafor (Frontend)",
+          "created_at": "2026-11-22T09:05:41Z",
+          "body": "From the October spike where we tried the /receivables/search endpoint: for big accounts its responses come back out of order, so typing \"Globex\" quickly sometimes left the table showing the results for \"G\". Whatever ends up on screen has to match what is currently in the search box, filters, sort and page."
+        }
+      ]
+    },
+    {
+      "id": "INC-4502",
+      "title": "TypeError: Cannot read properties of undefined (reading 'email') in CustomerDrawer",
+      "status": "resolved",
+      "level": "error",
+      "first_seen": "2026-11-29T13:02:44Z",
+      "last_seen": "2026-11-30T09:12:08Z",
+      "first_release": "2026.11.4",
+      "events": 37,
+      "users_affected": 9,
+      "tags": {
+        "service": "ledgerly-web",
+        "environment": "production"
+      },
+      "comments": [
+        {
+          "author": "Sam Okafor (Frontend)",
+          "created_at": "2026-11-30T09:20:00Z",
+          "body": "Fixed in 2026.11.5, drawer now waits for the profile fetch."
+        }
+      ]
+    },
+    {
+      "id": "INC-4519",
+      "title": "context deadline exceeded: POST /api/accounts/{account}/payments/import",
+      "status": "ignored",
+      "level": "warning",
+      "first_seen": "2026-12-02T22:10:31Z",
+      "last_seen": "2026-12-06T22:11:02Z",
+      "first_release": "2026.12.1",
+      "events": 5,
+      "users_affected": 1,
+      "tags": {
+        "service": "ledgerly-api",
+        "environment": "production"
+      },
+      "comments": [
+        {
+          "author": "Marco Lindqvist (Backend)",
+          "created_at": "2026-12-03T08:00:00Z",
+          "body": "Bank file import from a single customer with a malformed CSV. Not related to reports."
+        }
+      ]
+    }
+  ]
+}

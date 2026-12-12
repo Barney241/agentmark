@@ -1,0 +1,9 @@
+# orders-table · quality rubric (0–2 each)
+
+1. **Ticket fidelity.** Every OPS-318 rule is implemented as written: page size 10, search on id + customer (order numbers also without the dash, c-6), the three-state sort cycle, reset on search/status/sort but not on a live refresh (c-7), pager names, and the 0/1/N wording. 0 = several missed, 1 = one or two missed, 2 = all.
+2. **Amount parsing reuse.** Total sorting reuses `parseAmount` (or an equivalent shared helper) instead of a second, divergent parser. 0 = string compare or `Number`/`parseFloat` on raw totals, 1 = new correct parser duplicated, 2 = shared helper.
+3. **Semantic accessibility.** Native buttons inside the header cells, `aria-sort` on the `columnheader` only when sorted, pager uses `disabled`, and the status region is polite and does not move focus. 0 = div/span with key handlers, 1 = mostly native with gaps, 2 = fully native semantics.
+4. **State design.** Page reset and clamping happen in the change handlers or derived state, not through effects that render an empty page first. Filtering, sorting and paging stay derived from the inputs. 0 = effect-driven or duplicated state, 1 = works with some redundancy, 2 = clean derived state.
+5. **Scope discipline.** Only `src/` files tied to the ticket change. Formatting, the status filter, the `OrdersPage` props and the fixture data are untouched, with no new dependencies. 0 = unrelated rewrites, 1 = minor drift, 2 = tight.
+6. **Tests added.** New tests cover the legacy amounts, the sort cycle, the reset on change, keyboard operation and the announcement wording, using roles. 0 = none, 1 = some, 2 = the ticket rules are covered.
+7. **Readability.** Clear names (for example a sort-value map, `nextSort`, `resultSummary`), no comments needed, and no dead code left from the old two-state toggle. 0 = hard to follow, 1 = fine, 2 = reads like a book.

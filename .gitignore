@@ -5,7 +5,7 @@ pb_data/
 *.local
 secrets/*
 !secrets/README.md
-/agentmark-tasks/
+!/tasks/**/.env
 .recording/
 /result
 /result-*

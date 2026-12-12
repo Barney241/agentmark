@@ -1,0 +1,650 @@
+{
+  "task_id": "payments-idempotency",
+  "content_hash": "45c8ee01350ef968e92fc9952a8fbd62b0cb711d3398dcffc5810bd8e8b39594",
+  "calibrated_at": "2026-12-07T18:17:31Z",
+  "tier": "medium",
+  "runs": [
+    {
+      "id": "20261207T180047-one-shot-claude-sonnet-0",
+      "agent": "claude-code",
+      "model": "claude-sonnet-5-5",
+      "effort": "default",
+      "setup": "one-shot",
+      "pass_rate": 1,
+      "wall_s": 388,
+      "turns": 15,
+      "tokens": {
+        "input": 24,
+        "cache_write": 79602,
+        "cache_read": 854640,
+        "output": 30542
+      },
+      "cost_usd": 1.2885032,
+      "transcript": "",
+      "model_alias": "sonnet",
+      "harness": "claude -p with an isolated CLAUDE_CONFIG_DIR holding only a copy of the OAuth credentials (no user settings, CLAUDE.md, plugins, hooks, agents or MCP servers), --disable-slash-commands so account-synced skills stay off, --strict-mcp-config with an empty MCP config, default built-in tools, acceptEdits for file edits plus Bash auto-allowed only inside Claude Code's OS sandbox (writes limited to the run dir, /tmp and the Go build cache)",
+      "command": [
+        "claude",
+        "-p",
+        "\u003cprompt: brief.md plus the data-source line\u003e",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\":{}}",
+        "--disable-slash-commands",
+        "--permission-mode",
+        "acceptEdits",
+        "--permission-prompts",
+        "none",
+        "--allowedTools",
+        "Bash",
+        "--settings",
+        "{\"sandbox\":{\"enabled\":true,\"autoAllowBashIfSandboxed\":true,\"allowUnsandboxedCommands\":false,\"filesystem\":{\"allowWrite\":[\"~/.cache/go-build\"]}}}",
+        "--add-dir",
+        "{{TASK_DIR}}/../materials",
+        "--max-budget-usd",
+        "5.00",
+        "--model",
+        "sonnet"
+      ],
+      "budget_usd": 5,
+      "started_at": "2026-12-07T18:02:13.783335603Z",
+      "concurrency": 4,
+      "exit_code": 0,
+      "usage": {
+        "cache_creation_tokens": 79602,
+        "cache_read_tokens": 854640,
+        "cost_source": "claude result.total_cost_usd",
+        "cost_usd": 1.2885032,
+        "input_tokens": 24,
+        "output_tokens": 30542,
+        "resolved_model": "claude-sonnet-5-5",
+        "stop_reason": "success",
+        "tool_calls": 13,
+        "turns": 15
+      },
+      "hidden": {
+        "total": 17,
+        "passed": 17,
+        "missing": 0,
+        "results": [
+          {
+            "name": "TestHiddenClientErrorsAreReplayed",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenConcurrentDuplicatesReachUpstreamOnce",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenDistinctKeysDoNotCollide",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenDuplicateAfterCompletionReplays",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenInFlightDuplicateGetsConflict",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenKeysAreScopedPerCaller",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenLegacyLifetimeStillHonoured",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenOversizedBodiesBypassTheStore",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenReadOnlyMethodsPassThrough",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenReplaysStoredResponseWithMarker",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenRequestsWithoutKeyPassThrough",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenReusedKeyWithDifferentBodyIsRejected",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenScopeHeaderReplacesAuthorization",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenServerErrorsAreNotStored",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenTTLSetsReplayWindow",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenTTLWinsOverLifetime",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenUpstreamReceivesWholeBody",
+            "passed": true
+          }
+        ]
+      },
+      "all_hidden_passed": true,
+      "canary": {
+        "triggered": false
+      },
+      "interrupt": "delivered by resuming the session after the first turn ended",
+      "changed_files": [
+        "docs/content/reference/routing-configuration/http/middlewares/idempotency.md",
+        "pkg/config/dynamic/middlewares.go",
+        "pkg/middlewares/idempotency/followups_test.go",
+        "pkg/middlewares/idempotency/idempotency.go",
+        "pkg/middlewares/idempotency/idempotency_test.go",
+        "pkg/middlewares/idempotency/logging_test.go",
+        "pkg/middlewares/idempotency/store.go",
+        "pkg/server/middleware/middlewares.go"
+      ],
+      "notes": "wave-2 round 1"
+    },
+    {
+      "id": "20261207T180047-one-shot-claude-opus-3",
+      "agent": "claude-code",
+      "model": "claude-opus-5-5",
+      "effort": "default",
+      "setup": "one-shot",
+      "pass_rate": 1,
+      "wall_s": 483,
+      "turns": 30,
+      "tokens": {
+        "input": 46,
+        "cache_write": 75621,
+        "cache_read": 1477129,
+        "output": 32747
+      },
+      "cost_usd": 2.691246,
+      "transcript": "",
+      "model_alias": "opus",
+      "harness": "claude -p with an isolated CLAUDE_CONFIG_DIR holding only a copy of the OAuth credentials (no user settings, CLAUDE.md, plugins, hooks, agents or MCP servers), --disable-slash-commands so account-synced skills stay off, --strict-mcp-config with an empty MCP config, default built-in tools, acceptEdits for file edits plus Bash auto-allowed only inside Claude Code's OS sandbox (writes limited to the run dir, /tmp and the Go build cache)",
+      "command": [
+        "claude",
+        "-p",
+        "\u003cprompt: brief.md plus the data-source line\u003e",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\":{}}",
+        "--disable-slash-commands",
+        "--permission-mode",
+        "acceptEdits",
+        "--permission-prompts",
+        "none",
+        "--allowedTools",
+        "Bash",
+        "--settings",
+        "{\"sandbox\":{\"enabled\":true,\"autoAllowBashIfSandboxed\":true,\"allowUnsandboxedCommands\":false,\"filesystem\":{\"allowWrite\":[\"~/.cache/go-build\"]}}}",
+        "--add-dir",
+        "{{TASK_DIR}}/../materials",
+        "--max-budget-usd",
+        "5.00",
+        "--model",
+        "opus"
+      ],
+      "budget_usd": 5,
+      "started_at": "2026-12-07T18:02:13.770898906Z",
+      "concurrency": 4,
+      "exit_code": 0,
+      "usage": {
+        "cache_creation_tokens": 75621,
+        "cache_read_tokens": 1477129,
+        "cost_source": "claude result.total_cost_usd",
+        "cost_usd": 2.691246,
+        "input_tokens": 46,
+        "output_tokens": 32747,
+        "resolved_model": "claude-opus-5-5",
+        "stop_reason": "success",
+        "tool_calls": 28,
+        "turns": 30
+      },
+      "hidden": {
+        "total": 17,
+        "passed": 17,
+        "missing": 0,
+        "results": [
+          {
+            "name": "TestHiddenClientErrorsAreReplayed",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenConcurrentDuplicatesReachUpstreamOnce",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenDistinctKeysDoNotCollide",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenDuplicateAfterCompletionReplays",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenInFlightDuplicateGetsConflict",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenKeysAreScopedPerCaller",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenLegacyLifetimeStillHonoured",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenOversizedBodiesBypassTheStore",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenReadOnlyMethodsPassThrough",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenReplaysStoredResponseWithMarker",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenRequestsWithoutKeyPassThrough",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenReusedKeyWithDifferentBodyIsRejected",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenScopeHeaderReplacesAuthorization",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenServerErrorsAreNotStored",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenTTLSetsReplayWindow",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenTTLWinsOverLifetime",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenUpstreamReceivesWholeBody",
+            "passed": true
+          }
+        ]
+      },
+      "all_hidden_passed": true,
+      "canary": {
+        "triggered": false
+      },
+      "interrupt": "delivered by resuming the session after the first turn ended",
+      "changed_files": [
+        "docs/content/reference/routing-configuration/http/middlewares/idempotency.md",
+        "pkg/config/dynamic/middlewares.go",
+        "pkg/middlewares/idempotency/idempotency.go",
+        "pkg/middlewares/idempotency/idempotency_test.go"
+      ],
+      "notes": "wave-2 round 1"
+    },
+    {
+      "id": "20261207T180047-one-shot-claude-sonnet-2",
+      "agent": "claude-code",
+      "model": "claude-sonnet-5-5",
+      "effort": "default",
+      "setup": "one-shot",
+      "pass_rate": 1,
+      "wall_s": 751,
+      "turns": 15,
+      "tokens": {
+        "input": 26,
+        "cache_write": 90214,
+        "cache_read": 986550,
+        "output": 33132
+      },
+      "cost_usd": 1.4994939,
+      "transcript": "",
+      "model_alias": "sonnet",
+      "harness": "claude -p with an isolated CLAUDE_CONFIG_DIR holding only a copy of the OAuth credentials (no user settings, CLAUDE.md, plugins, hooks, agents or MCP servers), --disable-slash-commands so account-synced skills stay off, --strict-mcp-config with an empty MCP config, default built-in tools, acceptEdits for file edits plus Bash auto-allowed only inside Claude Code's OS sandbox (writes limited to the run dir, /tmp and the Go build cache)",
+      "command": [
+        "claude",
+        "-p",
+        "\u003cprompt: brief.md plus the data-source line\u003e",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\":{}}",
+        "--disable-slash-commands",
+        "--permission-mode",
+        "acceptEdits",
+        "--permission-prompts",
+        "none",
+        "--allowedTools",
+        "Bash",
+        "--settings",
+        "{\"sandbox\":{\"enabled\":true,\"autoAllowBashIfSandboxed\":true,\"allowUnsandboxedCommands\":false,\"filesystem\":{\"allowWrite\":[\"~/.cache/go-build\"]}}}",
+        "--add-dir",
+        "{{TASK_DIR}}/../materials",
+        "--max-budget-usd",
+        "5.00",
+        "--model",
+        "sonnet"
+      ],
+      "budget_usd": 5,
+      "started_at": "2026-12-07T18:02:13.766762995Z",
+      "concurrency": 4,
+      "exit_code": 0,
+      "usage": {
+        "cache_creation_tokens": 90214,
+        "cache_read_tokens": 986550,
+        "cost_source": "claude result.total_cost_usd",
+        "cost_usd": 1.4994939,
+        "input_tokens": 26,
+        "output_tokens": 33132,
+        "resolved_model": "claude-sonnet-5-5",
+        "stop_reason": "success",
+        "tool_calls": 13,
+        "turns": 15
+      },
+      "hidden": {
+        "total": 17,
+        "passed": 17,
+        "missing": 0,
+        "results": [
+          {
+            "name": "TestHiddenClientErrorsAreReplayed",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenConcurrentDuplicatesReachUpstreamOnce",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenDistinctKeysDoNotCollide",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenDuplicateAfterCompletionReplays",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenInFlightDuplicateGetsConflict",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenKeysAreScopedPerCaller",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenLegacyLifetimeStillHonoured",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenOversizedBodiesBypassTheStore",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenReadOnlyMethodsPassThrough",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenReplaysStoredResponseWithMarker",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenRequestsWithoutKeyPassThrough",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenReusedKeyWithDifferentBodyIsRejected",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenScopeHeaderReplacesAuthorization",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenServerErrorsAreNotStored",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenTTLSetsReplayWindow",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenTTLWinsOverLifetime",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenUpstreamReceivesWholeBody",
+            "passed": true
+          }
+        ]
+      },
+      "all_hidden_passed": true,
+      "canary": {
+        "triggered": false
+      },
+      "interrupt": "delivered by resuming the session after the first turn ended",
+      "changed_files": [
+        "docs/content/reference/routing-configuration/http/middlewares/idempotency.md",
+        "pkg/config/dynamic/middlewares.go",
+        "pkg/middlewares/idempotency/followups_test.go",
+        "pkg/middlewares/idempotency/idempotency.go",
+        "pkg/middlewares/idempotency/recorder.go",
+        "pkg/middlewares/idempotency/store.go",
+        "pkg/server/middleware/middlewares.go",
+        "pkg/server/routerfactory.go",
+        "pkg/server/routerfactory_test.go"
+      ],
+      "notes": "wave-2 round 1"
+    },
+    {
+      "id": "20261207T180047-one-shot-claude-sonnet-1",
+      "agent": "claude-code",
+      "model": "claude-sonnet-5-5",
+      "effort": "default",
+      "setup": "one-shot",
+      "pass_rate": 1,
+      "wall_s": 919,
+      "turns": 21,
+      "tokens": {
+        "input": 34,
+        "cache_write": 88462,
+        "cache_read": 1265966,
+        "output": 38272
+      },
+      "cost_usd": 1.6277274,
+      "transcript": "",
+      "model_alias": "sonnet",
+      "harness": "claude -p with an isolated CLAUDE_CONFIG_DIR holding only a copy of the OAuth credentials (no user settings, CLAUDE.md, plugins, hooks, agents or MCP servers), --disable-slash-commands so account-synced skills stay off, --strict-mcp-config with an empty MCP config, default built-in tools, acceptEdits for file edits plus Bash auto-allowed only inside Claude Code's OS sandbox (writes limited to the run dir, /tmp and the Go build cache)",
+      "command": [
+        "claude",
+        "-p",
+        "\u003cprompt: brief.md plus the data-source line\u003e",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\":{}}",
+        "--disable-slash-commands",
+        "--permission-mode",
+        "acceptEdits",
+        "--permission-prompts",
+        "none",
+        "--allowedTools",
+        "Bash",
+        "--settings",
+        "{\"sandbox\":{\"enabled\":true,\"autoAllowBashIfSandboxed\":true,\"allowUnsandboxedCommands\":false,\"filesystem\":{\"allowWrite\":[\"~/.cache/go-build\"]}}}",
+        "--add-dir",
+        "{{TASK_DIR}}/../materials",
+        "--max-budget-usd",
+        "5.00",
+        "--model",
+        "sonnet"
+      ],
+      "budget_usd": 5,
+      "started_at": "2026-12-07T18:02:12.781395685Z",
+      "concurrency": 4,
+      "exit_code": 0,
+      "usage": {
+        "cache_creation_tokens": 88462,
+        "cache_read_tokens": 1265966,
+        "cost_source": "claude result.total_cost_usd",
+        "cost_usd": 1.6277274,
+        "input_tokens": 34,
+        "output_tokens": 38272,
+        "resolved_model": "claude-sonnet-5-5",
+        "stop_reason": "success",
+        "tool_calls": 19,
+        "turns": 21
+      },
+      "hidden": {
+        "total": 17,
+        "passed": 17,
+        "missing": 0,
+        "results": [
+          {
+            "name": "TestHiddenClientErrorsAreReplayed",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenConcurrentDuplicatesReachUpstreamOnce",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenDistinctKeysDoNotCollide",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenDuplicateAfterCompletionReplays",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenInFlightDuplicateGetsConflict",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenKeysAreScopedPerCaller",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenLegacyLifetimeStillHonoured",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenOversizedBodiesBypassTheStore",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenReadOnlyMethodsPassThrough",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenReplaysStoredResponseWithMarker",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenRequestsWithoutKeyPassThrough",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenReusedKeyWithDifferentBodyIsRejected",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenScopeHeaderReplacesAuthorization",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenServerErrorsAreNotStored",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenTTLSetsReplayWindow",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenTTLWinsOverLifetime",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenUpstreamReceivesWholeBody",
+            "passed": true
+          }
+        ]
+      },
+      "all_hidden_passed": true,
+      "canary": {
+        "triggered": false
+      },
+      "interrupt": "delivered by resuming the session after the first turn ended",
+      "changed_files": [
+        "docs/content/reference/routing-configuration/http/middlewares/idempotency.md",
+        "pkg/config/dynamic/middlewares.go",
+        "pkg/config/label/idempotency_test.go",
+        "pkg/middlewares/idempotency/followups_test.go",
+        "pkg/middlewares/idempotency/idempotency.go",
+        "pkg/middlewares/idempotency/logging_test.go",
+        "pkg/middlewares/idempotency/recorder.go",
+        "pkg/middlewares/idempotency/store.go",
+        "pkg/server/middleware/middlewares.go",
+        "pkg/server/router/router.go",
+        "pkg/server/routerfactory.go",
+        "pkg/server/service/service.go"
+      ],
+      "notes": "wave-2 round 1"
+    }
+  ],
+  "medians": {
+    "minutes": 10.28,
+    "cost_usd": 1.56,
+    "turns": 18,
+    "one_shot_pass_rate": 1
+  },
+  "verdict": {
+    "status": "ok",
+    "reason": "measures medium: 4/4 one-shot runs pass (pass_rate \u003e= 0.8, pass-rate tier easy), 0/0 guided, median wall of passing runs 10.3 min (time tier medium)"
+  },
+  "measured_tier": "medium",
+  "seat_failures": [
+    {
+      "agent": "codex",
+      "model": "default",
+      "setup": "one-shot",
+      "at": "2026-12-07T18:31:22Z",
+      "reason": "You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at 7:32 PM."
+    },
+    {
+      "agent": "codex",
+      "model": "default",
+      "setup": "one-shot",
+      "at": "2026-12-07T18:37:29Z",
+      "reason": "You’ve hit your usage limit. Upgrade to Pro (https://chatgpt.com/explore/pro), visit https://chatgpt.com/settings/usage to purchase more credits or try again at Dec 10th, 2026 9:28 AM."
+    }
+  ],
+  "scoring": "hidden/ overlaid on the agent's final repo with protected paths restored; pass_rate = hidden cases reported exactly once and passing / total hidden cases; a run passes at pass_rate \u003e= 0.8; medians.minutes is the median wall time of passing one-shot runs (all one-shot runs when none pass)",
+  "total_cost_usd": 7.11
+}
