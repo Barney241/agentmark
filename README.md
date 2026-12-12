@@ -119,3 +119,7 @@ It is written in Go, with [PocketBase](https://pocketbase.io) embedded as the da
 | [Design](docs/design.md) | Visual language and copy rules for the web pages |
 | [Roadmap](docs/roadmap.md) | Known limits and what may come next |
 | [AGENTS.md](AGENTS.md) | Contributor rules, repo layout and checks |
+
+## License
+
+[MIT](LICENSE)

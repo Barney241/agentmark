@@ -55,6 +55,7 @@
           doCheck = false;
           meta = {
             homepage = "https://github.com/Barney241/agentmark";
+            license = pkgs.lib.licenses.mit;
             mainProgram = name;
           };
         };
