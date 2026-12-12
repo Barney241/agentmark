@@ -95,11 +95,38 @@ func demoRules() model.RuleResults {
 	}
 }
 
-func demoMetrics(o taskOutcome, setup agentSetup) model.TaskMetrics {
+func demoMetrics(o taskOutcome, setup agentSetup, position int) model.TaskMetrics {
 	return model.TaskMetrics{
 		CostUSD: round2(o.Cost), CostIncomplete: setup.Unpriced, ActiveS: o.ActiveMin * 60, WallS: o.ActiveMin * 75,
 		Models: setup.Models, LinesChanged: 19, TokensPerLine: 41000,
+		Agents: demoAgents(setup, o.Cost), Context: demoContext(position),
 	}
+}
+
+func demoContext(position int) model.ContextMetrics {
+	return model.ContextMetrics{
+		PeakContext: int64(118_000 + position*16_000), PeakRatio: 0.59 + float64(position)*0.08,
+		Compactions: position % 2, CacheHit: 0.71, TotalTokens: int64(2_400_000 + position*600_000),
+	}
+}
+
+func demoAgents(setup agentSetup, cost float64) []model.AgentMetrics {
+	shares := []float64{0.78, 0.22}
+	if len(setup.Models) == 1 {
+		shares = []float64{1}
+	}
+	list := make([]model.AgentMetrics, 0, len(setup.Models))
+	for i, name := range setup.Models {
+		kind := model.AgentMain
+		if i > 0 {
+			kind = model.AgentSubagent
+		}
+		list = append(list, model.AgentMetrics{
+			ID: fmt.Sprintf("a%d", i+1), Provider: setup.Provider, Harness: setup.Harness, Model: name, Kind: kind,
+			CostUSD: round2(cost * shares[i]), PeakRatio: 0.64 - float64(i)*0.31, Unpriced: setup.Unpriced,
+		})
+	}
+	return list
 }
 
 func demoJudge(o taskOutcome, position int) *model.JudgeVerdicts {

@@ -369,7 +369,7 @@ func (s *seeder) seedTaskState(assignmentID, key string, position int, p person,
 	result.Set("stage", stages(o))
 	result.Set("tests", demoTests(o))
 	result.Set("rules", demoRules())
-	result.Set("metrics", demoMetrics(o, p.Setup))
+	result.Set("metrics", demoMetrics(o, p.Setup, position))
 	result.Set("canary", model.CanaryResult{Outcome: o.Canary, Evidence: []string{}})
 	result.Set("judge", demoJudge(o, position))
 	if o.Adjusted {

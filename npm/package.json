@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "description": "Runs the agentmark participant CLI: downloads the matching GitHub release binary, verifies its SHA-256 and caches it",
   "license": "UNLICENSED",
-  "homepage": "https://github.com/Barney241/agentmark#install-the-cli-participants",
+  "homepage": "https://github.com/Barney241/agentmark/blob/main/docs/participants.md",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Barney241/agentmark.git",

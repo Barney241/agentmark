@@ -43,7 +43,7 @@ var setupFeedback = []map[string][]string{
 var setupSummary = map[string]any{
 	"summary": "One Claude agent did the work in each task, with a second model for review on the larger ones. Tests ran before every hand-in, which kept correctness high, but the agent rarely opened the task's data sources, so two diagnoses came from code reading alone.",
 	"recommendations": []map[string]string{
-		{"title": "Read the incident and docs sources before editing", "detail": "On auth-rate-limit and slow-reports the root cause was guessed from code; the docs and error tracker held it."},
+		{"title": "Read the incident and docs sources before editing", "detail": "On login-rate-limit and slow-reports the root cause was guessed from code; the docs and error tracker held it."},
 		{"title": "Cap retries on slow commands", "detail": "slow-reports spent several turns re-running the same query; stop after two and profile instead."},
 	},
 }
