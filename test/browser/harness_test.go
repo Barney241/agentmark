@@ -52,13 +52,20 @@ func chromePath() string {
 
 func startSite(t *testing.T) *site {
 	t.Helper()
+	return startSiteAs(t, "")
+}
+
+func startSiteAs(t *testing.T, publicURL string) *site {
+	t.Helper()
 	devfixtures.Enable()
 	t.Cleanup(devfixtures.Disable)
 	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
 	}
-	publicURL := "http://" + listener.Addr().String()
+	if publicURL == "" {
+		publicURL = "http://" + listener.Addr().String()
+	}
 	app := apptest.New(t, apptest.Config(t, map[string]string{"AGENTMARK_PUBLIC_URL": publicURL}))
 	result, err := devseed.Seed(app, time.Now())
 	if err != nil {
@@ -72,7 +79,7 @@ func startSite(t *testing.T) *site {
 	return &site{app: app, server: server, seed: result}
 }
 
-func newBrowser(t *testing.T) context.Context {
+func newBrowser(t *testing.T, flags ...chromedp.ExecAllocatorOption) context.Context {
 	t.Helper()
 	path := chromePath()
 	if path == "" {
@@ -88,6 +95,7 @@ func newBrowser(t *testing.T) context.Context {
 		chromedp.UserDataDir(t.TempDir()),
 		chromedp.WindowSize(1280, 900),
 	)
+	opts = append(opts, flags...)
 	allocCtx, cancelAlloc := chromedp.NewExecAllocator(context.Background(), opts...)
 	ctx, cancelCtx := chromedp.NewContext(allocCtx)
 	ctx, cancelTimeout := context.WithTimeout(ctx, 4*time.Minute)
