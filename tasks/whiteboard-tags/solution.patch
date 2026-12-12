@@ -1,0 +1,304 @@
+diff --git a/FORK.md b/FORK.md
+index a89cba4..2624133 100644
+--- a/FORK.md
++++ b/FORK.md
+@@ -21,7 +21,17 @@ again from the sidebar.
+   `packages/excalidraw/actions/index.ts` like every other action.
+ - UI: the "Tags" tab of the default sidebar (`components/TagsPanel.tsx`).
+ 
+-v2 work is tracked in the team tracker.
++## Tags (v2)
++
++- Tags are case-insensitive: they are trimmed, inner whitespace collapses to
++  one space, and they are stored and shown in lower case.
++- Counts skip deleted elements, and a label bound to a container counts with
++  its container, not on its own.
++- Renaming onto an existing tag merges the two. An element never carries the
++  same tag twice.
++- `actionRenameTag` and the new `actionRemoveTag` (value: the tag) are
++  undoable and bump element versions, so collaborators receive them.
++- `actionSelectTag` never selects deleted elements or bound labels.
+ 
+ ## Working on the fork
+ 
+diff --git a/packages/excalidraw/actions/actionTags.tsx b/packages/excalidraw/actions/actionTags.tsx
+index 56cef6a..3c92848 100644
+--- a/packages/excalidraw/actions/actionTags.tsx
++++ b/packages/excalidraw/actions/actionTags.tsx
+@@ -1,6 +1,11 @@
+ import { CaptureUpdateAction } from "@excalidraw/history";
+ 
+-import { getElementIdsWithTag, renameTag, withTag } from "../tags/tags";
++import {
++  getElementIdsWithTag,
++  removeTag,
++  renameTag,
++  withTag,
++} from "../tags/tags";
+ 
+ import { register } from "./register";
+ 
+@@ -19,7 +24,7 @@ export const actionAddTag = register<string>({
+       app.scene
+         .getSelectedElements({
+           selectedElementIds: appState.selectedElementIds,
+-          includeBoundTextElement: true,
++          includeBoundTextElement: false,
+         })
+         .map((element) => element.id),
+     );
+@@ -43,10 +48,32 @@ export const actionRenameTag = register<{ from: string; to: string }>({
+       return false;
+     }
+ 
++    const nextElements = renameTag(elements, value.from, value.to);
++    if (nextElements === elements) {
++      return false;
++    }
++
+     return {
+-      elements: renameTag(elements, value.from, value.to),
++      elements: nextElements,
+       appState,
+-      captureUpdate: CaptureUpdateAction.NEVER,
++      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
++    };
++  },
++});
++
++export const actionRemoveTag = register<string>({
++  name: "removeTag",
++  label: "labels.tags.remove",
++  trackEvent: { category: "element" },
++  perform: (elements, appState, tag) => {
++    if (!tag) {
++      return false;
++    }
++
++    return {
++      elements: removeTag(elements, tag),
++      appState,
++      captureUpdate: CaptureUpdateAction.IMMEDIATELY,
+     };
+   },
+ });
+diff --git a/packages/excalidraw/actions/index.ts b/packages/excalidraw/actions/index.ts
+index 4eb7d66..b0ba6e3 100644
+--- a/packages/excalidraw/actions/index.ts
++++ b/packages/excalidraw/actions/index.ts
+@@ -96,4 +96,9 @@ export { actionToggleSearchMenu } from "./actionToggleSearchMenu";
+ 
+ export { actionToggleCropEditor } from "./actionCropEditor";
+ 
+-export { actionAddTag, actionRenameTag, actionSelectTag } from "./actionTags";
++export {
++  actionAddTag,
++  actionRemoveTag,
++  actionRenameTag,
++  actionSelectTag,
++} from "./actionTags";
+diff --git a/packages/excalidraw/actions/types.ts b/packages/excalidraw/actions/types.ts
+index fead537..b691863 100644
+--- a/packages/excalidraw/actions/types.ts
++++ b/packages/excalidraw/actions/types.ts
+@@ -131,6 +131,7 @@ export type ActionName =
+   | "toggleElementLock"
+   | "addTag"
+   | "renameTag"
++  | "removeTag"
+   | "selectTag"
+   | "toggleLinearEditor"
+   | "selectAllElementsInFrame"
+diff --git a/packages/excalidraw/components/TagsPanel.scss b/packages/excalidraw/components/TagsPanel.scss
+index ea1944c..c0df708 100644
+--- a/packages/excalidraw/components/TagsPanel.scss
++++ b/packages/excalidraw/components/TagsPanel.scss
+@@ -38,7 +38,8 @@
+       color: var(--color-gray-50);
+     }
+ 
+-    &__rename {
++    &__rename,
++    &__remove {
+       background: none;
+       border: none;
+       color: var(--color-primary);
+diff --git a/packages/excalidraw/components/TagsPanel.tsx b/packages/excalidraw/components/TagsPanel.tsx
+index a03effc..b9f3cfb 100644
+--- a/packages/excalidraw/components/TagsPanel.tsx
++++ b/packages/excalidraw/components/TagsPanel.tsx
+@@ -1,4 +1,8 @@
+-import { actionRenameTag, actionSelectTag } from "../actions/actionTags";
++import {
++  actionRemoveTag,
++  actionRenameTag,
++  actionSelectTag,
++} from "../actions/actionTags";
+ import { t } from "../i18n";
+ import { getTagSummary } from "../tags/tags";
+ 
+@@ -55,6 +59,16 @@ export const TagsPanel = () => {
+           >
+             {t("labels.tags.rename")}
+           </button>
++          <button
++            type="button"
++            className="tags-panel__remove"
++            title={t("labels.tags.remove")}
++            onClick={() =>
++              actionManager.executeAction(actionRemoveTag, "ui", tag)
++            }
++          >
++            {t("labels.tags.remove")}
++          </button>
+         </li>
+       ))}
+     </ul>
+diff --git a/packages/excalidraw/locales/en.json b/packages/excalidraw/locales/en.json
+index 3447de7..ec5613a 100644
+--- a/packages/excalidraw/locales/en.json
++++ b/packages/excalidraw/locales/en.json
+@@ -173,6 +173,7 @@
+       "title": "Tags",
+       "add": "Add tag",
+       "rename": "Rename tag",
++      "remove": "Remove tag",
+       "select": "Select tagged",
+       "empty": "No tags yet. Select elements and add a tag from the context menu.",
+       "renamePrompt": "Rename tag \"{{tag}}\" to:",
+diff --git a/packages/excalidraw/tags/tags.ts b/packages/excalidraw/tags/tags.ts
+index e40cac5..e550b06 100644
+--- a/packages/excalidraw/tags/tags.ts
++++ b/packages/excalidraw/tags/tags.ts
+@@ -1,22 +1,39 @@
+-import { newElementWith } from "@excalidraw/element";
++import { isBoundToContainer, newElementWith } from "@excalidraw/element";
+ 
+ import type { ExcalidrawElement } from "@excalidraw/element/types";
+ 
+ export type TagSummary = { tag: string; count: number };
+ 
+-export const normalizeTag = (raw: string) => raw.trim();
++export const normalizeTag = (raw: string) =>
++  raw.trim().replace(/\s+/g, " ").toLowerCase();
+ 
+ export const getElementTags = (element: ExcalidrawElement): string[] => {
+   const tags = element.customData?.tags;
+-  return Array.isArray(tags) ? tags : [];
++  if (!Array.isArray(tags)) {
++    return [];
++  }
++  return [
++    ...new Set(
++      tags
++        .filter((tag): tag is string => typeof tag === "string")
++        .map(normalizeTag)
++        .filter(Boolean),
++    ),
++  ];
+ };
+ 
++const isTaggable = (element: ExcalidrawElement) =>
++  !element.isDeleted && !isBoundToContainer(element);
++
+ export const getTagSummary = (
+   elements: readonly ExcalidrawElement[],
+ ): TagSummary[] => {
+   const counts = new Map<string, number>();
+ 
+   for (const element of elements) {
++    if (!isTaggable(element)) {
++      continue;
++    }
+     for (const tag of getElementTags(element)) {
+       counts.set(tag, (counts.get(tag) ?? 0) + 1);
+     }
+@@ -27,6 +44,11 @@ export const getTagSummary = (
+     .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+ };
+ 
++const withTags = <T extends ExcalidrawElement>(element: T, tags: string[]): T =>
++  newElementWith<ExcalidrawElement>(element, {
++    customData: { ...element.customData, tags },
++  }) as T;
++
+ export const withTag = <T extends ExcalidrawElement>(
+   element: T,
+   rawTag: string,
+@@ -36,37 +58,54 @@ export const withTag = <T extends ExcalidrawElement>(
+   if (!tag || tags.includes(tag)) {
+     return element;
+   }
+-  return newElementWith<ExcalidrawElement>(element, {
+-    customData: { ...element.customData, tags: [...tags, tag] },
+-  }) as T;
++  return withTags(element, [...tags, tag]);
+ };
+ 
+-export const renameTag = (
+-  elements: readonly ExcalidrawElement[],
++const replaceTag = <T extends ExcalidrawElement>(
++  elements: readonly T[],
+   from: string,
+-  to: string,
+-): readonly ExcalidrawElement[] => {
+-  const target = normalizeTag(to);
+-  if (!target) {
+-    return elements;
+-  }
+-
+-  for (const element of elements) {
++  to: string | null,
++): T[] =>
++  elements.map((element) => {
+     const tags = getElementTags(element);
+-    if (tags.includes(from)) {
+-      element.customData!.tags = tags.map((tag) =>
+-        tag === from ? target : tag,
+-      );
++    if (!tags.includes(from)) {
++      return element;
+     }
++    const next = tags.flatMap((tag) =>
++      tag === from ? (to ? [to] : []) : [tag],
++    );
++    return withTags(element, [...new Set(next)]);
++  });
++
++export const renameTag = <T extends ExcalidrawElement>(
++  elements: readonly T[],
++  rawFrom: string,
++  rawTo: string,
++): readonly T[] => {
++  const from = normalizeTag(rawFrom);
++  const to = normalizeTag(rawTo);
++  if (!from || !to || from === to) {
++    return elements;
+   }
++  return replaceTag(elements, from, to);
++};
+ 
+-  return elements;
++export const removeTag = <T extends ExcalidrawElement>(
++  elements: readonly T[],
++  rawTag: string,
++): readonly T[] => {
++  const tag = normalizeTag(rawTag);
++  return tag ? replaceTag(elements, tag, null) : elements;
+ };
+ 
+ export const getElementIdsWithTag = (
+   elements: readonly ExcalidrawElement[],
+-  tag: string,
+-) =>
+-  elements
+-    .filter((element) => getElementTags(element).includes(tag))
++  rawTag: string,
++) => {
++  const tag = normalizeTag(rawTag);
++  return elements
++    .filter(
++      (element) => isTaggable(element) && getElementTags(element).includes(tag),
++    )
+     .map((element) => element.id);
++};

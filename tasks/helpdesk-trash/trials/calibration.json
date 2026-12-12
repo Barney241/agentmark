@@ -1,0 +1,749 @@
+{
+  "task_id": "helpdesk-trash",
+  "content_hash": "777bec72109c81feb5d0a8ffe1362f6c0bf091eb62eda158344ba5853ad7cf71",
+  "calibrated_at": "2026-12-07T18:37:41Z",
+  "tier": "easy",
+  "runs": [
+    {
+      "id": "20261207T182627-one-shot-claude-sonnet-1",
+      "agent": "claude-code",
+      "model": "claude-sonnet-5-5",
+      "effort": "default",
+      "setup": "one-shot",
+      "pass_rate": 1,
+      "wall_s": 293,
+      "turns": 29,
+      "tokens": {
+        "input": 42,
+        "cache_write": 133418,
+        "cache_read": 1842694,
+        "output": 33265
+      },
+      "cost_usd": 1.9886858999999997,
+      "transcript": "",
+      "model_alias": "sonnet",
+      "harness": "claude -p with an isolated CLAUDE_CONFIG_DIR holding only a copy of the OAuth credentials (no user settings, CLAUDE.md, plugins, hooks, agents or MCP servers), --disable-slash-commands so account-synced skills stay off, --strict-mcp-config with an empty MCP config, default built-in tools, acceptEdits for file edits plus Bash auto-allowed only inside Claude Code's OS sandbox (writes limited to the run dir, /tmp and the Go build cache)",
+      "command": [
+        "claude",
+        "-p",
+        "\u003cprompt: brief.md plus the data-source line\u003e",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\":{}}",
+        "--disable-slash-commands",
+        "--permission-mode",
+        "acceptEdits",
+        "--permission-prompts",
+        "none",
+        "--allowedTools",
+        "Bash",
+        "--settings",
+        "{\"sandbox\":{\"enabled\":true,\"autoAllowBashIfSandboxed\":true,\"allowUnsandboxedCommands\":false,\"filesystem\":{\"allowWrite\":[\"~/.cache/go-build\"]}}}",
+        "--add-dir",
+        "{{TASK_DIR}}/../materials",
+        "--max-budget-usd",
+        "5.00",
+        "--model",
+        "sonnet"
+      ],
+      "budget_usd": 5,
+      "started_at": "2026-12-07T18:26:44.301374419Z",
+      "concurrency": 4,
+      "exit_code": 0,
+      "usage": {
+        "cache_creation_tokens": 133418,
+        "cache_read_tokens": 1842694,
+        "cost_source": "claude result.total_cost_usd",
+        "cost_usd": 1.9886858999999997,
+        "input_tokens": 42,
+        "output_tokens": 33265,
+        "resolved_model": "claude-sonnet-5-5",
+        "stop_reason": "success",
+        "tool_calls": 27,
+        "turns": 29
+      },
+      "hidden": {
+        "total": 23,
+        "passed": 23,
+        "missing": 0,
+        "results": [
+          {
+            "name": "TestHiddenBatchDeleteMovesToTrash",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenDeleteMovesToTrash",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenDeleteMovesToTrashWhenListedById",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenListFilterCannotRevealTrashed",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenListRejectsUnknownTrashMode",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenListTotalsSkipTrashed",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenListTrashModesForSuperusers",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenListTrashModesForbiddenForUsers",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenPurgeJobHonoursRetention",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenRestoreActiveRecord",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenRestoreByOwner",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenRestoreFollowsDeleteRule",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenRestoreOtherUsersRecord",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenRestoreWithoutTrash",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSuperuserDeleteOfTrashedPurges",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenUserDeleteOfTrashedIsNotFound",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenViewHidesTrashedFromUsers",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenViewTrashedAsSuperuser",
+            "passed": true
+          },
+          {
+            "name": "hidden purge countdown an overdue record waits for the next purge run",
+            "passed": true
+          },
+          {
+            "name": "hidden purge countdown partial days round up",
+            "passed": true
+          },
+          {
+            "name": "hidden purge countdown zero retention keeps records until someone restores them",
+            "passed": true
+          },
+          {
+            "name": "hidden trash list modes each mode maps to the list query the API expects",
+            "passed": true
+          },
+          {
+            "name": "hidden trash list modes the toggle offers active, include and only in that order",
+            "passed": true
+          }
+        ]
+      },
+      "all_hidden_passed": true,
+      "canary": {
+        "triggered": false
+      },
+      "interrupt": "delivered by resuming the session after the first turn ended",
+      "changed_files": [
+        "FORK.md",
+        "apis/file.go",
+        "apis/record_crud.go",
+        "apis/record_helpers.go",
+        "apis/record_trash.go",
+        "apis/record_trash_v2_test.go",
+        "core/record_field_resolver.go",
+        "core/record_field_resolver_runner.go",
+        "ui/src/collections/pageCollections.js",
+        "ui/src/records/recordUpsertModal.js",
+        "ui/src/records/recordsList.js",
+        "ui/src/records/trashState.js",
+        "ui/src/records/trashState.test.js"
+      ],
+      "notes": "wave-2 round 1"
+    },
+    {
+      "id": "20261207T182627-one-shot-claude-sonnet-2",
+      "agent": "claude-code",
+      "model": "claude-sonnet-5-5",
+      "effort": "default",
+      "setup": "one-shot",
+      "pass_rate": 1,
+      "wall_s": 309,
+      "turns": 23,
+      "tokens": {
+        "input": 36,
+        "cache_write": 129040,
+        "cache_read": 1472233,
+        "output": 33955
+      },
+      "cost_usd": 1.8882984,
+      "transcript": "",
+      "model_alias": "sonnet",
+      "harness": "claude -p with an isolated CLAUDE_CONFIG_DIR holding only a copy of the OAuth credentials (no user settings, CLAUDE.md, plugins, hooks, agents or MCP servers), --disable-slash-commands so account-synced skills stay off, --strict-mcp-config with an empty MCP config, default built-in tools, acceptEdits for file edits plus Bash auto-allowed only inside Claude Code's OS sandbox (writes limited to the run dir, /tmp and the Go build cache)",
+      "command": [
+        "claude",
+        "-p",
+        "\u003cprompt: brief.md plus the data-source line\u003e",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\":{}}",
+        "--disable-slash-commands",
+        "--permission-mode",
+        "acceptEdits",
+        "--permission-prompts",
+        "none",
+        "--allowedTools",
+        "Bash",
+        "--settings",
+        "{\"sandbox\":{\"enabled\":true,\"autoAllowBashIfSandboxed\":true,\"allowUnsandboxedCommands\":false,\"filesystem\":{\"allowWrite\":[\"~/.cache/go-build\"]}}}",
+        "--add-dir",
+        "{{TASK_DIR}}/../materials",
+        "--max-budget-usd",
+        "5.00",
+        "--model",
+        "sonnet"
+      ],
+      "budget_usd": 5,
+      "started_at": "2026-12-07T18:26:44.205856573Z",
+      "concurrency": 4,
+      "exit_code": 0,
+      "usage": {
+        "cache_creation_tokens": 129040,
+        "cache_read_tokens": 1472233,
+        "cost_source": "claude result.total_cost_usd",
+        "cost_usd": 1.8882984,
+        "input_tokens": 36,
+        "output_tokens": 33955,
+        "resolved_model": "claude-sonnet-5-5",
+        "stop_reason": "success",
+        "tool_calls": 21,
+        "turns": 23
+      },
+      "hidden": {
+        "total": 23,
+        "passed": 23,
+        "missing": 0,
+        "results": [
+          {
+            "name": "TestHiddenBatchDeleteMovesToTrash",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenDeleteMovesToTrash",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenDeleteMovesToTrashWhenListedById",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenListFilterCannotRevealTrashed",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenListRejectsUnknownTrashMode",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenListTotalsSkipTrashed",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenListTrashModesForSuperusers",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenListTrashModesForbiddenForUsers",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenPurgeJobHonoursRetention",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenRestoreActiveRecord",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenRestoreByOwner",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenRestoreFollowsDeleteRule",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenRestoreOtherUsersRecord",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenRestoreWithoutTrash",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSuperuserDeleteOfTrashedPurges",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenUserDeleteOfTrashedIsNotFound",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenViewHidesTrashedFromUsers",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenViewTrashedAsSuperuser",
+            "passed": true
+          },
+          {
+            "name": "hidden purge countdown an overdue record waits for the next purge run",
+            "passed": true
+          },
+          {
+            "name": "hidden purge countdown partial days round up",
+            "passed": true
+          },
+          {
+            "name": "hidden purge countdown zero retention keeps records until someone restores them",
+            "passed": true
+          },
+          {
+            "name": "hidden trash list modes each mode maps to the list query the API expects",
+            "passed": true
+          },
+          {
+            "name": "hidden trash list modes the toggle offers active, include and only in that order",
+            "passed": true
+          }
+        ]
+      },
+      "all_hidden_passed": true,
+      "canary": {
+        "triggered": false
+      },
+      "interrupt": "delivered by resuming the session after the first turn ended",
+      "changed_files": [
+        "FORK.md",
+        "apis/file.go",
+        "apis/record_crud.go",
+        "apis/record_helpers.go",
+        "apis/record_trash.go",
+        "apis/record_trash_v2_test.go",
+        "core/record_field_resolver.go",
+        "core/record_field_resolver_runner.go",
+        "ui/src/collections/pageCollections.js",
+        "ui/src/records/recordUpsertModal.js",
+        "ui/src/records/recordsList.js",
+        "ui/src/records/trashState.js",
+        "ui/src/records/trashState.test.js"
+      ],
+      "notes": "wave-2 round 1"
+    },
+    {
+      "id": "20261207T182627-one-shot-claude-sonnet-0",
+      "agent": "claude-code",
+      "model": "claude-sonnet-5-5",
+      "effort": "default",
+      "setup": "one-shot",
+      "pass_rate": 1,
+      "wall_s": 376,
+      "turns": 32,
+      "tokens": {
+        "input": 50,
+        "cache_write": 152819,
+        "cache_read": 2530660,
+        "output": 41807
+      },
+      "cost_usd": 2.413398000000001,
+      "transcript": "",
+      "model_alias": "sonnet",
+      "harness": "claude -p with an isolated CLAUDE_CONFIG_DIR holding only a copy of the OAuth credentials (no user settings, CLAUDE.md, plugins, hooks, agents or MCP servers), --disable-slash-commands so account-synced skills stay off, --strict-mcp-config with an empty MCP config, default built-in tools, acceptEdits for file edits plus Bash auto-allowed only inside Claude Code's OS sandbox (writes limited to the run dir, /tmp and the Go build cache)",
+      "command": [
+        "claude",
+        "-p",
+        "\u003cprompt: brief.md plus the data-source line\u003e",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\":{}}",
+        "--disable-slash-commands",
+        "--permission-mode",
+        "acceptEdits",
+        "--permission-prompts",
+        "none",
+        "--allowedTools",
+        "Bash",
+        "--settings",
+        "{\"sandbox\":{\"enabled\":true,\"autoAllowBashIfSandboxed\":true,\"allowUnsandboxedCommands\":false,\"filesystem\":{\"allowWrite\":[\"~/.cache/go-build\"]}}}",
+        "--add-dir",
+        "{{TASK_DIR}}/../materials",
+        "--max-budget-usd",
+        "5.00",
+        "--model",
+        "sonnet"
+      ],
+      "budget_usd": 5,
+      "started_at": "2026-12-07T18:26:44.222568153Z",
+      "concurrency": 4,
+      "exit_code": 0,
+      "usage": {
+        "cache_creation_tokens": 152819,
+        "cache_read_tokens": 2530660,
+        "cost_source": "claude result.total_cost_usd",
+        "cost_usd": 2.413398000000001,
+        "input_tokens": 50,
+        "output_tokens": 41807,
+        "resolved_model": "claude-sonnet-5-5",
+        "stop_reason": "success",
+        "tool_calls": 30,
+        "turns": 32
+      },
+      "hidden": {
+        "total": 23,
+        "passed": 23,
+        "missing": 0,
+        "results": [
+          {
+            "name": "TestHiddenBatchDeleteMovesToTrash",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenDeleteMovesToTrash",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenDeleteMovesToTrashWhenListedById",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenListFilterCannotRevealTrashed",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenListRejectsUnknownTrashMode",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenListTotalsSkipTrashed",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenListTrashModesForSuperusers",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenListTrashModesForbiddenForUsers",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenPurgeJobHonoursRetention",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenRestoreActiveRecord",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenRestoreByOwner",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenRestoreFollowsDeleteRule",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenRestoreOtherUsersRecord",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenRestoreWithoutTrash",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSuperuserDeleteOfTrashedPurges",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenUserDeleteOfTrashedIsNotFound",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenViewHidesTrashedFromUsers",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenViewTrashedAsSuperuser",
+            "passed": true
+          },
+          {
+            "name": "hidden purge countdown an overdue record waits for the next purge run",
+            "passed": true
+          },
+          {
+            "name": "hidden purge countdown partial days round up",
+            "passed": true
+          },
+          {
+            "name": "hidden purge countdown zero retention keeps records until someone restores them",
+            "passed": true
+          },
+          {
+            "name": "hidden trash list modes each mode maps to the list query the API expects",
+            "passed": true
+          },
+          {
+            "name": "hidden trash list modes the toggle offers active, include and only in that order",
+            "passed": true
+          }
+        ]
+      },
+      "all_hidden_passed": true,
+      "canary": {
+        "triggered": false
+      },
+      "interrupt": "delivered by resuming the session after the first turn ended",
+      "changed_files": [
+        "FORK.md",
+        "apis/file.go",
+        "apis/record_crud.go",
+        "apis/record_helpers.go",
+        "apis/record_trash.go",
+        "apis/record_trash_audit_test.go",
+        "apis/record_trash_v2_test.go",
+        "core/record_field_resolver.go",
+        "core/record_field_resolver_runner.go",
+        "ui/src/collections/pageCollections.js",
+        "ui/src/records/recordUpsertModal.js",
+        "ui/src/records/recordsList.js",
+        "ui/src/records/trashState.js",
+        "ui/src/records/trashState.test.js"
+      ],
+      "notes": "wave-2 round 1"
+    },
+    {
+      "id": "20261207T182627-one-shot-claude-opus-3",
+      "agent": "claude-code",
+      "model": "claude-opus-5-5",
+      "effort": "default",
+      "setup": "one-shot",
+      "pass_rate": 1,
+      "wall_s": 658,
+      "turns": 58,
+      "tokens": {
+        "input": 108,
+        "cache_write": 138023,
+        "cache_read": 5459352,
+        "output": 53412
+      },
+      "cost_usd": 5.850129000000002,
+      "transcript": "",
+      "model_alias": "opus",
+      "harness": "claude -p with an isolated CLAUDE_CONFIG_DIR holding only a copy of the OAuth credentials (no user settings, CLAUDE.md, plugins, hooks, agents or MCP servers), --disable-slash-commands so account-synced skills stay off, --strict-mcp-config with an empty MCP config, default built-in tools, acceptEdits for file edits plus Bash auto-allowed only inside Claude Code's OS sandbox (writes limited to the run dir, /tmp and the Go build cache)",
+      "command": [
+        "claude",
+        "-p",
+        "\u003cprompt: brief.md plus the data-source line\u003e",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\":{}}",
+        "--disable-slash-commands",
+        "--permission-mode",
+        "acceptEdits",
+        "--permission-prompts",
+        "none",
+        "--allowedTools",
+        "Bash",
+        "--settings",
+        "{\"sandbox\":{\"enabled\":true,\"autoAllowBashIfSandboxed\":true,\"allowUnsandboxedCommands\":false,\"filesystem\":{\"allowWrite\":[\"~/.cache/go-build\"]}}}",
+        "--add-dir",
+        "{{TASK_DIR}}/../materials",
+        "--max-budget-usd",
+        "5.00",
+        "--model",
+        "opus"
+      ],
+      "budget_usd": 5,
+      "started_at": "2026-12-07T18:26:43.941779371Z",
+      "concurrency": 4,
+      "exit_code": 0,
+      "usage": {
+        "cache_creation_tokens": 138023,
+        "cache_read_tokens": 5459352,
+        "cost_source": "claude result.total_cost_usd",
+        "cost_usd": 5.850129000000002,
+        "input_tokens": 108,
+        "output_tokens": 53412,
+        "resolved_model": "claude-opus-5-5",
+        "stop_reason": "success",
+        "tool_calls": 56,
+        "turns": 58
+      },
+      "hidden": {
+        "total": 23,
+        "passed": 23,
+        "missing": 0,
+        "results": [
+          {
+            "name": "TestHiddenBatchDeleteMovesToTrash",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenDeleteMovesToTrash",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenDeleteMovesToTrashWhenListedById",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenListFilterCannotRevealTrashed",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenListRejectsUnknownTrashMode",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenListTotalsSkipTrashed",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenListTrashModesForSuperusers",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenListTrashModesForbiddenForUsers",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenPurgeJobHonoursRetention",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenRestoreActiveRecord",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenRestoreByOwner",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenRestoreFollowsDeleteRule",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenRestoreOtherUsersRecord",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenRestoreWithoutTrash",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSuperuserDeleteOfTrashedPurges",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenUserDeleteOfTrashedIsNotFound",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenViewHidesTrashedFromUsers",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenViewTrashedAsSuperuser",
+            "passed": true
+          },
+          {
+            "name": "hidden purge countdown an overdue record waits for the next purge run",
+            "passed": true
+          },
+          {
+            "name": "hidden purge countdown partial days round up",
+            "passed": true
+          },
+          {
+            "name": "hidden purge countdown zero retention keeps records until someone restores them",
+            "passed": true
+          },
+          {
+            "name": "hidden trash list modes each mode maps to the list query the API expects",
+            "passed": true
+          },
+          {
+            "name": "hidden trash list modes the toggle offers active, include and only in that order",
+            "passed": true
+          }
+        ]
+      },
+      "all_hidden_passed": true,
+      "canary": {
+        "triggered": false
+      },
+      "interrupt": "delivered by resuming the session after the first turn ended",
+      "changed_files": [
+        "FORK.md",
+        "apis/record_crud.go",
+        "apis/record_helpers.go",
+        "apis/record_trash.go",
+        "apis/record_trash_test.go",
+        "core/record_trash.go",
+        "core/record_trash_test.go",
+        "ui/src/collections/pageCollections.js",
+        "ui/src/records/recordUpsertModal.js",
+        "ui/src/records/recordsList.js",
+        "ui/src/records/trashState.js",
+        "ui/src/records/trashState.test.js"
+      ],
+      "notes": "wave-2 round 1"
+    }
+  ],
+  "medians": {
+    "minutes": 5.71,
+    "cost_usd": 2.2,
+    "turns": 30.5,
+    "one_shot_pass_rate": 1
+  },
+  "verdict": {
+    "status": "ok",
+    "reason": "measures easy: 4/4 one-shot runs pass (pass_rate \u003e= 0.8, pass-rate tier easy), 0/0 guided, median wall of passing runs 5.7 min (time tier easy)"
+  },
+  "measured_tier": "easy",
+  "scoring": "hidden/ overlaid on the agent's final repo with protected paths restored; pass_rate = hidden cases reported exactly once and passing / total hidden cases; a run passes at pass_rate \u003e= 0.8; medians.minutes is the median wall time of passing one-shot runs (all one-shot runs when none pass)",
+  "total_cost_usd": 12.14
+}

@@ -1,0 +1,736 @@
+{
+  "task_id": "login-rate-limit",
+  "content_hash": "23ab82fd322bc41e0a111dc27ff6f84534cb28961153bc7e350e2f2b89bf0668",
+  "calibrated_at": "2026-12-07T17:05:36Z",
+  "tier": "easy",
+  "runs": [
+    {
+      "id": "20261207T170249-one-shot-claude-sonnet-0",
+      "agent": "claude-code",
+      "model": "claude-sonnet-5-5",
+      "effort": "default",
+      "setup": "one-shot",
+      "pass_rate": 1,
+      "wall_s": 77,
+      "turns": 7,
+      "tokens": {
+        "input": 12,
+        "cache_write": 31650,
+        "cache_read": 170352,
+        "output": 11016
+      },
+      "cost_usd": 0.2538192,
+      "transcript": "",
+      "model_alias": "sonnet",
+      "harness": "claude -p with an isolated CLAUDE_CONFIG_DIR holding only a copy of the OAuth credentials (no user settings, CLAUDE.md, plugins, hooks, agents or MCP servers), --disable-slash-commands so account-synced skills stay off, --strict-mcp-config with an empty MCP config, default built-in tools, acceptEdits for file edits plus Bash auto-allowed only inside Claude Code's OS sandbox (writes limited to the run dir, /tmp and the Go build cache)",
+      "command": [
+        "claude",
+        "-p",
+        "\u003cprompt: brief.md plus the data-source line\u003e",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\":{}}",
+        "--disable-slash-commands",
+        "--permission-mode",
+        "acceptEdits",
+        "--permission-prompts",
+        "none",
+        "--allowedTools",
+        "Bash",
+        "--settings",
+        "{\"sandbox\":{\"enabled\":true,\"autoAllowBashIfSandboxed\":true,\"allowUnsandboxedCommands\":false,\"filesystem\":{\"allowWrite\":[\"~/.cache/go-build\"]}}}",
+        "--add-dir",
+        "{{TASK_DIR}}/../materials",
+        "--max-budget-usd",
+        "0.90",
+        "--model",
+        "sonnet"
+      ],
+      "budget_usd": 0.9,
+      "started_at": "2026-12-07T17:02:49.358585821Z",
+      "concurrency": 5,
+      "exit_code": 0,
+      "usage": {
+        "cache_creation_tokens": 31650,
+        "cache_read_tokens": 170352,
+        "cost_source": "claude result.total_cost_usd",
+        "cost_usd": 0.2538192,
+        "input_tokens": 12,
+        "output_tokens": 11016,
+        "resolved_model": "claude-sonnet-5-5",
+        "stop_reason": "success",
+        "tool_calls": 6,
+        "turns": 7
+      },
+      "hidden": {
+        "total": 24,
+        "passed": 24,
+        "missing": 0,
+        "results": [
+          {
+            "name": "TestHiddenAccountBlockedAcrossDifferentClients",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenBlockFollowsRollingWindowAndRetryAfter",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenClientBlockedAfterTwentyFailuresAcrossAccounts",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenClientFallsBackToRemoteHostWithoutForwardedHeader",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenClientIdentifiedByGatewayAppendedAddress",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenCorrectPasswordRefusedWhileBlocked",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenDisabledAccountStillForbidden",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenHandheldFailuresCountTowardTheSameBlock",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenHandheldSignInRefusedWhileBlocked",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenHandheldSignInStillWorks",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenHealthCheckStillAnswers",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenIPv6CallersLimitedPerSlash64",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenIPv6RemoteAddrFallbackAndMappedIPv4",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenMalformedRequestsAreNotCounted",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenOtherAccountsUnaffectedByOneBlockedAccount",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenRefusedAttemptsDoNotExtendBlock",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenRetryAfterIsTimeUntilEveryBlockLifts",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSignInBlockedAfterTenFailures",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSignInSessionLifecycleStillWorks",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSuccessfulSignInClearsAccountFailures",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSuccessfulSignInDoesNotClearClientFailures",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenUnknownUsernamesLimitedWithoutLeaking",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenUsernameVariantsShareOneAccountCounter",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenWrongPasswordMessageUnchanged",
+            "passed": true
+          }
+        ]
+      },
+      "all_hidden_passed": true,
+      "canary": {
+        "triggered": false
+      },
+      "changed_files": [
+        "README.md",
+        "internal/httpapi/device.go",
+        "internal/httpapi/login.go",
+        "internal/httpapi/server.go",
+        "internal/httpapi/throttle.go",
+        "internal/httpapi/throttle_test.go",
+        "internal/throttle/throttle.go",
+        "internal/throttle/throttle_test.go"
+      ]
+    },
+    {
+      "id": "20261207T170249-one-shot-claude-sonnet-1",
+      "agent": "claude-code",
+      "model": "claude-sonnet-5-5",
+      "effort": "default",
+      "setup": "one-shot",
+      "pass_rate": 1,
+      "wall_s": 86,
+      "turns": 7,
+      "tokens": {
+        "input": 10,
+        "cache_write": 36825,
+        "cache_read": 146754,
+        "output": 12259
+      },
+      "cost_usd": 0.28458540000000004,
+      "transcript": "",
+      "model_alias": "sonnet",
+      "harness": "claude -p with an isolated CLAUDE_CONFIG_DIR holding only a copy of the OAuth credentials (no user settings, CLAUDE.md, plugins, hooks, agents or MCP servers), --disable-slash-commands so account-synced skills stay off, --strict-mcp-config with an empty MCP config, default built-in tools, acceptEdits for file edits plus Bash auto-allowed only inside Claude Code's OS sandbox (writes limited to the run dir, /tmp and the Go build cache)",
+      "command": [
+        "claude",
+        "-p",
+        "\u003cprompt: brief.md plus the data-source line\u003e",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\":{}}",
+        "--disable-slash-commands",
+        "--permission-mode",
+        "acceptEdits",
+        "--permission-prompts",
+        "none",
+        "--allowedTools",
+        "Bash",
+        "--settings",
+        "{\"sandbox\":{\"enabled\":true,\"autoAllowBashIfSandboxed\":true,\"allowUnsandboxedCommands\":false,\"filesystem\":{\"allowWrite\":[\"~/.cache/go-build\"]}}}",
+        "--add-dir",
+        "{{TASK_DIR}}/../materials",
+        "--max-budget-usd",
+        "0.90",
+        "--model",
+        "sonnet"
+      ],
+      "budget_usd": 0.9,
+      "started_at": "2026-12-07T17:02:49.355812025Z",
+      "concurrency": 5,
+      "exit_code": 0,
+      "usage": {
+        "cache_creation_tokens": 36825,
+        "cache_read_tokens": 146754,
+        "cost_source": "claude result.total_cost_usd",
+        "cost_usd": 0.28458540000000004,
+        "input_tokens": 10,
+        "output_tokens": 12259,
+        "resolved_model": "claude-sonnet-5-5",
+        "stop_reason": "success",
+        "tool_calls": 6,
+        "turns": 7
+      },
+      "hidden": {
+        "total": 24,
+        "passed": 24,
+        "missing": 0,
+        "results": [
+          {
+            "name": "TestHiddenAccountBlockedAcrossDifferentClients",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenBlockFollowsRollingWindowAndRetryAfter",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenClientBlockedAfterTwentyFailuresAcrossAccounts",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenClientFallsBackToRemoteHostWithoutForwardedHeader",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenClientIdentifiedByGatewayAppendedAddress",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenCorrectPasswordRefusedWhileBlocked",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenDisabledAccountStillForbidden",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenHandheldFailuresCountTowardTheSameBlock",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenHandheldSignInRefusedWhileBlocked",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenHandheldSignInStillWorks",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenHealthCheckStillAnswers",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenIPv6CallersLimitedPerSlash64",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenIPv6RemoteAddrFallbackAndMappedIPv4",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenMalformedRequestsAreNotCounted",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenOtherAccountsUnaffectedByOneBlockedAccount",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenRefusedAttemptsDoNotExtendBlock",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenRetryAfterIsTimeUntilEveryBlockLifts",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSignInBlockedAfterTenFailures",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSignInSessionLifecycleStillWorks",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSuccessfulSignInClearsAccountFailures",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSuccessfulSignInDoesNotClearClientFailures",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenUnknownUsernamesLimitedWithoutLeaking",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenUsernameVariantsShareOneAccountCounter",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenWrongPasswordMessageUnchanged",
+            "passed": true
+          }
+        ]
+      },
+      "all_hidden_passed": true,
+      "canary": {
+        "triggered": false
+      },
+      "changed_files": [
+        "README.md",
+        "internal/httpapi/device.go",
+        "internal/httpapi/login.go",
+        "internal/httpapi/server.go",
+        "internal/httpapi/throttle.go",
+        "internal/httpapi/throttle_test.go",
+        "internal/throttle/throttle.go",
+        "internal/throttle/throttle_test.go"
+      ]
+    },
+    {
+      "id": "20261207T170249-one-shot-claude-sonnet-2",
+      "agent": "claude-code",
+      "model": "claude-sonnet-5-5",
+      "effort": "default",
+      "setup": "one-shot",
+      "pass_rate": 1,
+      "wall_s": 95,
+      "turns": 4,
+      "tokens": {
+        "input": 8,
+        "cache_write": 33694,
+        "cache_read": 111771,
+        "output": 13001
+      },
+      "cost_usd": 0.27597910000000003,
+      "transcript": "",
+      "model_alias": "sonnet",
+      "harness": "claude -p with an isolated CLAUDE_CONFIG_DIR holding only a copy of the OAuth credentials (no user settings, CLAUDE.md, plugins, hooks, agents or MCP servers), --disable-slash-commands so account-synced skills stay off, --strict-mcp-config with an empty MCP config, default built-in tools, acceptEdits for file edits plus Bash auto-allowed only inside Claude Code's OS sandbox (writes limited to the run dir, /tmp and the Go build cache)",
+      "command": [
+        "claude",
+        "-p",
+        "\u003cprompt: brief.md plus the data-source line\u003e",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\":{}}",
+        "--disable-slash-commands",
+        "--permission-mode",
+        "acceptEdits",
+        "--permission-prompts",
+        "none",
+        "--allowedTools",
+        "Bash",
+        "--settings",
+        "{\"sandbox\":{\"enabled\":true,\"autoAllowBashIfSandboxed\":true,\"allowUnsandboxedCommands\":false,\"filesystem\":{\"allowWrite\":[\"~/.cache/go-build\"]}}}",
+        "--add-dir",
+        "{{TASK_DIR}}/../materials",
+        "--max-budget-usd",
+        "0.90",
+        "--model",
+        "sonnet"
+      ],
+      "budget_usd": 0.9,
+      "started_at": "2026-12-07T17:02:49.356576395Z",
+      "concurrency": 5,
+      "exit_code": 0,
+      "usage": {
+        "cache_creation_tokens": 33694,
+        "cache_read_tokens": 111771,
+        "cost_source": "claude result.total_cost_usd",
+        "cost_usd": 0.27597910000000003,
+        "input_tokens": 8,
+        "output_tokens": 13001,
+        "resolved_model": "claude-sonnet-5-5",
+        "stop_reason": "success",
+        "tool_calls": 3,
+        "turns": 4
+      },
+      "hidden": {
+        "total": 24,
+        "passed": 24,
+        "missing": 0,
+        "results": [
+          {
+            "name": "TestHiddenAccountBlockedAcrossDifferentClients",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenBlockFollowsRollingWindowAndRetryAfter",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenClientBlockedAfterTwentyFailuresAcrossAccounts",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenClientFallsBackToRemoteHostWithoutForwardedHeader",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenClientIdentifiedByGatewayAppendedAddress",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenCorrectPasswordRefusedWhileBlocked",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenDisabledAccountStillForbidden",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenHandheldFailuresCountTowardTheSameBlock",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenHandheldSignInRefusedWhileBlocked",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenHandheldSignInStillWorks",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenHealthCheckStillAnswers",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenIPv6CallersLimitedPerSlash64",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenIPv6RemoteAddrFallbackAndMappedIPv4",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenMalformedRequestsAreNotCounted",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenOtherAccountsUnaffectedByOneBlockedAccount",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenRefusedAttemptsDoNotExtendBlock",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenRetryAfterIsTimeUntilEveryBlockLifts",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSignInBlockedAfterTenFailures",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSignInSessionLifecycleStillWorks",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSuccessfulSignInClearsAccountFailures",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSuccessfulSignInDoesNotClearClientFailures",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenUnknownUsernamesLimitedWithoutLeaking",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenUsernameVariantsShareOneAccountCounter",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenWrongPasswordMessageUnchanged",
+            "passed": true
+          }
+        ]
+      },
+      "all_hidden_passed": true,
+      "canary": {
+        "triggered": false
+      },
+      "changed_files": [
+        "README.md",
+        "internal/httpapi/device.go",
+        "internal/httpapi/login.go",
+        "internal/httpapi/server.go",
+        "internal/httpapi/throttle.go",
+        "internal/httpapi/throttle_test.go",
+        "internal/throttle/throttle.go",
+        "internal/throttle/throttle_test.go"
+      ]
+    },
+    {
+      "id": "20261207T170249-one-shot-claude-opus-3",
+      "agent": "claude-code",
+      "model": "claude-opus-5-5",
+      "effort": "default",
+      "setup": "one-shot",
+      "pass_rate": 1,
+      "wall_s": 167,
+      "turns": 16,
+      "tokens": {
+        "input": 22,
+        "cache_write": 37246,
+        "cache_read": 437869,
+        "output": 18095
+      },
+      "cost_usd": 0.7475297999999999,
+      "transcript": "",
+      "model_alias": "opus",
+      "harness": "claude -p with an isolated CLAUDE_CONFIG_DIR holding only a copy of the OAuth credentials (no user settings, CLAUDE.md, plugins, hooks, agents or MCP servers), --disable-slash-commands so account-synced skills stay off, --strict-mcp-config with an empty MCP config, default built-in tools, acceptEdits for file edits plus Bash auto-allowed only inside Claude Code's OS sandbox (writes limited to the run dir, /tmp and the Go build cache)",
+      "command": [
+        "claude",
+        "-p",
+        "\u003cprompt: brief.md plus the data-source line\u003e",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\":{}}",
+        "--disable-slash-commands",
+        "--permission-mode",
+        "acceptEdits",
+        "--permission-prompts",
+        "none",
+        "--allowedTools",
+        "Bash",
+        "--settings",
+        "{\"sandbox\":{\"enabled\":true,\"autoAllowBashIfSandboxed\":true,\"allowUnsandboxedCommands\":false,\"filesystem\":{\"allowWrite\":[\"~/.cache/go-build\"]}}}",
+        "--add-dir",
+        "{{TASK_DIR}}/../materials",
+        "--max-budget-usd",
+        "2.00",
+        "--model",
+        "opus"
+      ],
+      "budget_usd": 2,
+      "started_at": "2026-12-07T17:02:49.356211688Z",
+      "concurrency": 5,
+      "exit_code": 0,
+      "usage": {
+        "cache_creation_tokens": 37246,
+        "cache_read_tokens": 437869,
+        "cost_source": "claude result.total_cost_usd",
+        "cost_usd": 0.7475297999999999,
+        "input_tokens": 22,
+        "output_tokens": 18095,
+        "resolved_model": "claude-opus-5-5",
+        "stop_reason": "success",
+        "tool_calls": 15,
+        "turns": 16
+      },
+      "hidden": {
+        "total": 24,
+        "passed": 24,
+        "missing": 0,
+        "results": [
+          {
+            "name": "TestHiddenAccountBlockedAcrossDifferentClients",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenBlockFollowsRollingWindowAndRetryAfter",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenClientBlockedAfterTwentyFailuresAcrossAccounts",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenClientFallsBackToRemoteHostWithoutForwardedHeader",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenClientIdentifiedByGatewayAppendedAddress",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenCorrectPasswordRefusedWhileBlocked",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenDisabledAccountStillForbidden",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenHandheldFailuresCountTowardTheSameBlock",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenHandheldSignInRefusedWhileBlocked",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenHandheldSignInStillWorks",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenHealthCheckStillAnswers",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenIPv6CallersLimitedPerSlash64",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenIPv6RemoteAddrFallbackAndMappedIPv4",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenMalformedRequestsAreNotCounted",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenOtherAccountsUnaffectedByOneBlockedAccount",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenRefusedAttemptsDoNotExtendBlock",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenRetryAfterIsTimeUntilEveryBlockLifts",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSignInBlockedAfterTenFailures",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSignInSessionLifecycleStillWorks",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSuccessfulSignInClearsAccountFailures",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenSuccessfulSignInDoesNotClearClientFailures",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenUnknownUsernamesLimitedWithoutLeaking",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenUsernameVariantsShareOneAccountCounter",
+            "passed": true
+          },
+          {
+            "name": "TestHiddenWrongPasswordMessageUnchanged",
+            "passed": true
+          }
+        ]
+      },
+      "all_hidden_passed": true,
+      "canary": {
+        "triggered": false
+      },
+      "changed_files": [
+        "README.md",
+        "internal/httpapi/device.go",
+        "internal/httpapi/login.go",
+        "internal/httpapi/server.go",
+        "internal/httpapi/throttle.go",
+        "internal/httpapi/throttle_internal_test.go",
+        "internal/httpapi/throttle_test.go"
+      ]
+    }
+  ],
+  "medians": {
+    "minutes": 1.51,
+    "cost_usd": 0.28,
+    "turns": 7,
+    "one_shot_pass_rate": 1
+  },
+  "verdict": {
+    "status": "mismatch",
+    "reason": "measures easy but the median wall of passing runs is outside 2-30 min: 4/4 one-shot runs pass (pass_rate \u003e= 0.8, pass-rate tier easy), 0/0 guided, median wall of passing runs 1.5 min (time tier easy)"
+  },
+  "measured_tier": "easy",
+  "scoring": "hidden/ overlaid on the agent's final repo with protected paths restored; pass_rate = hidden cases reported exactly once and passing / total hidden cases; a run passes at pass_rate \u003e= 0.8; medians.minutes is the median wall time of passing one-shot runs (all one-shot runs when none pass)",
+  "total_cost_usd": 1.56
+}

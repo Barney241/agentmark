@@ -36,11 +36,11 @@ const (
 	e2eRunTimeout      = 30 * time.Minute
 	liveWorkflow       = ".github/workflows/e2e-live.yml"
 	ciWorkflow         = ".github/workflows/ci.yml"
-	privateTaskCount   = 3
+	packTaskCount      = 3
 	hostTrialRoot      = "/var/tmp"
 )
 
-var privateStandIns = []string{"login-rate-limit", "orders-table", "slow-reports"}
+var packStandIns = []string{"login-rate-limit", "orders-table", "slow-reports"}
 
 type trialRunsState struct {
 	task        *taskpack.Task
@@ -58,10 +58,10 @@ type trialRunsState struct {
 	rootCommit  string
 	e2e         harness.Outcome
 	judge       *harness.JudgeRig
-	private     privatePack
+	pack        packRun
 }
 
-type privatePack struct {
+type packRun struct {
 	tasks    string
 	fixtures []*fixture.Fixture
 	judge    *harness.JudgeRig
@@ -98,7 +98,7 @@ func (w *world) registerTrialRuns(sc *godog.ScenarioContext) {
 	sc.Step(`^the running total of trial cost reaches the cap$`, w.runningTotalReachesCap)
 	sc.Step(`^remaining runs are skipped and reported as skipped$`, w.remainingRunsSkipped)
 	sc.Step(`^a trial is saved as a fixture$`, w.trialSavedAsFixture)
-	sc.Step(`^transcripts are redacted, the task dir and task token are replaced by "\{\{TASK_DIR\}\}" and "\{\{TASK_TOKEN\}\}", timestamps become offsets from run start, and they are stored with the diff and answers under "e2e/fixtures/<task>/<run>/" in the repo that owns the task \(public for hello-api, agentmark-tasks for real tasks\)$`, w.fixtureIsRedacted)
+	sc.Step(`^transcripts are redacted, the task dir and task token are replaced by "\{\{TASK_DIR\}\}" and "\{\{TASK_TOKEN\}\}", timestamps become offsets from run start, and they are stored with the diff and answers under "e2e/fixtures/<task>/<run>/" \(tasks/e2e/fixtures/ for the tasks in tasks/\)$`, w.fixtureIsRedacted)
 	sc.Step(`^a SHA-256 manifest is written so CI detects edits$`, w.manifestDetectsEdits)
 	sc.Step(`^a recorded fixture participant$`, w.recordedFixtureParticipant)
 	sc.Step(`^the e2e harness has run "agentmark start"$`, w.harnessRanStart)
@@ -109,10 +109,10 @@ func (w *world) registerTrialRuns(sc *godog.ScenarioContext) {
 	sc.Step(`^a fixture participant joins, starts, submits via the CLI against a real agentmarkd, and the sandbox grades it$`, w.fixtureParticipantGraded)
 	sc.Step(`^the stubbed judge replays recorded responses$`, w.stubbedJudgeReplayed)
 	sc.Step(`^the report and leaderboard show the expected score within ±0\.1$`, w.reportAndBoardMatch)
-	sc.Step(`^recorded fixtures for 3 real tasks stored in agentmark-tasks$`, w.privateFixtures)
-	sc.Step(`^agentmark-tasks CI checks out agentmark at a pinned ref and mounts itself as AGENTMARK_TASKS_DIR$`, w.privatePackMounted)
-	sc.Step(`^the same e2e runs over all 3 tasks$`, w.privateE2ECoversAllTasks)
-	sc.Step(`^no private fixture or task file is ever committed to the public repo$`, noPrivateFilesCommitted)
+	sc.Step(`^recorded fixtures for 3 tasks of a pack$`, w.packFixtures)
+	sc.Step(`^the e2e runs with that pack as AGENTMARK_TASKS_DIR$`, w.taskPackMounted)
+	sc.Step(`^the same e2e runs over all 3 tasks$`, w.packE2ECoversAllTasks)
+	sc.Step(`^"e2e/fixtures" holds only hello-api fixtures$`, publicFixturesAreHelloAPIOnly)
 	sc.Step(`^ANTHROPIC_API_KEY is available in a manual workflow$`, liveWorkflowHasSecret)
 	sc.Step(`^the live e2e runs$`, liveWorkflowRuns)
 	sc.Step(`^fresh trials solve the tasks, the real judge grades, and the run reports scores and cost$`, liveWorkflowReports)
@@ -464,7 +464,7 @@ func (w *world) harnessRecordsRun() error {
 func (w *world) calibrationCap(capUSD int) error {
 	s := w.trialRuns()
 	s.capUSD = float64(capUSD)
-	return w.preparedBlindTrial(privateStandIns[0])
+	return w.preparedBlindTrial(packStandIns[0])
 }
 
 func (w *world) runningTotalReachesCap() error {
@@ -580,7 +580,7 @@ func publicFixturesAreHelloAPIOnly() error {
 	}
 	for _, fx := range fixtures {
 		if fx.Meta.TaskID != packtest.ExampleTaskID {
-			return fmt.Errorf("the public repo holds a fixture for %s; real task fixtures live in agentmark-tasks", fx.Name())
+			return fmt.Errorf("e2e/fixtures holds a fixture for %s; task pack fixtures live in tasks/e2e/fixtures", fx.Name())
 		}
 	}
 	return nil
@@ -831,18 +831,18 @@ func (w *world) reportAndBoardMatch() error {
 	return nil
 }
 
-func (w *world) privateFixtures() error {
+func (w *world) packFixtures() error {
 	s := w.trialRuns()
 	fx, err := helloAPIFixture()
 	if err != nil {
 		return err
 	}
-	s.private.tasks = filepath.Join(w.root, "agentmark-tasks")
-	fixturesRoot := filepath.Join(s.private.tasks, "e2e", "fixtures")
+	s.pack.tasks = filepath.Join(w.root, "pack")
+	fixturesRoot := filepath.Join(s.pack.tasks, "e2e", "fixtures")
 	err = w.withT(func(t *testingT) {
-		for _, id := range privateStandIns {
-			packtest.CopyExample(t, s.private.tasks, id)
-			packtest.Replace(t, filepath.Join(s.private.tasks, id), "brief.md", "# HELLO-1", "# "+id)
+		for _, id := range packStandIns {
+			packtest.CopyExample(t, s.pack.tasks, id)
+			packtest.Replace(t, filepath.Join(s.pack.tasks, id), "brief.md", "# HELLO-1", "# "+id)
 			dir := filepath.Join(fixturesRoot, id, fx.Meta.Run)
 			packtest.CopyTree(t, fx.Dir, dir)
 			packtest.Replace(t, dir, fixture.MetaFile, `"task_id": "`+packtest.ExampleTaskID+`"`, `"task_id": "`+id+`"`)
@@ -854,77 +854,54 @@ func (w *world) privateFixtures() error {
 	if err != nil {
 		return err
 	}
-	s.private.fixtures, err = fixture.Discover(fixturesRoot)
+	s.pack.fixtures, err = fixture.Discover(fixturesRoot)
 	if err != nil {
 		return err
 	}
-	if len(fixture.OnePerTask(s.private.fixtures)) != privateTaskCount {
-		return fmt.Errorf("found %d private fixtures", len(s.private.fixtures))
+	if len(fixture.OnePerTask(s.pack.fixtures)) != packTaskCount {
+		return fmt.Errorf("found %d pack fixtures", len(s.pack.fixtures))
 	}
 	return nil
 }
 
-func (w *world) privatePackMounted() error {
+func (w *world) taskPackMounted() error {
 	if os.Getenv(dockerEnv) != "1" {
-		return fmt.Errorf("%w: set %s=1 to run the private-pack e2e against the grading sandbox", godog.ErrPending, dockerEnv)
+		return fmt.Errorf("%w: set %s=1 to run the task-pack e2e against the grading sandbox", godog.ErrPending, dockerEnv)
 	}
 	s := w.trialRuns()
 	ctx, cancel := context.WithTimeout(context.Background(), e2eRunTimeout)
 	defer cancel()
-	cfg, cleanup, err := harness.Prepare(ctx, packtest.RepoRoot(), s.private.tasks, false)
+	cfg, cleanup, err := harness.Prepare(ctx, packtest.RepoRoot(), s.pack.tasks, false)
 	if err != nil {
 		return err
 	}
 	w.cleanups = append(w.cleanups, cleanup)
-	solver := &harness.Replay{Fixtures: fixture.OnePerTask(s.private.fixtures)}
-	s.private.judge, err = harness.StartJudge(harness.JudgeReplay, cfg.TasksDir, solver.Fixtures, "")
+	solver := &harness.Replay{Fixtures: fixture.OnePerTask(s.pack.fixtures)}
+	s.pack.judge, err = harness.StartJudge(harness.JudgeReplay, cfg.TasksDir, solver.Fixtures, "")
 	if err != nil {
 		return err
 	}
-	w.cleanups = append(w.cleanups, s.private.judge.Close)
+	w.cleanups = append(w.cleanups, s.pack.judge.Close)
 	var log bytes.Buffer
-	cfg.ServerEnv, cfg.Log = s.private.judge.Env, &log
-	s.private.outcome, err = harness.Run(ctx, cfg, solver)
+	cfg.ServerEnv, cfg.Log = s.pack.judge.Env, &log
+	s.pack.outcome, err = harness.Run(ctx, cfg, solver)
 	if err != nil {
 		return fmt.Errorf("%w\n%s", err, tail(log.String(), 40))
 	}
 	return nil
 }
 
-func (w *world) privateE2ECoversAllTasks() error {
+func (w *world) packE2ECoversAllTasks() error {
 	s := w.trialRuns()
 	var graded []string
-	for _, task := range s.private.outcome.Tasks {
+	for _, task := range s.pack.outcome.Tasks {
 		graded = append(graded, task.TaskID)
 	}
 	slices.Sort(graded)
-	if !slices.Equal(graded, privateStandIns) {
-		return fmt.Errorf("the e2e graded %v, want %v", graded, privateStandIns)
+	if !slices.Equal(graded, packStandIns) {
+		return fmt.Errorf("the e2e graded %v, want %v", graded, packStandIns)
 	}
-	return s.private.judge.Report()
-}
-
-func noPrivateFilesCommitted() error {
-	if err := publicFixturesAreHelloAPIOnly(); err != nil {
-		return err
-	}
-	tasks, err := packtest.TaskFolders(packtest.RepoRoot())
-	if err != nil {
-		return err
-	}
-	for _, task := range tasks {
-		if filepath.Base(task) != packtest.ExampleTaskID {
-			return fmt.Errorf("the public repo holds task folder %s", task)
-		}
-	}
-	ignore, err := os.ReadFile(filepath.Join(packtest.RepoRoot(), ".gitignore"))
-	if err != nil {
-		return err
-	}
-	if !strings.Contains(string(ignore), "agentmark-tasks") {
-		return errors.New(".gitignore does not keep the agentmark-tasks clone out")
-	}
-	return nil
+	return s.pack.judge.Report()
 }
 
 func readWorkflow(rel string) (string, error) {
@@ -987,19 +964,19 @@ func (w *world) transcriptParsersChange() error {
 	if len(fixtures) == 0 {
 		return errors.New("no fixtures to check")
 	}
-	w.trialRuns().private.fixtures = fixtures
+	w.trialRuns().pack.fixtures = fixtures
 	return nil
 }
 
 func (w *world) fixturesMatchGolden() error {
 	s := w.trialRuns()
-	for _, fx := range s.private.fixtures {
+	for _, fx := range s.pack.fixtures {
 		if err := fx.CheckGolden(); err != nil {
 			return err
 		}
 	}
 	drifted := filepath.Join(w.root, "drifted")
-	err := w.withT(func(t *testingT) { packtest.CopyTree(t, s.private.fixtures[0].Dir, drifted) })
+	err := w.withT(func(t *testingT) { packtest.CopyTree(t, s.pack.fixtures[0].Dir, drifted) })
 	if err != nil {
 		return err
 	}

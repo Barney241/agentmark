@@ -1,0 +1,295 @@
+diff --git a/src/components/OrdersPage.tsx b/src/components/OrdersPage.tsx
+index 7202909..a0ee340 100644
+--- a/src/components/OrdersPage.tsx
++++ b/src/components/OrdersPage.tsx
+@@ -4,6 +4,11 @@ import { OrdersTable } from './OrdersTable'
+ import { OrdersToolbar } from './OrdersToolbar'
+ import { Pagination } from './Pagination'
+ 
++function resultSummary(count: number): string {
++  if (count === 0) return 'No orders match your filters'
++  return count === 1 ? '1 order' : `${count} orders`
++}
++
+ export function OrdersPage({ orders }: { orders: Order[] }) {
+   const view = useOrdersView(orders)
+ 
+@@ -18,6 +23,9 @@ export function OrdersPage({ orders }: { orders: Order[] }) {
+         status={view.status}
+         onStatusChange={view.setStatus}
+       />
++      <p role="status" className="orders-page__summary">
++        {resultSummary(view.matchCount)}
++      </p>
+       <OrdersTable rows={view.rows} sort={view.sort} onSort={view.toggleSort} />
+       <Pagination page={view.page} totalPages={view.totalPages} onPageChange={view.setPage} />
+     </main>
+diff --git a/src/components/OrdersTable.tsx b/src/components/OrdersTable.tsx
+index 66bb674..8b76498 100644
+--- a/src/components/OrdersTable.tsx
++++ b/src/components/OrdersTable.tsx
+@@ -26,9 +26,43 @@ interface OrdersTableProps {
+   onSort: (key: SortKey) => void
+ }
+ 
++function sortDirectionOf(column: Column, sort: SortState | null): SortState['direction'] | null {
++  if (!column.sortKey || sort?.key !== column.sortKey) return null
++  return sort.direction
++}
++
++function ariaSortOf(column: Column, sort: SortState | null): 'ascending' | 'descending' | 'none' | undefined {
++  if (!column.sortKey) return undefined
++  const direction = sortDirectionOf(column, sort)
++  if (direction === 'asc') return 'ascending'
++  if (direction === 'desc') return 'descending'
++  return 'none'
++}
++
+ function sortIndicator(column: Column, sort: SortState | null): string {
+-  if (!column.sortKey || sort?.key !== column.sortKey) return ''
+-  return sort.direction === 'asc' ? ' ▲' : ' ▼'
++  const direction = sortDirectionOf(column, sort)
++  if (!direction) return ''
++  return direction === 'asc' ? ' ▲' : ' ▼'
++}
++
++function HeaderCell({ column, sort, onSort }: { column: Column; sort: SortState | null; onSort: (key: SortKey) => void }) {
++  const style = column.align ? { textAlign: column.align } : undefined
++  const sortKey = column.sortKey
++  if (!sortKey) {
++    return (
++      <th scope="col" style={style}>
++        {column.label}
++      </th>
++    )
++  }
++  return (
++    <th scope="col" className="sortable" style={style} aria-sort={ariaSortOf(column, sort)}>
++      <button type="button" className="sort-button" onClick={() => onSort(sortKey)}>
++        {column.label}
++        <span aria-hidden="true">{sortIndicator(column, sort)}</span>
++      </button>
++    </th>
++  )
+ }
+ 
+ export function OrdersTable({ rows, sort, onSort }: OrdersTableProps) {
+@@ -37,15 +71,7 @@ export function OrdersTable({ rows, sort, onSort }: OrdersTableProps) {
+       <thead>
+         <tr>
+           {columns.map((column) => (
+-            <th
+-              key={column.label}
+-              className={column.sortKey ? 'sortable' : undefined}
+-              style={column.align ? { textAlign: column.align } : undefined}
+-              onClick={column.sortKey ? () => onSort(column.sortKey as SortKey) : undefined}
+-            >
+-              {column.label}
+-              {sortIndicator(column, sort)}
+-            </th>
++            <HeaderCell key={column.label} column={column} sort={sort} onSort={onSort} />
+           ))}
+         </tr>
+       </thead>
+diff --git a/src/components/Pagination.tsx b/src/components/Pagination.tsx
+index 7d632b6..0dd2507 100644
+--- a/src/components/Pagination.tsx
++++ b/src/components/Pagination.tsx
+@@ -6,16 +6,28 @@ interface PaginationProps {
+ 
+ export function Pagination({ page, totalPages, onPageChange }: PaginationProps) {
+   return (
+-    <div className="pagination">
+-      <span className="pagination__link" onClick={() => page > 1 && onPageChange(page - 1)}>
++    <nav className="pagination" aria-label="Pagination">
++      <button
++        type="button"
++        className="pagination__link"
++        aria-label="Previous page"
++        disabled={page <= 1}
++        onClick={() => onPageChange(page - 1)}
++      >
+         ‹ Prev
+-      </span>
++      </button>
+       <span className="pagination__current">
+         Page {page} of {totalPages}
+       </span>
+-      <span className="pagination__link" onClick={() => page < totalPages && onPageChange(page + 1)}>
++      <button
++        type="button"
++        className="pagination__link"
++        aria-label="Next page"
++        disabled={page >= totalPages}
++        onClick={() => onPageChange(page + 1)}
++      >
+         Next ›
+-      </span>
+-    </div>
++      </button>
++    </nav>
+   )
+ }
+diff --git a/src/hooks/useOrdersView.ts b/src/hooks/useOrdersView.ts
+index f2d473b..eecd782 100644
+--- a/src/hooks/useOrdersView.ts
++++ b/src/hooks/useOrdersView.ts
+@@ -1,55 +1,92 @@
+ import { useMemo, useState } from 'react'
++import { parseOrderDate } from '../lib/dates'
++import { parseAmount } from '../lib/money'
+ import type { Order, SortKey, SortState, StatusFilter } from '../types'
+ 
+-export const PAGE_SIZE = 20
++export const PAGE_SIZE = 10
+ 
+-function compareValues(a: string, b: string): number {
++const sortValue: Record<SortKey, (order: Order) => string | number> = {
++  id: (order) => order.id,
++  createdAt: (order) => parseOrderDate(order.createdAt).getTime(),
++  customer: (order) => order.customer,
++  total: (order) => parseAmount(order.total),
++}
++
++const textCollator = new Intl.Collator('en', { sensitivity: 'base', numeric: true })
++
++function compareValues(a: string | number, b: string | number): number {
++  if (typeof a === 'string' && typeof b === 'string') return textCollator.compare(a, b)
+   if (a < b) return -1
+   if (a > b) return 1
+   return 0
+ }
+ 
++function compactOrderNumber(value: string): string {
++  return value.toLowerCase().replace(/[\s-]+/g, '')
++}
++
++function matchesSearch(order: Order, query: string): boolean {
++  if (query === '') return true
++  const orderNumberQuery = compactOrderNumber(query)
++  const matchesOrderNumber = orderNumberQuery !== '' && compactOrderNumber(order.id).includes(orderNumberQuery)
++  return matchesOrderNumber || order.customer.toLowerCase().includes(query)
++}
++
++function nextSort(current: SortState | null, key: SortKey): SortState | null {
++  if (!current || current.key !== key) return { key, direction: 'asc' }
++  if (current.direction === 'asc') return { key, direction: 'desc' }
++  return null
++}
++
+ export function useOrdersView(orders: Order[]) {
+   const [search, setSearch] = useState('')
+   const [status, setStatus] = useState<StatusFilter>('all')
+   const [sort, setSort] = useState<SortState | null>(null)
+   const [page, setPage] = useState(1)
+ 
+-  const filtered = useMemo(
+-    () =>
+-      orders.filter(
+-        (order) => (status === 'all' || order.status === status) && order.customer.includes(search),
+-      ),
+-    [orders, status, search],
+-  )
++  const filtered = useMemo(() => {
++    const query = search.trim().toLowerCase()
++    return orders.filter(
++      (order) => (status === 'all' || order.status === status) && matchesSearch(order, query),
++    )
++  }, [orders, status, search])
+ 
+   const sorted = useMemo(() => {
+     if (!sort) return filtered
+     const direction = sort.direction === 'asc' ? 1 : -1
+-    return [...filtered].sort((a, b) => compareValues(a[sort.key], b[sort.key]) * direction)
++    const valueOf = sortValue[sort.key]
++    return [...filtered].sort((a, b) => compareValues(valueOf(a), valueOf(b)) * direction)
+   }, [filtered, sort])
+ 
+-  const totalPages = Math.max(1, Math.floor(sorted.length / PAGE_SIZE))
+-  const rows = sorted.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
++  const totalPages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE))
++  const currentPage = Math.min(page, totalPages)
++  const rows = sorted.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE)
++
++  function changeSearch(value: string) {
++    setSearch(value)
++    setPage(1)
++  }
++
++  function changeStatus(value: StatusFilter) {
++    setStatus(value)
++    setPage(1)
++  }
+ 
+   function toggleSort(key: SortKey) {
+-    setSort((current) =>
+-      current && current.key === key
+-        ? { key, direction: current.direction === 'asc' ? 'desc' : 'asc' }
+-        : { key, direction: 'asc' },
+-    )
++    setSort((current) => nextSort(current, key))
++    setPage(1)
+   }
+ 
+   return {
+     rows,
+     matchCount: sorted.length,
+-    page,
++    page: currentPage,
+     totalPages,
+     setPage,
+     search,
+-    setSearch,
++    setSearch: changeSearch,
+     status,
+-    setStatus,
++    setStatus: changeStatus,
+     sort,
+     toggleSort,
+   }
+diff --git a/src/styles.css b/src/styles.css
+index e166de0..50fa1b2 100644
+--- a/src/styles.css
++++ b/src/styles.css
+@@ -43,9 +43,24 @@
+   text-align: left;
+ }
+ 
+-.orders-table th.sortable {
++.sort-button {
++  font: inherit;
++  font-weight: 600;
++  background: none;
++  border: 0;
++  padding: 0;
+   cursor: pointer;
+-  user-select: none;
++}
++
++.sort-button:focus-visible,
++.pagination__link:focus-visible {
++  outline: 2px solid #2563eb;
++  outline-offset: 2px;
++}
++
++.orders-page__summary {
++  color: #616e7c;
++  margin: 0 0 8px;
+ }
+ 
+ .orders-table__empty {
+@@ -86,6 +101,14 @@
+ }
+ 
+ .pagination__link {
++  font: inherit;
++  background: none;
++  border: 0;
+   cursor: pointer;
+   color: #2563eb;
+ }
++
++.pagination__link:disabled {
++  color: #9aa5b1;
++  cursor: default;
++}

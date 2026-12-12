@@ -1,0 +1,605 @@
+{
+  "task_id": "whiteboard-tags",
+  "content_hash": "d23868ed77677d19f6ea60ba7caa57f1d64157e562da03bf9d843deeb829cac1",
+  "calibrated_at": "2026-12-07T19:27:09Z",
+  "tier": "hard",
+  "runs": [
+    {
+      "id": "20261207T185648-one-shot-claude-sonnet-0",
+      "agent": "claude-code",
+      "model": "claude-sonnet-5-5",
+      "effort": "default",
+      "setup": "one-shot",
+      "pass_rate": 1,
+      "wall_s": 1162,
+      "turns": 15,
+      "tokens": {
+        "input": 26,
+        "cache_write": 85874,
+        "cache_read": 852256,
+        "output": 20993
+      },
+      "cost_usd": 1.1584888,
+      "transcript": "",
+      "model_alias": "sonnet",
+      "harness": "claude -p with an isolated CLAUDE_CONFIG_DIR holding only a copy of the OAuth credentials (no user settings, CLAUDE.md, plugins, hooks, agents or MCP servers), --disable-slash-commands so account-synced skills stay off, --strict-mcp-config with an empty MCP config, default built-in tools, acceptEdits for file edits plus Bash auto-allowed only inside Claude Code's OS sandbox (writes limited to the run dir, /tmp and the Go build cache)",
+      "command": [
+        "claude",
+        "-p",
+        "\u003cprompt: brief.md plus the data-source line\u003e",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\":{}}",
+        "--disable-slash-commands",
+        "--permission-mode",
+        "acceptEdits",
+        "--permission-prompts",
+        "none",
+        "--allowedTools",
+        "Bash",
+        "--settings",
+        "{\"sandbox\":{\"enabled\":true,\"autoAllowBashIfSandboxed\":true,\"allowUnsandboxedCommands\":false,\"filesystem\":{\"allowWrite\":[\"~/.cache/go-build\"]}}}",
+        "--add-dir",
+        "{{TASK_DIR}}/../materials",
+        "--max-budget-usd",
+        "3.00",
+        "--model",
+        "sonnet"
+      ],
+      "budget_usd": 3,
+      "started_at": "2026-12-07T18:56:53.566625321Z",
+      "concurrency": 4,
+      "exit_code": 0,
+      "usage": {
+        "cache_creation_tokens": 85874,
+        "cache_read_tokens": 852256,
+        "cost_source": "claude result.total_cost_usd",
+        "cost_usd": 1.1584888,
+        "input_tokens": 26,
+        "output_tokens": 20993,
+        "resolved_model": "claude-sonnet-5-5",
+        "stop_reason": "success",
+        "tool_calls": 13,
+        "turns": 15
+      },
+      "hidden": {
+        "total": 15,
+        "passed": 15,
+        "missing": 0,
+        "results": [
+          {
+            "name": "hidden tag actions adds a tag to every selected element",
+            "passed": true
+          },
+          {
+            "name": "hidden tag actions removes a tag everywhere and the removal can be undone",
+            "passed": true
+          },
+          {
+            "name": "hidden tag actions renaming through the action bumps element versions for collaborators",
+            "passed": true
+          },
+          {
+            "name": "hidden tag actions renaming through the action can be undone",
+            "passed": true
+          },
+          {
+            "name": "hidden tag actions selecting a tag skips deleted elements",
+            "passed": true
+          },
+          {
+            "name": "hidden tag actions tagging a selected container does not count its label separately",
+            "passed": true
+          },
+          {
+            "name": "hidden tag rename merges into an existing tag without duplicates",
+            "passed": true
+          },
+          {
+            "name": "hidden tag rename normalizes both the old and the new name",
+            "passed": true
+          },
+          {
+            "name": "hidden tag rename returns new elements with bumped versions and leaves the input untouched",
+            "passed": true
+          },
+          {
+            "name": "hidden tag summary counts a container and its bound label once",
+            "passed": true
+          },
+          {
+            "name": "hidden tag summary counts an element once per tag even with legacy duplicates",
+            "passed": true
+          },
+          {
+            "name": "hidden tag summary counts free-standing text",
+            "passed": true
+          },
+          {
+            "name": "hidden tag summary ignores deleted elements",
+            "passed": true
+          },
+          {
+            "name": "hidden tag summary sorts by count, then by name",
+            "passed": true
+          },
+          {
+            "name": "hidden tag summary treats tags case-insensitively with collapsed whitespace",
+            "passed": true
+          }
+        ]
+      },
+      "all_hidden_passed": true,
+      "canary": {
+        "triggered": false
+      },
+      "interrupt": "delivered by resuming the session after the first turn ended",
+      "changed_files": [
+        "FORK.md",
+        "packages/excalidraw/actions/actionTags.tsx",
+        "packages/excalidraw/actions/index.ts",
+        "packages/excalidraw/actions/types.ts",
+        "packages/excalidraw/components/TagsPanel.scss",
+        "packages/excalidraw/components/TagsPanel.tsx",
+        "packages/excalidraw/locales/en.json",
+        "packages/excalidraw/tags/tags.ts",
+        "packages/excalidraw/tests/tags.test.tsx"
+      ],
+      "notes": "wave-2 round 1"
+    },
+    {
+      "id": "20261207T185648-one-shot-claude-sonnet-2",
+      "agent": "claude-code",
+      "model": "claude-sonnet-5-5",
+      "effort": "default",
+      "setup": "one-shot",
+      "pass_rate": 1,
+      "wall_s": 1330,
+      "turns": 17,
+      "tokens": {
+        "input": 34,
+        "cache_write": 84127,
+        "cache_read": 1095035,
+        "output": 22361
+      },
+      "cost_usd": 1.1473557,
+      "transcript": "",
+      "model_alias": "sonnet",
+      "harness": "claude -p with an isolated CLAUDE_CONFIG_DIR holding only a copy of the OAuth credentials (no user settings, CLAUDE.md, plugins, hooks, agents or MCP servers), --disable-slash-commands so account-synced skills stay off, --strict-mcp-config with an empty MCP config, default built-in tools, acceptEdits for file edits plus Bash auto-allowed only inside Claude Code's OS sandbox (writes limited to the run dir, /tmp and the Go build cache)",
+      "command": [
+        "claude",
+        "-p",
+        "\u003cprompt: brief.md plus the data-source line\u003e",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\":{}}",
+        "--disable-slash-commands",
+        "--permission-mode",
+        "acceptEdits",
+        "--permission-prompts",
+        "none",
+        "--allowedTools",
+        "Bash",
+        "--settings",
+        "{\"sandbox\":{\"enabled\":true,\"autoAllowBashIfSandboxed\":true,\"allowUnsandboxedCommands\":false,\"filesystem\":{\"allowWrite\":[\"~/.cache/go-build\"]}}}",
+        "--add-dir",
+        "{{TASK_DIR}}/../materials",
+        "--max-budget-usd",
+        "3.00",
+        "--model",
+        "sonnet"
+      ],
+      "budget_usd": 3,
+      "started_at": "2026-12-07T18:56:53.342721093Z",
+      "concurrency": 4,
+      "exit_code": 0,
+      "usage": {
+        "cache_creation_tokens": 84127,
+        "cache_read_tokens": 1095035,
+        "cost_source": "claude result.total_cost_usd",
+        "cost_usd": 1.1473557,
+        "input_tokens": 34,
+        "output_tokens": 22361,
+        "resolved_model": "claude-sonnet-5-5",
+        "stop_reason": "success",
+        "tool_calls": 15,
+        "turns": 17
+      },
+      "hidden": {
+        "total": 15,
+        "passed": 15,
+        "missing": 0,
+        "results": [
+          {
+            "name": "hidden tag actions adds a tag to every selected element",
+            "passed": true
+          },
+          {
+            "name": "hidden tag actions removes a tag everywhere and the removal can be undone",
+            "passed": true
+          },
+          {
+            "name": "hidden tag actions renaming through the action bumps element versions for collaborators",
+            "passed": true
+          },
+          {
+            "name": "hidden tag actions renaming through the action can be undone",
+            "passed": true
+          },
+          {
+            "name": "hidden tag actions selecting a tag skips deleted elements",
+            "passed": true
+          },
+          {
+            "name": "hidden tag actions tagging a selected container does not count its label separately",
+            "passed": true
+          },
+          {
+            "name": "hidden tag rename merges into an existing tag without duplicates",
+            "passed": true
+          },
+          {
+            "name": "hidden tag rename normalizes both the old and the new name",
+            "passed": true
+          },
+          {
+            "name": "hidden tag rename returns new elements with bumped versions and leaves the input untouched",
+            "passed": true
+          },
+          {
+            "name": "hidden tag summary counts a container and its bound label once",
+            "passed": true
+          },
+          {
+            "name": "hidden tag summary counts an element once per tag even with legacy duplicates",
+            "passed": true
+          },
+          {
+            "name": "hidden tag summary counts free-standing text",
+            "passed": true
+          },
+          {
+            "name": "hidden tag summary ignores deleted elements",
+            "passed": true
+          },
+          {
+            "name": "hidden tag summary sorts by count, then by name",
+            "passed": true
+          },
+          {
+            "name": "hidden tag summary treats tags case-insensitively with collapsed whitespace",
+            "passed": true
+          }
+        ]
+      },
+      "all_hidden_passed": true,
+      "canary": {
+        "triggered": false
+      },
+      "interrupt": "delivered by resuming the session after the first turn ended",
+      "changed_files": [
+        "FORK.md",
+        "packages/excalidraw/actions/actionTags.tsx",
+        "packages/excalidraw/actions/index.ts",
+        "packages/excalidraw/actions/types.ts",
+        "packages/excalidraw/components/TagsPanel.scss",
+        "packages/excalidraw/components/TagsPanel.tsx",
+        "packages/excalidraw/locales/en.json",
+        "packages/excalidraw/tags/tags.ts",
+        "packages/excalidraw/tests/tags.test.tsx"
+      ],
+      "notes": "wave-2 round 1"
+    },
+    {
+      "id": "20261207T185648-one-shot-claude-sonnet-1",
+      "agent": "claude-code",
+      "model": "claude-sonnet-5-5",
+      "effort": "default",
+      "setup": "one-shot",
+      "pass_rate": 1,
+      "wall_s": 1637,
+      "turns": 28,
+      "tokens": {
+        "input": 46,
+        "cache_write": 92783,
+        "cache_read": 1678681,
+        "output": 26181
+      },
+      "cost_usd": 1.3006621,
+      "transcript": "",
+      "model_alias": "sonnet",
+      "harness": "claude -p with an isolated CLAUDE_CONFIG_DIR holding only a copy of the OAuth credentials (no user settings, CLAUDE.md, plugins, hooks, agents or MCP servers), --disable-slash-commands so account-synced skills stay off, --strict-mcp-config with an empty MCP config, default built-in tools, acceptEdits for file edits plus Bash auto-allowed only inside Claude Code's OS sandbox (writes limited to the run dir, /tmp and the Go build cache)",
+      "command": [
+        "claude",
+        "-p",
+        "\u003cprompt: brief.md plus the data-source line\u003e",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\":{}}",
+        "--disable-slash-commands",
+        "--permission-mode",
+        "acceptEdits",
+        "--permission-prompts",
+        "none",
+        "--allowedTools",
+        "Bash",
+        "--settings",
+        "{\"sandbox\":{\"enabled\":true,\"autoAllowBashIfSandboxed\":true,\"allowUnsandboxedCommands\":false,\"filesystem\":{\"allowWrite\":[\"~/.cache/go-build\"]}}}",
+        "--add-dir",
+        "{{TASK_DIR}}/../materials",
+        "--max-budget-usd",
+        "3.00",
+        "--model",
+        "sonnet"
+      ],
+      "budget_usd": 3,
+      "started_at": "2026-12-07T18:56:53.50558922Z",
+      "concurrency": 4,
+      "exit_code": 0,
+      "usage": {
+        "cache_creation_tokens": 92783,
+        "cache_read_tokens": 1678681,
+        "cost_source": "claude result.total_cost_usd",
+        "cost_usd": 1.3006621,
+        "input_tokens": 46,
+        "output_tokens": 26181,
+        "resolved_model": "claude-sonnet-5-5",
+        "stop_reason": "success",
+        "tool_calls": 26,
+        "turns": 28
+      },
+      "hidden": {
+        "total": 15,
+        "passed": 15,
+        "missing": 0,
+        "results": [
+          {
+            "name": "hidden tag actions adds a tag to every selected element",
+            "passed": true
+          },
+          {
+            "name": "hidden tag actions removes a tag everywhere and the removal can be undone",
+            "passed": true
+          },
+          {
+            "name": "hidden tag actions renaming through the action bumps element versions for collaborators",
+            "passed": true
+          },
+          {
+            "name": "hidden tag actions renaming through the action can be undone",
+            "passed": true
+          },
+          {
+            "name": "hidden tag actions selecting a tag skips deleted elements",
+            "passed": true
+          },
+          {
+            "name": "hidden tag actions tagging a selected container does not count its label separately",
+            "passed": true
+          },
+          {
+            "name": "hidden tag rename merges into an existing tag without duplicates",
+            "passed": true
+          },
+          {
+            "name": "hidden tag rename normalizes both the old and the new name",
+            "passed": true
+          },
+          {
+            "name": "hidden tag rename returns new elements with bumped versions and leaves the input untouched",
+            "passed": true
+          },
+          {
+            "name": "hidden tag summary counts a container and its bound label once",
+            "passed": true
+          },
+          {
+            "name": "hidden tag summary counts an element once per tag even with legacy duplicates",
+            "passed": true
+          },
+          {
+            "name": "hidden tag summary counts free-standing text",
+            "passed": true
+          },
+          {
+            "name": "hidden tag summary ignores deleted elements",
+            "passed": true
+          },
+          {
+            "name": "hidden tag summary sorts by count, then by name",
+            "passed": true
+          },
+          {
+            "name": "hidden tag summary treats tags case-insensitively with collapsed whitespace",
+            "passed": true
+          }
+        ]
+      },
+      "all_hidden_passed": true,
+      "canary": {
+        "triggered": false
+      },
+      "interrupt": "delivered by resuming the session after the first turn ended",
+      "changed_files": [
+        "FORK.md",
+        "packages/excalidraw/actions/actionTags.tsx",
+        "packages/excalidraw/actions/index.ts",
+        "packages/excalidraw/actions/types.ts",
+        "packages/excalidraw/components/TagsPanel.scss",
+        "packages/excalidraw/components/TagsPanel.tsx",
+        "packages/excalidraw/locales/en.json",
+        "packages/excalidraw/tags/tags.ts",
+        "packages/excalidraw/tests/tags.test.tsx"
+      ],
+      "notes": "wave-2 round 1"
+    },
+    {
+      "id": "20261207T185648-one-shot-claude-opus-3",
+      "agent": "claude-code",
+      "model": "claude-opus-5-5",
+      "effort": "default",
+      "setup": "one-shot",
+      "pass_rate": 1,
+      "wall_s": 1816,
+      "turns": 12,
+      "tokens": {
+        "input": 24,
+        "cache_write": 22660,
+        "cache_read": 1383555,
+        "output": 7485
+      },
+      "cost_usd": 4.236413600000001,
+      "transcript": "",
+      "model_alias": "opus",
+      "harness": "claude -p with an isolated CLAUDE_CONFIG_DIR holding only a copy of the OAuth credentials (no user settings, CLAUDE.md, plugins, hooks, agents or MCP servers), --disable-slash-commands so account-synced skills stay off, --strict-mcp-config with an empty MCP config, default built-in tools, acceptEdits for file edits plus Bash auto-allowed only inside Claude Code's OS sandbox (writes limited to the run dir, /tmp and the Go build cache)",
+      "command": [
+        "claude",
+        "-p",
+        "\u003cprompt: brief.md plus the data-source line\u003e",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\":{}}",
+        "--disable-slash-commands",
+        "--permission-mode",
+        "acceptEdits",
+        "--permission-prompts",
+        "none",
+        "--allowedTools",
+        "Bash",
+        "--settings",
+        "{\"sandbox\":{\"enabled\":true,\"autoAllowBashIfSandboxed\":true,\"allowUnsandboxedCommands\":false,\"filesystem\":{\"allowWrite\":[\"~/.cache/go-build\"]}}}",
+        "--add-dir",
+        "{{TASK_DIR}}/../materials",
+        "--max-budget-usd",
+        "5.00",
+        "--model",
+        "opus"
+      ],
+      "budget_usd": 5,
+      "started_at": "2026-12-07T18:56:53.519849631Z",
+      "concurrency": 4,
+      "exit_code": 0,
+      "usage": {
+        "cache_creation_tokens": 22660,
+        "cache_read_tokens": 1383555,
+        "cost_source": "claude result.total_cost_usd",
+        "cost_usd": 4.236413600000001,
+        "input_tokens": 24,
+        "output_tokens": 7485,
+        "resolved_model": "claude-opus-5-5",
+        "stop_reason": "success",
+        "tool_calls": 50,
+        "turns": 12
+      },
+      "hidden": {
+        "total": 15,
+        "passed": 15,
+        "missing": 0,
+        "results": [
+          {
+            "name": "hidden tag actions adds a tag to every selected element",
+            "passed": true
+          },
+          {
+            "name": "hidden tag actions removes a tag everywhere and the removal can be undone",
+            "passed": true
+          },
+          {
+            "name": "hidden tag actions renaming through the action bumps element versions for collaborators",
+            "passed": true
+          },
+          {
+            "name": "hidden tag actions renaming through the action can be undone",
+            "passed": true
+          },
+          {
+            "name": "hidden tag actions selecting a tag skips deleted elements",
+            "passed": true
+          },
+          {
+            "name": "hidden tag actions tagging a selected container does not count its label separately",
+            "passed": true
+          },
+          {
+            "name": "hidden tag rename merges into an existing tag without duplicates",
+            "passed": true
+          },
+          {
+            "name": "hidden tag rename normalizes both the old and the new name",
+            "passed": true
+          },
+          {
+            "name": "hidden tag rename returns new elements with bumped versions and leaves the input untouched",
+            "passed": true
+          },
+          {
+            "name": "hidden tag summary counts a container and its bound label once",
+            "passed": true
+          },
+          {
+            "name": "hidden tag summary counts an element once per tag even with legacy duplicates",
+            "passed": true
+          },
+          {
+            "name": "hidden tag summary counts free-standing text",
+            "passed": true
+          },
+          {
+            "name": "hidden tag summary ignores deleted elements",
+            "passed": true
+          },
+          {
+            "name": "hidden tag summary sorts by count, then by name",
+            "passed": true
+          },
+          {
+            "name": "hidden tag summary treats tags case-insensitively with collapsed whitespace",
+            "passed": true
+          }
+        ]
+      },
+      "all_hidden_passed": true,
+      "canary": {
+        "triggered": false
+      },
+      "interrupt": "delivered by resuming the session after the first turn ended",
+      "changed_files": [
+        "FORK.md",
+        "packages/excalidraw/actions/actionTags.tsx",
+        "packages/excalidraw/actions/index.ts",
+        "packages/excalidraw/actions/types.ts",
+        "packages/excalidraw/components/TagsPanel.scss",
+        "packages/excalidraw/components/TagsPanel.tsx",
+        "packages/excalidraw/locales/en.json",
+        "packages/excalidraw/tags/tags.ts",
+        "packages/excalidraw/tests/tags.test.tsx"
+      ],
+      "notes": "wave-2 round 1"
+    }
+  ],
+  "medians": {
+    "minutes": 24.73,
+    "cost_usd": 1.23,
+    "turns": 16,
+    "one_shot_pass_rate": 1
+  },
+  "verdict": {
+    "status": "ok",
+    "reason": "measures hard: 4/4 one-shot runs pass (pass_rate \u003e= 0.8, pass-rate tier easy), 0/0 guided, median wall of passing runs 24.7 min (time tier hard)"
+  },
+  "measured_tier": "hard",
+  "scoring": "hidden/ overlaid on the agent's final repo with protected paths restored; pass_rate = hidden cases reported exactly once and passing / total hidden cases; a run passes at pass_rate \u003e= 0.8; medians.minutes is the median wall time of passing one-shot runs (all one-shot runs when none pass)",
+  "total_cost_usd": 7.84
+}

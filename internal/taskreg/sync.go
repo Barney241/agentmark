@@ -23,11 +23,11 @@ import (
 )
 
 const (
-	tasksCollection   = "tasks"
-	ExamplesPack      = "examples"
-	NoPackLogLine     = "no task pack mounted; loading examples only"
-	SnapshotsDir      = "task_snapshots"
-	privatePackPrefix = "agentmark-tasks@"
+	tasksCollection = "tasks"
+	ExamplesPack    = "examples"
+	NoPackLogLine   = "no task pack mounted; loading examples only"
+	SnapshotsDir    = "task_snapshots"
+	checkoutPrefix  = "pack@"
 )
 
 type Rejection struct {
@@ -230,7 +230,7 @@ func packName(dir string) string {
 	if _, err := os.Stat(filepath.Join(dir, ".git")); err == nil {
 		out, err := exec.Command("git", "-c", "safe.directory=*", "-C", dir, "rev-parse", "--short=7", "HEAD").Output()
 		if err == nil {
-			return privatePackPrefix + strings.TrimSpace(string(out))
+			return checkoutPrefix + strings.TrimSpace(string(out))
 		}
 	}
 	return filepath.Base(filepath.Clean(dir))

@@ -1,0 +1,101 @@
+{
+  "exported_at": "2026-12-02T09:00:00Z",
+  "source": "inc-review-q4 board export (elements excerpt, other properties omitted)",
+  "elements": [
+    {
+      "id": "r-7Hk2",
+      "type": "rectangle",
+      "version": 12,
+      "isDeleted": false,
+      "customData": {
+        "tags": [
+          "Blocker",
+          "sev2"
+        ]
+      },
+      "boundElements": [
+        {
+          "id": "t-7Hk2",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "id": "t-7Hk2",
+      "type": "text",
+      "version": 4,
+      "isDeleted": false,
+      "containerId": "r-7Hk2",
+      "customData": {
+        "tags": [
+          "Blocker"
+        ]
+      },
+      "text": "DB failover"
+    },
+    {
+      "id": "e-91Qa",
+      "type": "ellipse",
+      "version": 7,
+      "isDeleted": false,
+      "customData": {
+        "tags": [
+          "sev2",
+          "blocker "
+        ]
+      }
+    },
+    {
+      "id": "d-00Xz",
+      "type": "diamond",
+      "version": 9,
+      "isDeleted": true,
+      "customData": {
+        "tags": [
+          "sev2",
+          "obsolete"
+        ]
+      }
+    },
+    {
+      "id": "x-31Mm",
+      "type": "text",
+      "version": 3,
+      "isDeleted": false,
+      "containerId": null,
+      "customData": {
+        "tags": [
+          "Needs  Design",
+          "needs design"
+        ]
+      },
+      "text": "API owner?"
+    }
+  ],
+  "tags_tab_counts_for_this_excerpt": [
+    {
+      "tag": "sev2",
+      "count": 3
+    },
+    {
+      "tag": "Blocker",
+      "count": 2
+    },
+    {
+      "tag": "blocker ",
+      "count": 1
+    },
+    {
+      "tag": "Needs  Design",
+      "count": 1
+    },
+    {
+      "tag": "needs design",
+      "count": 1
+    },
+    {
+      "tag": "obsolete",
+      "count": 1
+    }
+  ]
+}

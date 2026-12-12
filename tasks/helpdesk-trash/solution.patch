@@ -1,0 +1,417 @@
+diff --git a/FORK.md b/FORK.md
+index 73d47d0..2d57155 100644
+--- a/FORK.md
++++ b/FORK.md
+@@ -20,7 +20,19 @@ Trash shipped in v1 so that deleted tickets can be recovered.
+ - Dashboard: `ui/src/records/trashState.js` holds the trash helpers used by
+   the records list.
+ 
+-v2 work is tracked in the team tracker.
++## Trash (v2)
++
++- Deletes through `/api/batch` use the trash like single deletes.
++- Lists and views hide trashed records for everyone except superusers.
++  Totals and pages count active records only.
++- Superusers list with `?trashed=include` (all records) or `?trashed=only`.
++  Anyone else gets 403 for those modes. An unknown mode gets 400.
++- `POST /api/collections/{collection}/records/{id}/restore` clears `trashed`.
++  It follows the collection's delete rule. It answers 400 for an active
++  record or a collection without trash.
++- A superuser deleting an already trashed record removes it permanently.
++- Dashboard: Active / All / Trash toggle on trash collections, and
++  "Restore from trash" in the record panel.
+ 
+ ## Working on the fork
+ 
+diff --git a/apis/record_crud.go b/apis/record_crud.go
+index 08ca685..88fdb42 100644
+--- a/apis/record_crud.go
++++ b/apis/record_crud.go
+@@ -18,6 +18,7 @@ import (
+ 	"github.com/pocketbase/pocketbase/tools/router"
+ 	"github.com/pocketbase/pocketbase/tools/search"
+ 	"github.com/pocketbase/pocketbase/tools/security"
++	"github.com/pocketbase/pocketbase/tools/types"
+ )
+ 
+ // bindRecordCrudApi registers the record crud api endpoints and
+@@ -30,7 +31,8 @@ func bindRecordCrudApi(app core.App, rg *router.RouterGroup[*core.RequestEvent])
+ 	subGroup.GET("/{id}", recordView)
+ 	subGroup.POST("", recordCreate(true, nil)).Bind(dynamicCollectionBodyLimit(""))
+ 	subGroup.PATCH("/{id}", recordUpdate(true, nil)).Bind(dynamicCollectionBodyLimit(""))
+-	subGroup.DELETE("/{id}", recordDelete(true, nil)).BindFunc(moveToTrashOnDelete)
++	subGroup.DELETE("/{id}", recordDelete(true, nil))
++	subGroup.POST("/{id}/restore", recordRestore)
+ }
+ 
+ func recordsList(e *core.RequestEvent) error {
+@@ -61,6 +63,10 @@ func recordsList(e *core.RequestEvent) error {
+ 
+ 	query := e.App.RecordQuery(collection)
+ 
++	if err := applyTrashListMode(e, collection, requestInfo, query); err != nil {
++		return err
++	}
++
+ 	fieldsResolver := core.NewRecordFieldResolver(e.App, collection, requestInfo, true)
+ 
+ 	if !requestInfo.HasSuperuserAuth() && collection.ListRule != nil && *collection.ListRule != "" {
+@@ -97,11 +103,6 @@ func recordsList(e *core.RequestEvent) error {
+ 	event.Result = result
+ 
+ 	return e.App.OnRecordsListRequest().Trigger(event, func(e *core.RecordsListRequestEvent) error {
+-		if core.IsTrashEnabled(e.App, e.Collection) {
+-			e.Records = withoutTrashed(e.Records)
+-			e.Result.Items = e.Records
+-		}
+-
+ 		if err := EnrichRecords(e.RequestEvent, e.Records); err != nil {
+ 			return firstApiError(err, e.InternalServerError("Failed to enrich records", err))
+ 		}
+@@ -172,6 +173,10 @@ func recordView(e *core.RequestEvent) error {
+ 	}
+ 
+ 	ruleFunc := func(q *dbx.SelectQuery) error {
++		if !requestInfo.HasSuperuserAuth() && core.IsTrashEnabled(e.App, collection) {
++			q.AndWhere(activeRecordsExpr(collection))
++		}
++
+ 		if !requestInfo.HasSuperuserAuth() && collection.ViewRule != nil && *collection.ViewRule != "" {
+ 			resolver := core.NewRecordFieldResolver(e.App, collection, requestInfo, true)
+ 
+@@ -587,6 +592,11 @@ func recordDelete(responseWriteAfterTx bool, optFinalizer func(data any) error)
+ 			return e.NotFoundError("", err)
+ 		}
+ 
++		trashEnabled := core.IsTrashEnabled(e.App, collection)
++		if trashEnabled && core.IsTrashed(record) && !requestInfo.HasSuperuserAuth() {
++			return e.NotFoundError("", nil)
++		}
++
+ 		var isOptFinalizerCalled bool
+ 
+ 		event := new(core.RecordRequestEvent)
+@@ -595,7 +605,12 @@ func recordDelete(responseWriteAfterTx bool, optFinalizer func(data any) error)
+ 		event.Record = record
+ 
+ 		hookErr := e.App.OnRecordDeleteRequest().Trigger(event, func(e *core.RecordRequestEvent) error {
+-			if err := e.App.Delete(e.Record); err != nil {
++			if trashEnabled && !core.IsTrashed(e.Record) {
++				e.Record.Set(core.FieldNameTrashed, types.NowDateTime())
++				if err := e.App.Save(e.Record); err != nil {
++					return firstApiError(err, e.BadRequestError("Failed to move the record to the trash.", err))
++				}
++			} else if err := e.App.Delete(e.Record); err != nil {
+ 				return firstApiError(err, e.BadRequestError("Failed to delete record. Make sure that the record is not part of a required relation reference.", err))
+ 			}
+ 
+diff --git a/apis/record_trash.go b/apis/record_trash.go
+index ac1a4ed..0c5429b 100644
+--- a/apis/record_trash.go
++++ b/apis/record_trash.go
+@@ -6,13 +6,49 @@ import (
+ 	"github.com/pocketbase/dbx"
+ 	"github.com/pocketbase/pocketbase/core"
+ 	"github.com/pocketbase/pocketbase/tools/search"
+-	"github.com/pocketbase/pocketbase/tools/types"
+ )
+ 
+-func moveToTrashOnDelete(e *core.RequestEvent) error {
++const (
++	trashModeActive  = ""
++	trashModeInclude = "include"
++	trashModeOnly    = "only"
++)
++
++func activeRecordsExpr(collection *core.Collection) dbx.Expression {
++	return dbx.HashExp{collection.Name + "." + core.FieldNameTrashed: ""}
++}
++
++func applyTrashListMode(e *core.RequestEvent, collection *core.Collection, requestInfo *core.RequestInfo, query *dbx.SelectQuery) error {
++	if !core.IsTrashEnabled(e.App, collection) {
++		return nil
++	}
++
++	mode := requestInfo.Query["trashed"]
++	if mode != trashModeActive && !requestInfo.HasSuperuserAuth() {
++		return e.ForbiddenError("Only superusers can list trashed records.", nil)
++	}
++
++	switch mode {
++	case trashModeActive:
++		query.AndWhere(activeRecordsExpr(collection))
++	case trashModeInclude:
++	case trashModeOnly:
++		query.AndWhere(dbx.Not(activeRecordsExpr(collection)))
++	default:
++		return e.BadRequestError("Invalid trashed mode. Use include or only.", nil)
++	}
++
++	return nil
++}
++
++func recordRestore(e *core.RequestEvent) error {
+ 	collection, err := e.App.FindCachedCollectionByNameOrId(e.Request.PathValue("collection"))
+-	if err != nil || !core.IsTrashEnabled(e.App, collection) {
+-		return e.Next()
++	if err != nil || collection == nil {
++		return e.NotFoundError("Missing collection context.", err)
++	}
++
++	if !core.IsTrashEnabled(e.App, collection) {
++		return e.BadRequestError("The collection does not use the trash.", nil)
+ 	}
+ 
+ 	requestInfo, err := e.RequestInfo()
+@@ -42,27 +78,30 @@ func moveToTrashOnDelete(e *core.RequestEvent) error {
+ 	}
+ 
+ 	record, err := e.App.FindRecordById(collection, e.Request.PathValue("id"), ruleFunc)
+-	if err != nil || record == nil || core.IsTrashed(record) {
++	if err != nil || record == nil {
+ 		return e.NotFoundError("", err)
+ 	}
+ 
+-	record.Set(core.FieldNameTrashed, types.NowDateTime())
++	if !core.IsTrashed(record) {
++		return e.BadRequestError("The record is not in the trash.", nil)
++	}
++
++	record.Set(core.FieldNameTrashed, "")
+ 
+ 	if err := e.App.Save(record); err != nil {
+-		return firstApiError(err, e.BadRequestError("Failed to move the record to the trash.", err))
++		return firstApiError(err, e.BadRequestError("Failed to restore the record.", err))
+ 	}
+ 
+-	return e.NoContent(http.StatusNoContent)
+-}
+-
+-func withoutTrashed(records []*core.Record) []*core.Record {
+-	kept := make([]*core.Record, 0, len(records))
++	e.App.Logger().Info(
++		"Record restored",
++		"collectionName", collection.Name,
++		"recordId", record.Id,
++		"superuser", requestInfo.HasSuperuserAuth(),
++	)
+ 
+-	for _, record := range records {
+-		if !core.IsTrashed(record) {
+-			kept = append(kept, record)
+-		}
++	if err := EnrichRecord(e, record); err != nil {
++		return firstApiError(err, e.InternalServerError("Failed to enrich record", err))
+ 	}
+ 
+-	return kept
++	return e.JSON(http.StatusOK, record)
+ }
+diff --git a/apis/record_trash_test.go b/apis/record_trash_test.go
+index 62a0745..5614de8 100644
+--- a/apis/record_trash_test.go
++++ b/apis/record_trash_test.go
+@@ -84,6 +84,15 @@ func TestRecordTrash(t *testing.T) {
+ 				`"id":"tickettrashed01"`,
+ 			},
+ 		},
++		{
++			Name:            "restoring a trashed record clears the trashed date",
++			Method:          http.MethodPost,
++			URL:             "/api/collections/tickets/records/tickettrashed01/restore",
++			Headers:         map[string]string{"Authorization": trashTestUserToken},
++			BeforeTestFunc:  func(t testing.TB, app *tests.TestApp, e *core.ServeEvent) { setupTrashTickets(t, app) },
++			ExpectedStatus:  200,
++			ExpectedContent: []string{`"id":"tickettrashed01"`, `"trashed":""`},
++		},
+ 	}
+ 
+ 	for _, scenario := range scenarios {
+diff --git a/ui/src/collections/pageCollections.js b/ui/src/collections/pageCollections.js
+index ae21e63..77a074e 100644
+--- a/ui/src/collections/pageCollections.js
++++ b/ui/src/collections/pageCollections.js
+@@ -1,9 +1,11 @@
+ import { collectionsSidebar } from "./collectionsSidebar";
++import { TRASH_MODES, trashListParams } from "@/records/trashState";
+ 
+ const SORT_QUERY_KEY = "sort";
+ const FILTER_QUERY_KEY = "filter";
+ const COLLECTION_QUERY_KEY = "collection";
+ const RECORD_QUERY_KEY = "record";
++const TRASH_QUERY_KEY = "trashed";
+ const LAST_ACTIVE_STORAGE_KEY = "pbLastActiveCollection";
+ 
+ export function pageCollections(route) {
+@@ -18,6 +20,7 @@ export function pageCollections(route) {
+         activeRecordIdOrModel: route.query[RECORD_QUERY_KEY]?.[0] || "",
+         sort: route.query[SORT_QUERY_KEY]?.[0] || "",
+         filter: route.query[FILTER_QUERY_KEY]?.[0] || "",
++        trashMode: route.query[TRASH_QUERY_KEY]?.[0] || "active",
+         totalCount: 0,
+         isTotalCountLoading: false,
+     });
+@@ -40,6 +43,7 @@ export function pageCollections(route) {
+                 requestKey: uniqueId,
+                 filter: normalizedFilter,
+                 fields: "id",
++                ...activeTrashParams(),
+             });
+ 
+             pageData.totalCount = result.totalItems;
+@@ -53,6 +57,19 @@ export function pageCollections(route) {
+         pageData.isTotalCountLoading = false;
+     }
+ 
++    function usesTrash() {
++        const collection = app.store.activeCollection;
++
++        return !!collection?.id
++            && collection.type == "base"
++            && collection.fields?.some((f) => f.name == "trashed" && f.type == "date")
++            && (app.store.settings?.trash?.collections || []).some((ref) => ref == collection.name || ref == collection.id);
++    }
++
++    function activeTrashParams() {
++        return usesTrash() ? trashListParams(pageData.trashMode) : {};
++    }
++
+     function refreshRecordsList() {
+         pageData.reset = Date.now();
+     }
+@@ -301,6 +318,25 @@ export function pageCollections(route) {
+                 ),
+             ),
+             // records list
++            t.div(
++                {
++                    hidden: () => !usesTrash(),
++                    className: "inline-flex gap-5 m-b-sm trash-mode-toggle",
++                },
++                ...TRASH_MODES.map((mode) =>
++                    t.button(
++                        {
++                            type: "button",
++                            className: () => `btn sm ${pageData.trashMode == mode ? "" : "outline"}`,
++                            onclick: () => {
++                                pageData.trashMode = mode;
++                                refreshRecordsList();
++                            },
++                        },
++                        t.span({ className: "txt" }, { active: "Active", include: "All", only: "Trash" }[mode]),
++                    )
++                ),
++            ),
+             app.components.recordsSearchbar({
+                 hidden: () => !app.store.activeCollection?.id,
+                 collection: () => app.store.activeCollection,
+@@ -318,6 +354,7 @@ export function pageCollections(route) {
+                     className: "m-t-sm",
+                     reset: () => pageData.reset,
+                     collection: () => app.store.activeCollection,
++                    trashMode: () => (usesTrash() ? pageData.trashMode : "active"),
+                     filter: () => pageData.filter,
+                     sort: () => pageData.sort,
+                     onselect: (record) => {
+diff --git a/ui/src/records/recordUpsertModal.js b/ui/src/records/recordUpsertModal.js
+index daf4e27..90eb508 100644
+--- a/ui/src/records/recordUpsertModal.js
++++ b/ui/src/records/recordUpsertModal.js
+@@ -802,6 +802,7 @@ function recordUpsertModal(collection, rawRecord, modalSettings) {
+                                             t.span({ className: "txt" }, "Duplicate"),
+                                         ),
+                                         t.hr(),
++                                        restoreDropdownItem(collection, data, modalSettings),
+                                         deleteDropdownItem(collection, data, modalSettings),
+                                     ];
+                                 },
+@@ -1040,6 +1041,54 @@ function impersonateDropdownItem(collection, data, modalSettings) {
+     );
+ }
+ 
++function restoreDropdownItem(collection, data, modalSettings) {
++    if (!data.originalRecord?.trashed) {
++        return;
++    }
++
++    const local = store({
++        isSubmitting: false,
++    });
++
++    async function restoreRecord() {
++        if (local.isSubmitting) {
++            return;
++        }
++
++        local.isSubmitting = true;
++
++        try {
++            const restored = await app.pb.send(
++                `/api/collections/${encodeURIComponent(collection.name)}/records/${encodeURIComponent(data.originalRecord.id)}/restore`,
++                { method: "POST" },
++            );
++
++            modalSettings.onsave?.(restored);
++
++            app.toasts.success(`Successfully restored record "${restored.id}".`);
++        } catch (err) {
++            app.checkApiError(err);
++        }
++
++        local.isSubmitting = false;
++    }
++
++    return t.button(
++        {
++            type: "button",
++            className: "dropdown-item",
++            disabled: () => local.isSubmitting,
++            onclick: async (e) => {
++                e.target.closest(".dropdown").hidePopover();
++                await restoreRecord();
++                app.modals.close(e.target.closest(".modal"), true);
++            },
++        },
++        t.i({ className: "ri-arrow-go-back-line", ariaHidden: true }),
++        t.span({ className: "txt" }, "Restore from trash"),
++    );
++}
++
+ function deleteDropdownItem(collection, data, modalSettings) {
+     const local = store({
+         isSubmitting: false,
+diff --git a/ui/src/records/trashState.js b/ui/src/records/trashState.js
+index 5bc55d5..5d099e2 100644
+--- a/ui/src/records/trashState.js
++++ b/ui/src/records/trashState.js
+@@ -1,18 +1,26 @@
+ const DAY_MS = 24 * 60 * 60 * 1000;
+ 
+-export const TRASH_MODES = ["active", "only"];
++export const TRASH_MODES = ["active", "include", "only"];
+ 
+ export function trashListParams(mode) {
+-    if (mode === "only") {
+-        return { trashed: "only" };
++    if (mode === "include" || mode === "only") {
++        return { trashed: mode };
+     }
+ 
+     return {};
+ }
+ 
+ export function purgeCountdown(trashed, retentionDays, now = new Date()) {
++    if (!retentionDays) {
++        return "kept until restored";
++    }
++
+     const purgeAt = new Date(trashed).getTime() + retentionDays * DAY_MS;
+-    const days = Math.round((purgeAt - now.getTime()) / DAY_MS);
++    const days = Math.ceil((purgeAt - now.getTime()) / DAY_MS);
++
++    if (days <= 0) {
++        return "purge pending";
++    }
+ 
+     return days === 1 ? "purged in 1 day" : `purged in ${days} days`;
+ }

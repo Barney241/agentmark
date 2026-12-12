@@ -1,9 +1,9 @@
 Feature: Task registry
-  Real tasks live in the private repo agentmark-tasks (<id>/ at its root), mounted read-only at AGENTMARK_TASKS_DIR.
-  The public repo ships only the non-secret example examples/tasks/hello-api. Each task has one area tag and stack tags.
+  A task pack is a folder with one <id>/ per task, mounted read-only at AGENTMARK_TASKS_DIR. This repo ships one in tasks/.
+  The image bakes in only the example examples/tasks/hello-api. Each task has one area tag and stack tags.
 
   Background:
-    Given AGENTMARK_TASKS_DIR is "/tasks", a read-only mount of an agentmark-tasks checkout
+    Given AGENTMARK_TASKS_DIR is "/tasks", a read-only mount of a task pack
 
   Scenario: Sync loads a valid task
     Given "/tasks/login-rate-limit/task.toml" with tier "medium", minutes 20, tags ["backend","go"], grade "tests" and a [[runner]] kind "go" dir "."
@@ -93,9 +93,9 @@ Feature: Task registry
     And the registry has only "hello-api" with pack "examples"
 
   Scenario: Pack version is recorded
-    Given the mount is a git checkout of agentmark-tasks at commit "a1b2c3d"
+    Given the mount is a git checkout of a task pack at commit "a1b2c3d"
     When tasks are synced
-    Then every synced task has pack "agentmark-tasks@a1b2c3d"
+    Then every synced task has pack "pack@a1b2c3d"
 
   Scenario: The task dir is never written
     Given the mount is read-only
@@ -103,14 +103,14 @@ Feature: Task registry
     Then sync succeeds and no file under "/tasks" is created or changed
 
   Scenario: Updating the pack
-    Given the organizer ran "git pull" in the agentmark-tasks checkout
+    Given the organizer ran "git pull" in the task pack checkout
     When the admin triggers task sync
     Then changed tasks get a new content hash, a new snapshot under pb_data/task_snapshots and stale calibration
     And assignments already made keep grading against the snapshot of the hash they were assigned
 
-  Scenario: Public repo has no secret task content
+  Scenario: The published image holds only the example task
     When CI scans the public agentmark repo
-    Then the only task folder is "examples/tasks/hello-api"
+    Then every task folder is "examples/tasks/hello-api" or sits directly under "tasks/"
     And the Dockerfile copies only "examples/tasks", and the image build fails if any other task folder is in its context
 
   Scenario: Secret files are never served

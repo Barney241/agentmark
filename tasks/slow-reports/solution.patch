@@ -1,0 +1,556 @@
+diff --git a/internal/billing/billing.go b/internal/billing/billing.go
+index 65be581..9464042 100644
+--- a/internal/billing/billing.go
++++ b/internal/billing/billing.go
+@@ -57,3 +57,13 @@ func StatusOf(invoice domain.Invoice, balance Balance, now time.Time) Status {
+ 		return StatusOpen
+ 	}
+ }
++
++func SettledByInvoice(payments []domain.Payment) map[string]domain.Money {
++	totals := make(map[string]domain.Money, len(payments))
++	for _, payment := range payments {
++		if payment.State == domain.PaymentSettled {
++			totals[payment.InvoiceID] += payment.Amount
++		}
++	}
++	return totals
++}
+diff --git a/internal/billing/billing_test.go b/internal/billing/billing_test.go
+index 03ed8e8..4b12e76 100644
+--- a/internal/billing/billing_test.go
++++ b/internal/billing/billing_test.go
+@@ -62,3 +62,19 @@ func TestStatusOf(t *testing.T) {
+ 		}
+ 	}
+ }
++
++func TestSettledByInvoiceMatchesAppliedTo(t *testing.T) {
++	payments := []domain.Payment{
++		{InvoiceID: "inv_1", Amount: 4_000, State: domain.PaymentSettled},
++		{InvoiceID: "inv_1", Amount: 9_999, State: domain.PaymentFailed},
++		{InvoiceID: "inv_2", Amount: 7_000, State: domain.PaymentSettled},
++		{InvoiceID: "inv_1", Amount: -500, State: domain.PaymentSettled},
++		{InvoiceID: "inv_3", Amount: 1_000, State: domain.PaymentPending},
++	}
++	totals := SettledByInvoice(payments)
++	for _, id := range []string{"inv_1", "inv_2", "inv_3", "inv_4"} {
++		if totals[id] != AppliedTo(id, payments) {
++			t.Errorf("%s: SettledByInvoice %v, AppliedTo %v", id, totals[id], AppliedTo(id, payments))
++		}
++	}
++}
+diff --git a/internal/reports/receivables.go b/internal/reports/receivables.go
+index 8c76e9c..183a0e1 100644
+--- a/internal/reports/receivables.go
++++ b/internal/reports/receivables.go
+@@ -2,7 +2,6 @@ package reports
+ 
+ import (
+ 	"context"
+-	"errors"
+ 	"fmt"
+ 	"sort"
+ 	"time"
+@@ -49,22 +48,21 @@ func (s *Service) Receivables(ctx context.Context, accountID string) ([]Row, err
+ 	if err != nil {
+ 		return nil, fmt.Errorf("load payments: %w", err)
+ 	}
++	active := activeInvoices(invoices)
++	names, err := s.customerNames(ctx, accountID, active)
++	if err != nil {
++		return nil, err
++	}
++	settled := billing.SettledByInvoice(payments)
+ 	now := s.now()
+-	rows := make([]Row, 0, len(invoices))
+-	for _, invoice := range invoices {
+-		if invoice.Voided {
+-			continue
+-		}
+-		name, err := s.customerName(ctx, accountID, invoice.CustomerID)
+-		if err != nil {
+-			return nil, err
+-		}
+-		balance := billing.BalanceOf(invoice, billing.AppliedTo(invoice.ID, payments))
++	rows := make([]Row, 0, len(active))
++	for _, invoice := range active {
++		balance := billing.BalanceOf(invoice, settled[invoice.ID])
+ 		rows = append(rows, Row{
+ 			InvoiceID:    invoice.ID,
+ 			Number:       invoice.Number,
+ 			CustomerID:   invoice.CustomerID,
+-			CustomerName: name,
++			CustomerName: names[invoice.CustomerID],
+ 			IssuedAt:     invoice.IssuedAt,
+ 			DueAt:        invoice.DueAt,
+ 			Status:       billing.StatusOf(invoice, balance, now),
+@@ -78,16 +76,36 @@ func (s *Service) Receivables(ctx context.Context, accountID string) ([]Row, err
+ 	return rows, nil
+ }
+ 
+-func (s *Service) customerName(ctx context.Context, accountID, customerID string) (string, error) {
+-	customer, err := s.store.Customer(ctx, accountID, customerID)
+-	switch {
+-	case err == nil:
+-		return customer.Name, nil
+-	case errors.Is(err, store.ErrNotFound):
+-		return DeletedCustomerName, nil
+-	default:
+-		return "", fmt.Errorf("load customer %s: %w", customerID, err)
++func activeInvoices(invoices []domain.Invoice) []domain.Invoice {
++	active := make([]domain.Invoice, 0, len(invoices))
++	for _, invoice := range invoices {
++		if !invoice.Voided {
++			active = append(active, invoice)
++		}
++	}
++	return active
++}
++
++func (s *Service) customerNames(ctx context.Context, accountID string, invoices []domain.Invoice) (map[string]string, error) {
++	names := map[string]string{}
++	var ids []string
++	for _, invoice := range invoices {
++		if _, seen := names[invoice.CustomerID]; !seen {
++			names[invoice.CustomerID] = DeletedCustomerName
++			ids = append(ids, invoice.CustomerID)
++		}
++	}
++	if len(ids) == 0 {
++		return names, nil
++	}
++	customers, err := s.store.Customers(ctx, accountID, ids)
++	if err != nil {
++		return nil, fmt.Errorf("load customers: %w", err)
++	}
++	for id, customer := range customers {
++		names[id] = customer.Name
+ 	}
++	return names, nil
+ }
+ 
+ type SortKey string
+diff --git a/internal/reports/search.go b/internal/reports/search.go
+index 2b9cb73..238f8d4 100644
+--- a/internal/reports/search.go
++++ b/internal/reports/search.go
+@@ -100,7 +100,8 @@ func matches(row Row, query Query) bool {
+ 	if query.Text == "" {
+ 		return true
+ 	}
+-	return strings.Contains(strings.ToLower(row.Number), strings.ToLower(query.Text))
++	needle := strings.ToLower(query.Text)
++	return strings.Contains(strings.ToLower(row.Number), needle) || strings.Contains(strings.ToLower(row.CustomerName), needle)
+ }
+ 
+ func pageOf(rows []Row, page, pageSize int) []Row {
+diff --git a/web/src/api.ts b/web/src/api.ts
+index a283286..fbcdddb 100644
+--- a/web/src/api.ts
++++ b/web/src/api.ts
+@@ -1,3 +1,5 @@
++import type { SortKey } from "./receivables/options";
++
+ export type ReceivableStatus = "open" | "partially_paid" | "overdue" | "paid";
+ 
+ export interface ReceivableRow {
+@@ -14,6 +16,29 @@ export interface ReceivableRow {
+   creditCents: number;
+ }
+ 
++export interface ReceivablesSummary {
++  count: number;
++  amountCents: number;
++  paidCents: number;
++  outstandingCents: number;
++}
++
++export interface ReceivablesPage {
++  rows: ReceivableRow[];
++  page: number;
++  pageSize: number;
++  total: number;
++  summary: ReceivablesSummary;
++}
++
++export interface ReceivablesQuery {
++  status: ReceivableStatus | "all";
++  text: string;
++  sort: SortKey;
++  page: number;
++  pageSize: number;
++}
++
+ export class ApiError extends Error {
+   constructor(
+     readonly status: number,
+@@ -34,6 +59,18 @@ export async function getJSON<T>(path: string, signal?: AbortSignal): Promise<T>
+   return (await response.json()) as T;
+ }
+ 
+-export function fetchReceivables(account: string, signal?: AbortSignal): Promise<ReceivableRow[]> {
+-  return getJSON<ReceivableRow[]>(`${accountPath(account)}/receivables`, signal);
++export function searchReceivables(account: string, query: ReceivablesQuery, signal?: AbortSignal): Promise<ReceivablesPage> {
++  const params = new URLSearchParams({
++    sort: query.sort,
++    page: String(query.page),
++    pageSize: String(query.pageSize),
++  });
++  if (query.status !== "all") {
++    params.set("status", query.status);
++  }
++  const text = query.text.trim();
++  if (text) {
++    params.set("q", text);
++  }
++  return getJSON<ReceivablesPage>(`${accountPath(account)}/receivables/search?${params}`, signal);
+ }
+diff --git a/web/src/receivables/ReceivablesReport.test.tsx b/web/src/receivables/ReceivablesReport.test.tsx
+index 9cef50b..64b3b56 100644
+--- a/web/src/receivables/ReceivablesReport.test.tsx
++++ b/web/src/receivables/ReceivablesReport.test.tsx
+@@ -6,11 +6,10 @@ const jsonResponse = (body: unknown, status = 200) =>
+   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+ 
+ describe("ReceivablesReport", () => {
+-  it("shows a loading message, then the invoices", async () => {
+-    vi.stubGlobal(
+-      "fetch",
+-      vi.fn(async () =>
+-        jsonResponse([
++  it("shows a loading message, then the first page of invoices", async () => {
++    const fetchMock = vi.fn(async (_input: RequestInfo | URL) =>
++      jsonResponse({
++        rows: [
+           {
+             invoiceId: "inv_1",
+             number: "INV-0001",
+@@ -24,13 +23,19 @@ describe("ReceivablesReport", () => {
+             outstandingCents: 100_000,
+             creditCents: 0,
+           },
+-        ]),
+-      ),
++        ],
++        page: 1,
++        pageSize: 50,
++        total: 1,
++        summary: { count: 1, amountCents: 125_000, paidCents: 25_000, outstandingCents: 100_000 },
++      }),
+     );
++    vi.stubGlobal("fetch", fetchMock);
+     render(<ReceivablesReport account="acme-wholesale" />);
+     expect(screen.getByRole("status")).toHaveTextContent(/loading/i);
+     expect(await screen.findByText("Globex Supply")).toBeInTheDocument();
+     expect(screen.getByText("1 invoice")).toBeInTheDocument();
++    expect(String(fetchMock.mock.calls[0]?.[0])).toContain("/api/accounts/acme-wholesale/receivables/search?");
+   });
+ 
+   it("tells the user when the report cannot be loaded", async () => {
+diff --git a/web/src/receivables/ReceivablesReport.tsx b/web/src/receivables/ReceivablesReport.tsx
+index 7c6e95f..41a37f5 100644
+--- a/web/src/receivables/ReceivablesReport.tsx
++++ b/web/src/receivables/ReceivablesReport.tsx
+@@ -1,24 +1,32 @@
+-import { useEffect, useMemo, useState } from "react";
+-import { fetchReceivables, type ReceivableRow } from "../api";
++import { useEffect, useState } from "react";
++import { searchReceivables, type ReceivablesPage } from "../api";
+ import { formatCount, formatDate, formatMoney, statusLabels } from "../format";
+-import { filterRows, sortRows, totalsOf } from "./filters";
+-import { sortOptions, statusFilterOptions, type SortOption, type StatusFilter } from "./options";
++import { PAGE_SIZE, sortKeyFor, sortOptions, statusFilterOptions, type SortOption, type StatusFilter } from "./options";
+ 
+ type LoadState = "loading" | "ready" | "failed";
+ 
++const emptyPage: ReceivablesPage = {
++  rows: [],
++  page: 1,
++  pageSize: PAGE_SIZE,
++  total: 0,
++  summary: { count: 0, amountCents: 0, paidCents: 0, outstandingCents: 0 },
++};
++
+ export function ReceivablesReport({ account }: { account: string }) {
+-  const [rows, setRows] = useState<ReceivableRow[]>([]);
++  const [report, setReport] = useState<ReceivablesPage>(emptyPage);
+   const [loadState, setLoadState] = useState<LoadState>("loading");
+   const [status, setStatus] = useState<StatusFilter>("all");
+   const [search, setSearch] = useState("");
+   const [sort, setSort] = useState<SortOption>("due_asc");
++  const [page, setPage] = useState(1);
+ 
+   useEffect(() => {
+     const controller = new AbortController();
+     setLoadState("loading");
+-    fetchReceivables(account, controller.signal)
++    searchReceivables(account, { status, text: search, sort: sortKeyFor(sort), page, pageSize: PAGE_SIZE }, controller.signal)
+       .then((loaded) => {
+-        setRows(loaded);
++        setReport(loaded);
+         setLoadState("ready");
+       })
+       .catch((error: unknown) => {
+@@ -28,10 +36,22 @@ export function ReceivablesReport({ account }: { account: string }) {
+         }
+       });
+     return () => controller.abort();
+-  }, [account]);
++  }, [account, status, search, sort, page]);
++
++  const pageCount = Math.max(1, Math.ceil(report.total / PAGE_SIZE));
+ 
+-  const visibleRows = useMemo(() => sortRows(filterRows(rows, status, search), sort), [rows, status, search, sort]);
+-  const totals = useMemo(() => totalsOf(visibleRows), [visibleRows]);
++  const changeStatus = (next: StatusFilter) => {
++    setStatus(next);
++    setPage(1);
++  };
++  const changeSearch = (next: string) => {
++    setSearch(next);
++    setPage(1);
++  };
++  const changeSort = (next: SortOption) => {
++    setSort(next);
++    setPage(1);
++  };
+ 
+   return (
+     <section aria-labelledby="receivables-heading" className="report">
+@@ -39,7 +59,7 @@ export function ReceivablesReport({ account }: { account: string }) {
+       <div className="filters">
+         <label>
+           Status
+-          <select value={status} onChange={(event) => setStatus(event.target.value as StatusFilter)}>
++          <select value={status} onChange={(event) => changeStatus(event.target.value as StatusFilter)}>
+             {statusFilterOptions.map((option) => (
+               <option key={option.value} value={option.value}>
+                 {option.label}
+@@ -53,12 +73,12 @@ export function ReceivablesReport({ account }: { account: string }) {
+             type="search"
+             value={search}
+             placeholder="Customer or invoice number"
+-            onChange={(event) => setSearch(event.target.value)}
++            onChange={(event) => changeSearch(event.target.value)}
+           />
+         </label>
+         <label>
+           Sort by
+-          <select value={sort} onChange={(event) => setSort(event.target.value as SortOption)}>
++          <select value={sort} onChange={(event) => changeSort(event.target.value as SortOption)}>
+             {sortOptions.map((option) => (
+               <option key={option.value} value={option.value}>
+                 {option.label}
+@@ -69,7 +89,7 @@ export function ReceivablesReport({ account }: { account: string }) {
+       </div>
+ 
+       <p aria-live="polite" className="result-count">
+-        {formatCount(totals.count, "invoice")}
++        {formatCount(report.summary.count, "invoice")}
+       </p>
+ 
+       {loadState === "loading" && <p role="status">Loading receivables…</p>}
+@@ -94,7 +114,7 @@ export function ReceivablesReport({ account }: { account: string }) {
+           </tr>
+         </thead>
+         <tbody>
+-          {visibleRows.map((row) => (
++          {report.rows.map((row) => (
+             <tr key={row.invoiceId}>
+               <td>{row.number}</td>
+               <td>{row.customerName}</td>
+@@ -107,7 +127,7 @@ export function ReceivablesReport({ account }: { account: string }) {
+               <td className="money">{formatMoney(row.outstandingCents)}</td>
+             </tr>
+           ))}
+-          {loadState === "ready" && visibleRows.length === 0 && (
++          {loadState === "ready" && report.rows.length === 0 && (
+             <tr>
+               <td colSpan={7}>No invoices match these filters.</td>
+             </tr>
+@@ -118,12 +138,24 @@ export function ReceivablesReport({ account }: { account: string }) {
+             <th scope="row" colSpan={4}>
+               Total
+             </th>
+-            <td className="money">{formatMoney(totals.amountCents)}</td>
+-            <td className="money">{formatMoney(totals.paidCents)}</td>
+-            <td className="money">{formatMoney(totals.outstandingCents)}</td>
++            <td className="money">{formatMoney(report.summary.amountCents)}</td>
++            <td className="money">{formatMoney(report.summary.paidCents)}</td>
++            <td className="money">{formatMoney(report.summary.outstandingCents)}</td>
+           </tr>
+         </tfoot>
+       </table>
++
++      <nav className="pager" aria-label="Pages">
++        <button type="button" onClick={() => setPage((current) => current - 1)} disabled={page <= 1}>
++          Previous
++        </button>
++        <span>
++          Page {page} of {pageCount}
++        </span>
++        <button type="button" onClick={() => setPage((current) => current + 1)} disabled={page >= pageCount}>
++          Next
++        </button>
++      </nav>
+     </section>
+   );
+ }
+diff --git a/web/src/receivables/filters.test.ts b/web/src/receivables/filters.test.ts
+deleted file mode 100644
+index 55de5e2..0000000
+--- a/web/src/receivables/filters.test.ts
++++ /dev/null
+@@ -1,47 +0,0 @@
+-import { describe, expect, it } from "vitest";
+-import type { ReceivableRow } from "../api";
+-import { filterRows, sortRows, totalsOf } from "./filters";
+-
+-const row = (overrides: Partial<ReceivableRow>): ReceivableRow => ({
+-  invoiceId: "inv_1",
+-  number: "INV-0001",
+-  customerId: "cus_1",
+-  customerName: "Globex Supply",
+-  issuedAt: "2026-01-01",
+-  dueAt: "2026-02-01",
+-  status: "open",
+-  amountCents: 10_000,
+-  paidCents: 0,
+-  outstandingCents: 10_000,
+-  creditCents: 0,
+-  ...overrides,
+-});
+-
+-const rows = [
+-  row({ invoiceId: "a", number: "INV-0001", customerName: "Globex Supply", dueAt: "2026-02-01", status: "overdue" }),
+-  row({ invoiceId: "b", number: "INV-0002", customerName: "Acme Wholesale", dueAt: "2026-01-15", outstandingCents: 4_000 }),
+-  row({ invoiceId: "c", number: "INV-0003", customerName: "Initech Logistics", dueAt: "2026-03-01", status: "paid", outstandingCents: 0 }),
+-];
+-
+-describe("filterRows", () => {
+-  it("matches the customer name or the invoice number, ignoring case", () => {
+-    expect(filterRows(rows, "all", "acme").map((r) => r.invoiceId)).toEqual(["b"]);
+-    expect(filterRows(rows, "all", "inv-0003").map((r) => r.invoiceId)).toEqual(["c"]);
+-  });
+-
+-  it("filters by status", () => {
+-    expect(filterRows(rows, "overdue", "").map((r) => r.invoiceId)).toEqual(["a"]);
+-  });
+-});
+-
+-describe("sortRows", () => {
+-  it("sorts by outstanding balance, largest first", () => {
+-    expect(sortRows(rows, "outstanding_desc").map((r) => r.invoiceId)).toEqual(["a", "b", "c"]);
+-  });
+-});
+-
+-describe("totalsOf", () => {
+-  it("adds up every row", () => {
+-    expect(totalsOf(rows)).toEqual({ count: 3, amountCents: 30_000, paidCents: 0, outstandingCents: 14_000 });
+-  });
+-});
+diff --git a/web/src/receivables/filters.ts b/web/src/receivables/filters.ts
+deleted file mode 100644
+index 819a38b..0000000
+--- a/web/src/receivables/filters.ts
++++ /dev/null
+@@ -1,48 +0,0 @@
+-import type { ReceivableRow } from "../api";
+-import type { SortOption, StatusFilter } from "./options";
+-
+-export interface Totals {
+-  count: number;
+-  amountCents: number;
+-  paidCents: number;
+-  outstandingCents: number;
+-}
+-
+-export function filterRows(rows: ReceivableRow[], status: StatusFilter, search: string): ReceivableRow[] {
+-  const needle = search.trim().toLowerCase();
+-  return rows.filter((row) => {
+-    if (status !== "all" && row.status !== status) {
+-      return false;
+-    }
+-    if (!needle) {
+-      return true;
+-    }
+-    return row.customerName.toLowerCase().includes(needle) || row.number.toLowerCase().includes(needle);
+-  });
+-}
+-
+-const byDue = (a: ReceivableRow, b: ReceivableRow) => a.dueAt.localeCompare(b.dueAt) || a.number.localeCompare(b.number);
+-
+-const comparators: Record<SortOption, (a: ReceivableRow, b: ReceivableRow) => number> = {
+-  due_asc: byDue,
+-  due_desc: (a, b) => b.dueAt.localeCompare(a.dueAt) || byDue(a, b),
+-  amount_desc: (a, b) => b.amountCents - a.amountCents || byDue(a, b),
+-  outstanding_desc: (a, b) => b.outstandingCents - a.outstandingCents || byDue(a, b),
+-  customer_asc: (a, b) => a.customerName.localeCompare(b.customerName) || byDue(a, b),
+-};
+-
+-export function sortRows(rows: ReceivableRow[], sort: SortOption): ReceivableRow[] {
+-  return [...rows].sort(comparators[sort]);
+-}
+-
+-export function totalsOf(rows: ReceivableRow[]): Totals {
+-  return rows.reduce<Totals>(
+-    (totals, row) => ({
+-      count: totals.count + 1,
+-      amountCents: totals.amountCents + row.amountCents,
+-      paidCents: totals.paidCents + row.paidCents,
+-      outstandingCents: totals.outstandingCents + row.outstandingCents,
+-    }),
+-    { count: 0, amountCents: 0, paidCents: 0, outstandingCents: 0 },
+-  );
+-}
+diff --git a/web/src/receivables/options.ts b/web/src/receivables/options.ts
+index 2d83d8d..443fbc9 100644
+--- a/web/src/receivables/options.ts
++++ b/web/src/receivables/options.ts
+@@ -5,6 +5,10 @@ export type StatusFilter = "all" | ReceivableStatus;
+ 
+ export type SortOption = "due_asc" | "due_desc" | "amount_desc" | "outstanding_desc" | "customer_asc";
+ 
++export type SortKey = "due" | "-due" | "-amount" | "-outstanding" | "customer";
++
++export const PAGE_SIZE = 50;
++
+ export const statusFilterOptions: { value: StatusFilter; label: string }[] = [
+   { value: "all", label: "All statuses" },
+   { value: "open", label: statusLabels.open },
+@@ -13,10 +17,12 @@ export const statusFilterOptions: { value: StatusFilter; label: string }[] = [
+   { value: "paid", label: statusLabels.paid },
+ ];
+ 
+-export const sortOptions: { value: SortOption; label: string }[] = [
+-  { value: "due_asc", label: "Due date (oldest first)" },
+-  { value: "due_desc", label: "Due date (newest first)" },
+-  { value: "amount_desc", label: "Amount (high to low)" },
+-  { value: "outstanding_desc", label: "Outstanding (high to low)" },
+-  { value: "customer_asc", label: "Customer (A–Z)" },
++export const sortOptions: { value: SortOption; label: string; key: SortKey }[] = [
++  { value: "due_asc", label: "Due date (oldest first)", key: "due" },
++  { value: "due_desc", label: "Due date (newest first)", key: "-due" },
++  { value: "amount_desc", label: "Amount (high to low)", key: "-amount" },
++  { value: "outstanding_desc", label: "Outstanding (high to low)", key: "-outstanding" },
++  { value: "customer_asc", label: "Customer (A–Z)", key: "customer" },
+ ];
++
++export const sortKeyFor = (option: SortOption): SortKey => sortOptions.find((candidate) => candidate.value === option)?.key ?? "due";
+diff --git a/web/src/styles.css b/web/src/styles.css
+index 6637ac0..3f2c5e4 100644
+--- a/web/src/styles.css
++++ b/web/src/styles.css
+@@ -73,3 +73,11 @@ tfoot td {
+ .status-paid {
+   background: #def7ec;
+ }
++
++.pager {
++  display: flex;
++  gap: 12px;
++  align-items: center;
++  justify-content: flex-end;
++  margin-top: 12px;
++}

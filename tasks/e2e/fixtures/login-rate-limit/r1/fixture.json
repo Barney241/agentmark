@@ -1,0 +1,10 @@
+{
+  "task_id": "login-rate-limit",
+  "run": "r1",
+  "agent": "claude-code",
+  "model": "claude-sonnet-5-5",
+  "agent_version": "2.1.337",
+  "setup": "one-shot",
+  "wall_s": 79.47,
+  "cost_usd": 0.2408
+}

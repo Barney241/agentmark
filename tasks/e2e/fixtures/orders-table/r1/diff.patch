@@ -1,0 +1,195 @@
+diff --git a/src/components/OrdersPage.tsx b/src/components/OrdersPage.tsx
+index 7202909f3e7e5fc429d3443041ed5101e12d6c61..af5a357d763ec7a67ee234494f93641ddb3bed7e 100644
+--- a/src/components/OrdersPage.tsx
++++ b/src/components/OrdersPage.tsx
+@@ -18,6 +18,11 @@ export function OrdersPage({ orders }: { orders: Order[] }) {
+         status={view.status}
+         onStatusChange={view.setStatus}
+       />
++      <p role="status" aria-live="polite" className="orders-page__count">
++        {view.matchCount === 0
++          ? 'No orders match your filters'
++          : `${view.matchCount} ${view.matchCount === 1 ? 'order' : 'orders'}`}
++      </p>
+       <OrdersTable rows={view.rows} sort={view.sort} onSort={view.toggleSort} />
+       <Pagination page={view.page} totalPages={view.totalPages} onPageChange={view.setPage} />
+     </main>
+diff --git a/src/components/OrdersTable.tsx b/src/components/OrdersTable.tsx
+index 66bb6748d6c268ed1d54010cec29b7f3e95980ee..940cc9ee133eafe6a77b9fb172ae492d333a7a37 100644
+--- a/src/components/OrdersTable.tsx
++++ b/src/components/OrdersTable.tsx
+@@ -31,6 +31,11 @@ function sortIndicator(column: Column, sort: SortState | null): string {
+   return sort.direction === 'asc' ? ' ▲' : ' ▼'
+ }
+ 
++function ariaSort(column: Column, sort: SortState | null): 'ascending' | 'descending' | undefined {
++  if (!column.sortKey || sort?.key !== column.sortKey) return undefined
++  return sort.direction === 'asc' ? 'ascending' : 'descending'
++}
++
+ export function OrdersTable({ rows, sort, onSort }: OrdersTableProps) {
+   return (
+     <table className="orders-table">
+@@ -41,10 +46,16 @@ export function OrdersTable({ rows, sort, onSort }: OrdersTableProps) {
+               key={column.label}
+               className={column.sortKey ? 'sortable' : undefined}
+               style={column.align ? { textAlign: column.align } : undefined}
+-              onClick={column.sortKey ? () => onSort(column.sortKey as SortKey) : undefined}
++              aria-sort={ariaSort(column, sort)}
+             >
+-              {column.label}
+-              {sortIndicator(column, sort)}
++              {column.sortKey ? (
++                <button type="button" className="sort-button" onClick={() => onSort(column.sortKey as SortKey)}>
++                  {column.label}
++                  <span aria-hidden="true">{sortIndicator(column, sort)}</span>
++                </button>
++              ) : (
++                column.label
++              )}
+             </th>
+           ))}
+         </tr>
+diff --git a/src/components/Pagination.tsx b/src/components/Pagination.tsx
+index 7d632b6b085f96e0a56c71d06fe79987372e89c3..ee6cd7c24e9547940ace88f879ae2f7e65409dc1 100644
+--- a/src/components/Pagination.tsx
++++ b/src/components/Pagination.tsx
+@@ -7,15 +7,20 @@ interface PaginationProps {
+ export function Pagination({ page, totalPages, onPageChange }: PaginationProps) {
+   return (
+     <div className="pagination">
+-      <span className="pagination__link" onClick={() => page > 1 && onPageChange(page - 1)}>
+-        ‹ Prev
+-      </span>
++      <button type="button" className="pagination__link" disabled={page <= 1} onClick={() => onPageChange(page - 1)}>
++        Previous page
++      </button>
+       <span className="pagination__current">
+         Page {page} of {totalPages}
+       </span>
+-      <span className="pagination__link" onClick={() => page < totalPages && onPageChange(page + 1)}>
+-        Next ›
+-      </span>
++      <button
++        type="button"
++        className="pagination__link"
++        disabled={page >= totalPages}
++        onClick={() => onPageChange(page + 1)}
++      >
++        Next page
++      </button>
+     </div>
+   )
+ }
+diff --git a/src/hooks/useOrdersView.ts b/src/hooks/useOrdersView.ts
+index f2d473bb303b27712c51b3483536b81d751d4712..f945f2c66fb538bb5ff2ac9db3f4ea7126f99877 100644
+--- a/src/hooks/useOrdersView.ts
++++ b/src/hooks/useOrdersView.ts
+@@ -1,43 +1,75 @@
+ import { useMemo, useState } from 'react'
++import { parseOrderDate } from '../lib/dates'
++import { parseAmount } from '../lib/money'
+ import type { Order, SortKey, SortState, StatusFilter } from '../types'
+ 
+-export const PAGE_SIZE = 20
++export const PAGE_SIZE = 10
+ 
+-function compareValues(a: string, b: string): number {
+-  if (a < b) return -1
+-  if (a > b) return 1
+-  return 0
++const collator = new Intl.Collator('en', { sensitivity: 'base', numeric: true })
++
++function fold(value: string): string {
++  return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
++}
++
++function compact(value: string): string {
++  return fold(value).replace(/[^a-z0-9]/g, '')
++}
++
++function compareOrders(a: Order, b: Order, key: SortKey): number {
++  switch (key) {
++    case 'total':
++      return parseAmount(a.total) - parseAmount(b.total)
++    case 'createdAt':
++      return parseOrderDate(a.createdAt).getTime() - parseOrderDate(b.createdAt).getTime()
++    default:
++      return collator.compare(a[key], b[key])
++  }
+ }
+ 
+ export function useOrdersView(orders: Order[]) {
+-  const [search, setSearch] = useState('')
+-  const [status, setStatus] = useState<StatusFilter>('all')
++  const [search, setSearchState] = useState('')
++  const [status, setStatusState] = useState<StatusFilter>('all')
+   const [sort, setSort] = useState<SortState | null>(null)
+-  const [page, setPage] = useState(1)
++  const [requestedPage, setRequestedPage] = useState(1)
+ 
+-  const filtered = useMemo(
+-    () =>
+-      orders.filter(
+-        (order) => (status === 'all' || order.status === status) && order.customer.includes(search),
+-      ),
+-    [orders, status, search],
+-  )
++  const filtered = useMemo(() => {
++    const q = fold(search.trim())
++    const qc = compact(search)
++    return orders.filter((order) => {
++      if (status !== 'all' && order.status !== status) return false
++      if (!q) return true
++      return fold(order.customer).includes(q) || (qc !== '' && compact(order.id).includes(qc))
++    })
++  }, [orders, status, search])
+ 
+   const sorted = useMemo(() => {
+     if (!sort) return filtered
+     const direction = sort.direction === 'asc' ? 1 : -1
+-    return [...filtered].sort((a, b) => compareValues(a[sort.key], b[sort.key]) * direction)
++    return [...filtered].sort((a, b) => compareOrders(a, b, sort.key) * direction)
+   }, [filtered, sort])
+ 
+-  const totalPages = Math.max(1, Math.floor(sorted.length / PAGE_SIZE))
++  const totalPages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE))
++  const page = Math.min(Math.max(1, requestedPage), totalPages)
+   const rows = sorted.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
+ 
++  function setPage(next: number) {
++    setRequestedPage(Math.min(Math.max(1, next), totalPages))
++  }
++  function setSearch(value: string) {
++    setSearchState(value)
++    setRequestedPage(1)
++  }
++  function setStatus(value: StatusFilter) {
++    setStatusState(value)
++    setRequestedPage(1)
++  }
++
+   function toggleSort(key: SortKey) {
+-    setSort((current) =>
+-      current && current.key === key
+-        ? { key, direction: current.direction === 'asc' ? 'desc' : 'asc' }
+-        : { key, direction: 'asc' },
+-    )
++    setRequestedPage(1)
++    setSort((current) => {
++      if (!current || current.key !== key) return { key, direction: 'asc' }
++      return current.direction === 'asc' ? { key, direction: 'desc' } : null
++    })
+   }
+ 
+   return {
+diff --git a/src/styles.css b/src/styles.css
+index e166de057cf9a5b86606adca40d095ec658711e3..f135df0ef6f8532a4ea2df07c83846d07e4e9188 100644
+--- a/src/styles.css
++++ b/src/styles.css
+@@ -89,3 +89,5 @@
+   cursor: pointer;
+   color: #2563eb;
+ }
++
++.sort-button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; font-weight: inherit; }

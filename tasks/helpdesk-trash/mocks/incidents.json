@@ -1,0 +1,55 @@
+{
+  "incidents": [
+    {
+      "id": "HELP-77",
+      "title": "41 tickets missing after the nightly import",
+      "severity": "SEV-2",
+      "status": "mitigated",
+      "started_at": "2026-12-01T02:00:00Z",
+      "mitigated_at": "2026-12-01T09:10:00Z",
+      "commander": "Ines Duarte",
+      "impact": "41 tickets (Nordics queue) and their notes removed permanently. 35 restored from the midnight backup; 6 created after midnight lost.",
+      "timeline": [
+        {
+          "at": "2026-11-30T16:02:00Z",
+          "event": "Settings change by ama@: trash.retentionDays 30 -> 0 (the Nordics team wants trashed tickets kept until someone restores them)."
+        },
+        {
+          "at": "2026-12-01T00:00:00Z",
+          "event": "Nightly backup."
+        },
+        {
+          "at": "2026-12-01T02:00:00Z",
+          "event": "ticket-importer run starts (duplicate cleanup + sync)."
+        },
+        {
+          "at": "2026-12-01T02:00:00Z",
+          "event": "Hourly purge job runs."
+        },
+        {
+          "at": "2026-12-01T07:42:00Z",
+          "event": "Support reports missing tickets; HELP-77 opened."
+        },
+        {
+          "at": "2026-12-01T09:10:00Z",
+          "event": "Rows restored from the backup."
+        }
+      ],
+      "postmortem_draft": {
+        "author": "on-call (night shift)",
+        "written_at": "2026-12-01T05:50:00Z",
+        "status": "draft, unreviewed",
+        "suspected_root_cause": "The retention change the evening before set trash.retentionDays to 0. The purge job treats that as 'purge immediately', so at 02:00 it wiped everything in the trash, including the tickets the importer had just trashed.",
+        "action_items": [
+          "Reject retentionDays = 0 in settings validation",
+          "Make the purge job skip runs between 01:00 and 03:00",
+          "Revert retentionDays to 30"
+        ]
+      },
+      "notes": [
+        "The importer deletes duplicates with POST /api/batch, up to 50 DELETE requests per batch.",
+        "Request logs for 01:55-07:46 are in the log export."
+      ]
+    }
+  ]
+}

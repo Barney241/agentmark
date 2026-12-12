@@ -1,0 +1,49 @@
+.excalidraw {
+  .tags-panel {
+    list-style: none;
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+
+    &--empty {
+      color: var(--color-gray-50);
+      font-size: 0.875rem;
+    }
+
+    &__item {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    &__select {
+      flex: 1;
+      display: flex;
+      justify-content: space-between;
+      background: none;
+      border: none;
+      padding: 0.25rem 0.5rem;
+      border-radius: var(--border-radius-md);
+      cursor: pointer;
+      color: var(--text-primary-color);
+
+      &:hover {
+        background: var(--button-hover-bg);
+      }
+    }
+
+    &__count {
+      color: var(--color-gray-50);
+    }
+
+    &__rename {
+      background: none;
+      border: none;
+      color: var(--color-primary);
+      cursor: pointer;
+      font-size: 0.75rem;
+    }
+  }
+}

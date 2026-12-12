@@ -1,0 +1,24 @@
+id = "whiteboard-tags"
+title = "Renamed tags snap back on shared boards (BOARD-140, BOARD-152)"
+tier = "hard"
+minutes = 30
+tags = ["frontend", "typescript", "react"]
+grade = "tests"
+allowed_paths = ["packages/excalidraw/**", "packages/element/**", "packages/common/**", "FORK.md"]
+test_cmd = "npx vitest run packages/excalidraw/tests/tags.test.tsx"
+image = "agentmark/task-whiteboard-tags:2"
+setup = "COREPACK_ENABLE_DOWNLOAD_PROMPT=0 corepack pnpm install --frozen-lockfile --ignore-scripts --reporter=silent"
+setup_minutes = 1
+requires = ["node>=22.13", "corepack"]
+deps = ["node_modules", "excalidraw-app/node_modules", "packages/common/node_modules", "packages/element/node_modules", "packages/excalidraw/node_modules", "packages/fractional-indexing/node_modules", "packages/history/node_modules", "packages/sloppy/node_modules", "packages/utils/node_modules"]
+protected_paths = ["package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", "vitest.config.mts", "setupTests.ts", "packages/excalidraw/package.json", "packages/element/package.json", "packages/common/package.json", "packages/excalidraw/tests/helpers/api.ts", "packages/excalidraw/tests/helpers/ui.ts", "packages/excalidraw/tests/test-utils.ts"]
+
+[source]
+repo = "https://github.com/excalidraw/excalidraw"
+commit = "b368c3bb37b29b7dcd583c6daf4e186eb3cb6053"
+license = "MIT"
+
+[[runner]]
+kind = "vitest"
+dir = "."
+suite = ["packages/excalidraw/tests/__hidden__/", "packages/excalidraw/tests/tags.test.tsx", "packages/excalidraw/tests/history.test.tsx", "packages/excalidraw/tests/regressionTests.test.tsx", "packages/excalidraw/tests/actionStyles.test.tsx", "packages/excalidraw/actions/"]

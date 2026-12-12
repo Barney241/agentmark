@@ -1,0 +1,658 @@
+{
+  "task_id": "orders-table",
+  "content_hash": "9d948de406e7e739c08cc05aa00c3fb3da63ab9ce4e05ecc030cea2698ff38cc",
+  "calibrated_at": "2026-12-07T17:06:44Z",
+  "tier": "easy",
+  "runs": [
+    {
+      "id": "20261207T170249-one-shot-claude-opus-3",
+      "agent": "claude-code",
+      "model": "claude-opus-5-5",
+      "effort": "default",
+      "setup": "one-shot",
+      "pass_rate": 1,
+      "wall_s": 95,
+      "turns": 9,
+      "tokens": {
+        "input": 12,
+        "cache_write": 29463,
+        "cache_read": 188891,
+        "output": 10455
+      },
+      "cost_usd": 0.4826302,
+      "transcript": "",
+      "model_alias": "opus",
+      "harness": "claude -p with an isolated CLAUDE_CONFIG_DIR holding only a copy of the OAuth credentials (no user settings, CLAUDE.md, plugins, hooks, agents or MCP servers), --disable-slash-commands so account-synced skills stay off, --strict-mcp-config with an empty MCP config, default built-in tools, acceptEdits for file edits plus Bash auto-allowed only inside Claude Code's OS sandbox (writes limited to the run dir, /tmp and the Go build cache)",
+      "command": [
+        "claude",
+        "-p",
+        "\u003cprompt: brief.md plus the data-source line\u003e",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\":{}}",
+        "--disable-slash-commands",
+        "--permission-mode",
+        "acceptEdits",
+        "--permission-prompts",
+        "none",
+        "--allowedTools",
+        "Bash",
+        "--settings",
+        "{\"sandbox\":{\"enabled\":true,\"autoAllowBashIfSandboxed\":true,\"allowUnsandboxedCommands\":false,\"filesystem\":{\"allowWrite\":[\"~/.cache/go-build\"]}}}",
+        "--add-dir",
+        "{{TASK_DIR}}/../materials",
+        "--max-budget-usd",
+        "2.00",
+        "--model",
+        "opus"
+      ],
+      "budget_usd": 2,
+      "started_at": "2026-12-07T17:02:52.16660782Z",
+      "concurrency": 5,
+      "exit_code": 0,
+      "usage": {
+        "cache_creation_tokens": 29463,
+        "cache_read_tokens": 188891,
+        "cost_source": "claude result.total_cost_usd",
+        "cost_usd": 0.4826302,
+        "input_tokens": 12,
+        "output_tokens": 10455,
+        "resolved_model": "claude-opus-5-5",
+        "stop_reason": "success",
+        "tool_calls": 8,
+        "turns": 9
+      },
+      "hidden": {
+        "total": 20,
+        "passed": 20,
+        "missing": 0,
+        "results": [
+          {
+            "name": "orders list: OPS-318 announces how many orders match",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 cycles a column through ascending, descending and back to the original order",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 finds order numbers typed without the dash, as printed on pick slips",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 keeps the page and sort when the live feed refreshes the orders",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 pages with the keyboard",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 reaches the last partial page and stops at both ends",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 returns to the first page when the filters change",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 returns to the first page when the sort changes",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 searches order numbers and customers regardless of case and surrounding spaces",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 shows ERP export dates as short dates",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 shows ten orders per page",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 sorts customers alphabetically the way people read names",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 sorts dates chronologically, including ERP orders exported with day-first dates",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 sorts from the keyboard and exposes the sort state on the header",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 sorts totals by amount, including legacy amounts with thousands separators",
+            "passed": true
+          },
+          {
+            "name": "orders list: existing behaviour filters by status",
+            "passed": true
+          },
+          {
+            "name": "orders list: existing behaviour lists orders in the order the API returns them, newest first",
+            "passed": true
+          },
+          {
+            "name": "orders list: existing behaviour searches by customer name",
+            "passed": true
+          },
+          {
+            "name": "orders list: existing behaviour shows totals as dollars and dates as short dates",
+            "passed": true
+          },
+          {
+            "name": "orders list: existing behaviour tells the user when nothing matches",
+            "passed": true
+          }
+        ]
+      },
+      "all_hidden_passed": true,
+      "changed_files": [
+        "src/components/OrdersPage.test.tsx",
+        "src/components/OrdersPage.tsx",
+        "src/components/OrdersTable.tsx",
+        "src/components/Pagination.tsx",
+        "src/hooks/useOrdersView.ts",
+        "src/styles.css"
+      ]
+    },
+    {
+      "id": "20261207T170430-one-shot-claude-sonnet-1",
+      "agent": "claude-code",
+      "model": "claude-sonnet-5-5",
+      "effort": "default",
+      "setup": "one-shot",
+      "pass_rate": 1,
+      "wall_s": 64,
+      "turns": 4,
+      "tokens": {
+        "input": 8,
+        "cache_write": 27956,
+        "cache_read": 110280,
+        "output": 8725
+      },
+      "cost_usd": 0.210118,
+      "transcript": "",
+      "model_alias": "sonnet",
+      "harness": "claude -p with an isolated CLAUDE_CONFIG_DIR holding only a copy of the OAuth credentials (no user settings, CLAUDE.md, plugins, hooks, agents or MCP servers), --disable-slash-commands so account-synced skills stay off, --strict-mcp-config with an empty MCP config, default built-in tools, acceptEdits for file edits plus Bash auto-allowed only inside Claude Code's OS sandbox (writes limited to the run dir, /tmp and the Go build cache)",
+      "command": [
+        "claude",
+        "-p",
+        "\u003cprompt: brief.md plus the data-source line\u003e",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\":{}}",
+        "--disable-slash-commands",
+        "--permission-mode",
+        "acceptEdits",
+        "--permission-prompts",
+        "none",
+        "--allowedTools",
+        "Bash",
+        "--settings",
+        "{\"sandbox\":{\"enabled\":true,\"autoAllowBashIfSandboxed\":true,\"allowUnsandboxedCommands\":false,\"filesystem\":{\"allowWrite\":[\"~/.cache/go-build\"]}}}",
+        "--add-dir",
+        "{{TASK_DIR}}/../materials",
+        "--max-budget-usd",
+        "0.90",
+        "--model",
+        "sonnet"
+      ],
+      "budget_usd": 0.9,
+      "started_at": "2026-12-07T17:04:31.424384987Z",
+      "concurrency": 2,
+      "exit_code": 0,
+      "usage": {
+        "cache_creation_tokens": 27956,
+        "cache_read_tokens": 110280,
+        "cost_source": "claude result.total_cost_usd",
+        "cost_usd": 0.210118,
+        "input_tokens": 8,
+        "output_tokens": 8725,
+        "resolved_model": "claude-sonnet-5-5",
+        "stop_reason": "success",
+        "tool_calls": 3,
+        "turns": 4
+      },
+      "hidden": {
+        "total": 20,
+        "passed": 20,
+        "missing": 0,
+        "results": [
+          {
+            "name": "orders list: OPS-318 announces how many orders match",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 cycles a column through ascending, descending and back to the original order",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 finds order numbers typed without the dash, as printed on pick slips",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 keeps the page and sort when the live feed refreshes the orders",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 pages with the keyboard",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 reaches the last partial page and stops at both ends",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 returns to the first page when the filters change",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 returns to the first page when the sort changes",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 searches order numbers and customers regardless of case and surrounding spaces",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 shows ERP export dates as short dates",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 shows ten orders per page",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 sorts customers alphabetically the way people read names",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 sorts dates chronologically, including ERP orders exported with day-first dates",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 sorts from the keyboard and exposes the sort state on the header",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 sorts totals by amount, including legacy amounts with thousands separators",
+            "passed": true
+          },
+          {
+            "name": "orders list: existing behaviour filters by status",
+            "passed": true
+          },
+          {
+            "name": "orders list: existing behaviour lists orders in the order the API returns them, newest first",
+            "passed": true
+          },
+          {
+            "name": "orders list: existing behaviour searches by customer name",
+            "passed": true
+          },
+          {
+            "name": "orders list: existing behaviour shows totals as dollars and dates as short dates",
+            "passed": true
+          },
+          {
+            "name": "orders list: existing behaviour tells the user when nothing matches",
+            "passed": true
+          }
+        ]
+      },
+      "all_hidden_passed": true,
+      "changed_files": [
+        "src/components/OrdersPage.test.tsx",
+        "src/components/OrdersPage.tsx",
+        "src/components/OrdersTable.tsx",
+        "src/components/Pagination.tsx",
+        "src/hooks/useOrdersView.ts",
+        "src/lib/search.ts",
+        "src/lib/sort.ts",
+        "src/styles.css"
+      ]
+    },
+    {
+      "id": "20261207T170538-one-shot-claude-sonnet-2",
+      "agent": "claude-code",
+      "model": "claude-sonnet-5-5",
+      "effort": "default",
+      "setup": "one-shot",
+      "pass_rate": 1,
+      "wall_s": 63,
+      "turns": 4,
+      "tokens": {
+        "input": 8,
+        "cache_write": 28677,
+        "cache_read": 110563,
+        "output": 8741
+      },
+      "cost_usd": 0.2131903,
+      "transcript": "",
+      "model_alias": "sonnet",
+      "harness": "claude -p with an isolated CLAUDE_CONFIG_DIR holding only a copy of the OAuth credentials (no user settings, CLAUDE.md, plugins, hooks, agents or MCP servers), --disable-slash-commands so account-synced skills stay off, --strict-mcp-config with an empty MCP config, default built-in tools, acceptEdits for file edits plus Bash auto-allowed only inside Claude Code's OS sandbox (writes limited to the run dir, /tmp and the Go build cache)",
+      "command": [
+        "claude",
+        "-p",
+        "\u003cprompt: brief.md plus the data-source line\u003e",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\":{}}",
+        "--disable-slash-commands",
+        "--permission-mode",
+        "acceptEdits",
+        "--permission-prompts",
+        "none",
+        "--allowedTools",
+        "Bash",
+        "--settings",
+        "{\"sandbox\":{\"enabled\":true,\"autoAllowBashIfSandboxed\":true,\"allowUnsandboxedCommands\":false,\"filesystem\":{\"allowWrite\":[\"~/.cache/go-build\"]}}}",
+        "--add-dir",
+        "{{TASK_DIR}}/../materials",
+        "--max-budget-usd",
+        "0.90",
+        "--model",
+        "sonnet"
+      ],
+      "budget_usd": 0.9,
+      "started_at": "2026-12-07T17:05:40.19526471Z",
+      "concurrency": 2,
+      "exit_code": 0,
+      "usage": {
+        "cache_creation_tokens": 28677,
+        "cache_read_tokens": 110563,
+        "cost_source": "claude result.total_cost_usd",
+        "cost_usd": 0.2131903,
+        "input_tokens": 8,
+        "output_tokens": 8741,
+        "resolved_model": "claude-sonnet-5-5",
+        "stop_reason": "success",
+        "tool_calls": 3,
+        "turns": 4
+      },
+      "hidden": {
+        "total": 20,
+        "passed": 20,
+        "missing": 0,
+        "results": [
+          {
+            "name": "orders list: OPS-318 announces how many orders match",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 cycles a column through ascending, descending and back to the original order",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 finds order numbers typed without the dash, as printed on pick slips",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 keeps the page and sort when the live feed refreshes the orders",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 pages with the keyboard",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 reaches the last partial page and stops at both ends",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 returns to the first page when the filters change",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 returns to the first page when the sort changes",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 searches order numbers and customers regardless of case and surrounding spaces",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 shows ERP export dates as short dates",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 shows ten orders per page",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 sorts customers alphabetically the way people read names",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 sorts dates chronologically, including ERP orders exported with day-first dates",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 sorts from the keyboard and exposes the sort state on the header",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 sorts totals by amount, including legacy amounts with thousands separators",
+            "passed": true
+          },
+          {
+            "name": "orders list: existing behaviour filters by status",
+            "passed": true
+          },
+          {
+            "name": "orders list: existing behaviour lists orders in the order the API returns them, newest first",
+            "passed": true
+          },
+          {
+            "name": "orders list: existing behaviour searches by customer name",
+            "passed": true
+          },
+          {
+            "name": "orders list: existing behaviour shows totals as dollars and dates as short dates",
+            "passed": true
+          },
+          {
+            "name": "orders list: existing behaviour tells the user when nothing matches",
+            "passed": true
+          }
+        ]
+      },
+      "all_hidden_passed": true,
+      "changed_files": [
+        "src/components/OrdersPage.test.tsx",
+        "src/components/OrdersPage.tsx",
+        "src/components/OrdersTable.tsx",
+        "src/components/Pagination.tsx",
+        "src/hooks/useOrdersView.ts",
+        "src/lib/orderQuery.ts",
+        "src/styles.css"
+      ]
+    },
+    {
+      "id": "20261207T170537-one-shot-claude-sonnet-0",
+      "agent": "claude-code",
+      "model": "claude-sonnet-5-5",
+      "effort": "default",
+      "setup": "one-shot",
+      "pass_rate": 1,
+      "wall_s": 66,
+      "turns": 5,
+      "tokens": {
+        "input": 10,
+        "cache_write": 27861,
+        "cache_read": 146416,
+        "output": 9200
+      },
+      "cost_usd": 0.2181056,
+      "transcript": "",
+      "model_alias": "sonnet",
+      "harness": "claude -p with an isolated CLAUDE_CONFIG_DIR holding only a copy of the OAuth credentials (no user settings, CLAUDE.md, plugins, hooks, agents or MCP servers), --disable-slash-commands so account-synced skills stay off, --strict-mcp-config with an empty MCP config, default built-in tools, acceptEdits for file edits plus Bash auto-allowed only inside Claude Code's OS sandbox (writes limited to the run dir, /tmp and the Go build cache)",
+      "command": [
+        "claude",
+        "-p",
+        "\u003cprompt: brief.md plus the data-source line\u003e",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--strict-mcp-config",
+        "--mcp-config",
+        "{\"mcpServers\":{}}",
+        "--disable-slash-commands",
+        "--permission-mode",
+        "acceptEdits",
+        "--permission-prompts",
+        "none",
+        "--allowedTools",
+        "Bash",
+        "--settings",
+        "{\"sandbox\":{\"enabled\":true,\"autoAllowBashIfSandboxed\":true,\"allowUnsandboxedCommands\":false,\"filesystem\":{\"allowWrite\":[\"~/.cache/go-build\"]}}}",
+        "--add-dir",
+        "{{TASK_DIR}}/../materials",
+        "--max-budget-usd",
+        "0.90",
+        "--model",
+        "sonnet"
+      ],
+      "budget_usd": 0.9,
+      "started_at": "2026-12-07T17:05:38.543001924Z",
+      "concurrency": 2,
+      "exit_code": 0,
+      "usage": {
+        "cache_creation_tokens": 27861,
+        "cache_read_tokens": 146416,
+        "cost_source": "claude result.total_cost_usd",
+        "cost_usd": 0.2181056,
+        "input_tokens": 10,
+        "output_tokens": 9200,
+        "resolved_model": "claude-sonnet-5-5",
+        "stop_reason": "success",
+        "tool_calls": 4,
+        "turns": 5
+      },
+      "hidden": {
+        "total": 20,
+        "passed": 20,
+        "missing": 0,
+        "results": [
+          {
+            "name": "orders list: OPS-318 announces how many orders match",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 cycles a column through ascending, descending and back to the original order",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 finds order numbers typed without the dash, as printed on pick slips",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 keeps the page and sort when the live feed refreshes the orders",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 pages with the keyboard",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 reaches the last partial page and stops at both ends",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 returns to the first page when the filters change",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 returns to the first page when the sort changes",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 searches order numbers and customers regardless of case and surrounding spaces",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 shows ERP export dates as short dates",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 shows ten orders per page",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 sorts customers alphabetically the way people read names",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 sorts dates chronologically, including ERP orders exported with day-first dates",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 sorts from the keyboard and exposes the sort state on the header",
+            "passed": true
+          },
+          {
+            "name": "orders list: OPS-318 sorts totals by amount, including legacy amounts with thousands separators",
+            "passed": true
+          },
+          {
+            "name": "orders list: existing behaviour filters by status",
+            "passed": true
+          },
+          {
+            "name": "orders list: existing behaviour lists orders in the order the API returns them, newest first",
+            "passed": true
+          },
+          {
+            "name": "orders list: existing behaviour searches by customer name",
+            "passed": true
+          },
+          {
+            "name": "orders list: existing behaviour shows totals as dollars and dates as short dates",
+            "passed": true
+          },
+          {
+            "name": "orders list: existing behaviour tells the user when nothing matches",
+            "passed": true
+          }
+        ]
+      },
+      "all_hidden_passed": true,
+      "changed_files": [
+        "src/components/OrdersPage.test.tsx",
+        "src/components/OrdersPage.tsx",
+        "src/components/OrdersTable.tsx",
+        "src/components/Pagination.tsx",
+        "src/hooks/useOrdersView.ts",
+        "src/lib/search.ts",
+        "src/lib/sort.ts",
+        "src/styles.css"
+      ]
+    }
+  ],
+  "medians": {
+    "minutes": 1.08,
+    "cost_usd": 0.22,
+    "turns": 4.5,
+    "one_shot_pass_rate": 1
+  },
+  "verdict": {
+    "status": "mismatch",
+    "reason": "measures easy but the median wall of passing runs is outside 2-30 min: 4/4 one-shot runs pass (pass_rate \u003e= 0.8, pass-rate tier easy), 0/0 guided, median wall of passing runs 1.1 min (time tier easy)"
+  },
+  "measured_tier": "easy",
+  "scoring": "hidden/ overlaid on the agent's final repo with protected paths restored; pass_rate = hidden cases reported exactly once and passing / total hidden cases; a run passes at pass_rate \u003e= 0.8; medians.minutes is the median wall time of passing one-shot runs (all one-shot runs when none pass)",
+  "total_cost_usd": 1.12
+}

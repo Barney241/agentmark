@@ -26,8 +26,8 @@ jobs:
         run: go vet ./...
       - name: shellcheck install.sh
         run: shellcheck -s sh scripts/install.sh
-      - name: only hello-api is a task folder
-        run: go test -count=1 -run 'TestOnlyExampleTaskFolderIsHelloAPI|TestImageCopiesOnlyExampleTasks' ./test/examples
+      - name: the image copies only the example task
+        run: go test -count=1 -run 'TestImageCopiesOnlyExampleTasks' ./test/examples
       - name: hello-api hidden tests fail on repo and pass with solution.patch
         run: go test -count=1 -run 'TestHiddenTestsFailOnRepoAndPassWithSolution' -v ./test/examples
       - name: pack validate examples/tasks (grading sandbox)
@@ -64,6 +64,23 @@ jobs:
           AGENTMARK_E2E: "1"
           AGENTMARK_E2E_JUDGE: replay
         run: go test -count=1 -timeout 30m -run TestEndToEnd -v ./e2e
+
+  tasks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: tasks
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: tasks/go.mod
+      - run: go vet ./...
+      - name: validate every task through docker
+        env:
+          AGENTMARK_VALIDATE_MODE: docker
+        run: go test -count=1 -timeout 35m ./...
 
   build:
     runs-on: ubuntu-latest

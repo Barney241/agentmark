@@ -1,0 +1,96 @@
+{
+  "exported_at": "2026-12-01T09:00:00Z",
+  "traefik": "acme-fork v3.8.1-acme.4",
+  "file_provider": {
+    "http": {
+      "routers": {
+        "payments": {
+          "rule": "Host(`api.acme.example`) && (PathPrefix(`/v1/charges`) || PathPrefix(`/v1/customers`))",
+          "service": "payments",
+          "middlewares": [
+            "payments-idempotency",
+            "payments-retry"
+          ]
+        },
+        "refunds": {
+          "rule": "Host(`api.acme.example`) && PathPrefix(`/v1/refunds`)",
+          "service": "refunds",
+          "middlewares": [
+            "refunds-idempotency"
+          ]
+        }
+      },
+      "middlewares": {
+        "payments-idempotency": {
+          "idempotency": {
+            "lifetime": "24h"
+          }
+        },
+        "payments-retry": {
+          "retry": {
+            "attempts": 2,
+            "initialInterval": "100ms"
+          }
+        },
+        "refunds-idempotency": {
+          "idempotency": {
+            "headerName": "X-Request-Key",
+            "lifetime": "72h",
+            "maxEntries": 50000
+          }
+        }
+      },
+      "services": {
+        "payments": {
+          "loadBalancer": {
+            "sticky": {
+              "cookie": {
+                "name": "pay_sticky"
+              }
+            },
+            "servers": [
+              {
+                "url": "http://10.4.1.11:8080"
+              },
+              {
+                "url": "http://10.4.1.12:8080"
+              }
+            ],
+            "healthCheck": {
+              "path": "/healthz",
+              "interval": "5s",
+              "timeout": "2s"
+            }
+          }
+        },
+        "refunds": {
+          "loadBalancer": {
+            "servers": [
+              {
+                "url": "http://10.4.2.20:8080"
+              }
+            ]
+          }
+        }
+      }
+    }
+  },
+  "docker_labels": {
+    "partner-api": [
+      "traefik.http.routers.partner-api.rule=Host(`partners.acme.example`)",
+      "traefik.http.routers.partner-api.middlewares=partner-idem",
+      "traefik.http.middlewares.partner-idem.idempotency=true",
+      "traefik.http.middlewares.partner-idem.idempotency.lifetime=12h"
+    ]
+  },
+  "pending_changes": [
+    {
+      "router": "partner-api",
+      "owner": "Partner Integrations",
+      "after": "PAY-418 ships",
+      "labels": [
+        "traefik.http.middlewares.partner-idem.idempotency.scopeHeader=X-Partner-Id"
+      ]
+    }
+  ]
+}

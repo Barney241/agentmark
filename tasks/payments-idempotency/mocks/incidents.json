@@ -1,0 +1,55 @@
+{
+  "incidents": [
+    {
+      "id": "INC-2291",
+      "title": "Duplicate card charges on POST /v1/charges",
+      "severity": "SEV-1",
+      "status": "mitigated",
+      "started_at": "2026-11-28T09:10:00Z",
+      "mitigated_at": "2026-11-28T09:41:00Z",
+      "commander": "Sam Okafor",
+      "impact": "312 customers charged twice; 9 partner shops shown charges belonging to other shops; from 09:31 some customers could not pay at all (their retries kept failing).",
+      "timeline": [
+        {
+          "at": "2026-11-28T09:06:00Z",
+          "event": "payments-2 starts failing health checks intermittently (GC pauses after the 08:55 deploy). Load shifts to payments-1."
+        },
+        {
+          "at": "2026-11-28T09:10:00Z",
+          "event": "p99 latency of POST /v1/charges rises from 300 ms to 4-6 s on payments-1."
+        },
+        {
+          "at": "2026-11-28T09:12:00Z",
+          "event": "First duplicate charge recorded by the payments DB."
+        },
+        {
+          "at": "2026-11-28T09:24:00Z",
+          "event": "Support escalates double charges; INC-2291 opened."
+        },
+        {
+          "at": "2026-11-28T09:31:00Z",
+          "event": "payments-2 returns 503 for ~40 s before being marked down."
+        },
+        {
+          "at": "2026-11-28T09:41:00Z",
+          "event": "payments-2 drained, payments scaled to 6 replicas; latency back under 400 ms; duplicates stop."
+        }
+      ],
+      "postmortem_draft": {
+        "author": "on-call (night shift)",
+        "written_at": "2026-11-29T03:10:00Z",
+        "status": "draft, unreviewed",
+        "suspected_root_cause": "The retry middleware on the payments router replayed POST /v1/charges to the second backend while payments-2 was flapping, so the payments service received the same charge twice. The gateway logs are full of retry attempts during the window.",
+        "action_items": [
+          "Remove payments-retry from the payments router",
+          "Raise health check interval to 30 s",
+          "Ask partner SDK team to add jitter to retries"
+        ]
+      },
+      "notes": [
+        "Client SDKs (web, iOS, Android, partner) retry a POST after a 2 s client-side timeout or a 5xx answer, re-sending the same Idempotency-Key and body. Customers also press Pay again, which re-sends the same key.",
+        "Gateway runs 3 Traefik instances; payments routers use sticky sessions (cookie) so a client's retry reaches the same instance."
+      ]
+    }
+  ]
+}

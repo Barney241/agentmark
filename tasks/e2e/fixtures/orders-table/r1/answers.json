@@ -1,0 +1,4 @@
+[
+  "Claude Code read the ticket and the tracker, wrote the handler and the tests, and ran go test until it passed.",
+  "Next time I would ask it for the error cases first and review the diff before it ran the tests."
+]

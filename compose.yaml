@@ -15,7 +15,7 @@ services:
     volumes:
       - pb_data:/pb_data
       - /var/run/docker.sock:/var/run/docker.sock
-      - ${AGENTMARK_TASKS_PATH:-./agentmark-tasks}:/tasks:ro
+      - ${AGENTMARK_TASKS_PATH:-./tasks}:/tasks:ro
       - ${AGENTMARK_SECRETS_PATH:-./secrets}:/run/agentmark:ro
     group_add: ["${DOCKER_GID:-999}"]
     healthcheck:

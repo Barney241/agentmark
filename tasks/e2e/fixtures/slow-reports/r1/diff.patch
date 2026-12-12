@@ -1,0 +1,345 @@
+diff --git a/internal/reports/receivables.go b/internal/reports/receivables.go
+index 8c76e9c08c82880652d53d48549c96cb962600d2..9a4609ea4e929140a2b7222d2665d8ec86f18646 100644
+--- a/internal/reports/receivables.go
++++ b/internal/reports/receivables.go
+@@ -2,7 +2,6 @@ package reports
+ 
+ import (
+ 	"context"
+-	"errors"
+ 	"fmt"
+ 	"sort"
+ 	"time"
+@@ -50,16 +49,40 @@ func (s *Service) Receivables(ctx context.Context, accountID string) ([]Row, err
+ 		return nil, fmt.Errorf("load payments: %w", err)
+ 	}
+ 	now := s.now()
++
++	settled := make(map[string]domain.Money)
++	for _, payment := range payments {
++		if payment.State == domain.PaymentSettled {
++			settled[payment.InvoiceID] += payment.Amount
++		}
++	}
++
++	seen := make(map[string]struct{})
++	var customerIDs []string
++	for _, invoice := range invoices {
++		if invoice.Voided {
++			continue
++		}
++		if _, ok := seen[invoice.CustomerID]; !ok {
++			seen[invoice.CustomerID] = struct{}{}
++			customerIDs = append(customerIDs, invoice.CustomerID)
++		}
++	}
++	customers, err := s.store.Customers(ctx, accountID, customerIDs)
++	if err != nil {
++		return nil, fmt.Errorf("load customers: %w", err)
++	}
++
+ 	rows := make([]Row, 0, len(invoices))
+ 	for _, invoice := range invoices {
+ 		if invoice.Voided {
+ 			continue
+ 		}
+-		name, err := s.customerName(ctx, accountID, invoice.CustomerID)
+-		if err != nil {
+-			return nil, err
++		name := DeletedCustomerName
++		if customer, ok := customers[invoice.CustomerID]; ok {
++			name = customer.Name
+ 		}
+-		balance := billing.BalanceOf(invoice, billing.AppliedTo(invoice.ID, payments))
++		balance := billing.BalanceOf(invoice, settled[invoice.ID])
+ 		rows = append(rows, Row{
+ 			InvoiceID:    invoice.ID,
+ 			Number:       invoice.Number,
+@@ -78,18 +101,6 @@ func (s *Service) Receivables(ctx context.Context, accountID string) ([]Row, err
+ 	return rows, nil
+ }
+ 
+-func (s *Service) customerName(ctx context.Context, accountID, customerID string) (string, error) {
+-	customer, err := s.store.Customer(ctx, accountID, customerID)
+-	switch {
+-	case err == nil:
+-		return customer.Name, nil
+-	case errors.Is(err, store.ErrNotFound):
+-		return DeletedCustomerName, nil
+-	default:
+-		return "", fmt.Errorf("load customer %s: %w", customerID, err)
+-	}
+-}
+-
+ type SortKey string
+ 
+ const (
+diff --git a/internal/reports/receivables_test.go b/internal/reports/receivables_test.go
+index c53e06344f4a693655c50d47d7cd5218b5bf6f94..00db246bd2c282cf007aa49747354f37df02ce31 100644
+--- a/internal/reports/receivables_test.go
++++ b/internal/reports/receivables_test.go
+@@ -47,3 +47,34 @@ func TestSearchFiltersByStatus(t *testing.T) {
+ 		t.Fatalf("unexpected page: %+v", page)
+ 	}
+ }
++
++func TestSearchMatchesCustomerNameAndTotalsCoverAllPages(t *testing.T) {
++	service := NewService(fixture(), func() time.Time { return reportDay })
++	page, err := service.Search(context.Background(), "acct", Query{Text: "globex", PageSize: 1})
++	if err != nil {
++		t.Fatal(err)
++	}
++	if page.Total != 1 || page.Rows[0].Number != "INV-0001" {
++		t.Fatalf("unexpected page: %+v", page)
++	}
++	page, err = service.Search(context.Background(), "acct", Query{PageSize: 1})
++	if err != nil {
++		t.Fatal(err)
++	}
++	if len(page.Rows) != 1 || page.Total != 2 || page.Summary.Amount != 30_000 || page.Summary.Paid != 2_500 {
++		t.Fatalf("unexpected page: %+v", page)
++	}
++}
++
++func TestReceivablesKeepsDeletedCustomersAndIgnoresUnsettledPayments(t *testing.T) {
++	memory := fixture()
++	memory.DeleteCustomer("acct", "cus_2")
++	memory.PutPayment(domain.Payment{ID: "pay_2", AccountID: "acct", InvoiceID: "inv_2", Amount: 5_000, State: domain.PaymentPending})
++	rows, err := NewService(memory, func() time.Time { return reportDay }).Receivables(context.Background(), "acct")
++	if err != nil {
++		t.Fatal(err)
++	}
++	if rows[1].CustomerName != DeletedCustomerName || rows[1].Paid != 0 {
++		t.Fatalf("unexpected row: %+v", rows[1])
++	}
++}
+diff --git a/internal/reports/search.go b/internal/reports/search.go
+index 2b9cb73672549013b53edc3dec56731ac40d829f..9a3e97bddb24ae7cd447d5932ad528f268817997 100644
+--- a/internal/reports/search.go
++++ b/internal/reports/search.go
+@@ -100,7 +100,9 @@ func matches(row Row, query Query) bool {
+ 	if query.Text == "" {
+ 		return true
+ 	}
+-	return strings.Contains(strings.ToLower(row.Number), strings.ToLower(query.Text))
++	needle := strings.ToLower(query.Text)
++	return strings.Contains(strings.ToLower(row.Number), needle) ||
++		strings.Contains(strings.ToLower(row.CustomerName), needle)
+ }
+ 
+ func pageOf(rows []Row, page, pageSize int) []Row {
+diff --git a/web/src/api.ts b/web/src/api.ts
+index a283286ef779501b5e81698ebc74c6a7d28074ab..a9cd49555fe760414d0e53d2905365464a33ff7b 100644
+--- a/web/src/api.ts
++++ b/web/src/api.ts
+@@ -37,3 +37,34 @@ export async function getJSON<T>(path: string, signal?: AbortSignal): Promise<T>
+ export function fetchReceivables(account: string, signal?: AbortSignal): Promise<ReceivableRow[]> {
+   return getJSON<ReceivableRow[]>(`${accountPath(account)}/receivables`, signal);
+ }
++
++export interface ReceivablesSummary {
++  count: number;
++  amountCents: number;
++  paidCents: number;
++  outstandingCents: number;
++}
++
++export interface ReceivablesPage {
++  rows: ReceivableRow[];
++  page: number;
++  pageSize: number;
++  total: number;
++  summary: ReceivablesSummary;
++}
++
++export interface ReceivablesQuery {
++  status: string;
++  q: string;
++  sort: string;
++  page: number;
++  pageSize: number;
++}
++
++export function searchReceivables(account: string, query: ReceivablesQuery, signal?: AbortSignal): Promise<ReceivablesPage> {
++  const params = new URLSearchParams({ page: String(query.page), pageSize: String(query.pageSize) });
++  if (query.status !== "all") params.set("status", query.status);
++  if (query.q.trim()) params.set("q", query.q.trim());
++  if (query.sort) params.set("sort", query.sort);
++  return getJSON<ReceivablesPage>(`${accountPath(account)}/receivables/search?${params}`, signal);
++}
+diff --git a/web/src/receivables/ReceivablesReport.test.tsx b/web/src/receivables/ReceivablesReport.test.tsx
+index 9cef50b1a69a920ec6736b93c6b7a5cc32fd5d55..6f817d97ecba1db8b59ea3eb2577739391639287 100644
+--- a/web/src/receivables/ReceivablesReport.test.tsx
++++ b/web/src/receivables/ReceivablesReport.test.tsx
+@@ -1,4 +1,4 @@
+-import { render, screen } from "@testing-library/react";
++import { fireEvent, render, screen } from "@testing-library/react";
+ import { describe, expect, it, vi } from "vitest";
+ import { ReceivablesReport } from "./ReceivablesReport";
+ 
+@@ -10,7 +10,8 @@ describe("ReceivablesReport", () => {
+     vi.stubGlobal(
+       "fetch",
+       vi.fn(async () =>
+-        jsonResponse([
++        jsonResponse({
++          rows: [
+           {
+             invoiceId: "inv_1",
+             number: "INV-0001",
+@@ -24,7 +25,12 @@ describe("ReceivablesReport", () => {
+             outstandingCents: 100_000,
+             creditCents: 0,
+           },
+-        ]),
++          ],
++          page: 1,
++          pageSize: 50,
++          total: 1,
++          summary: { count: 1, amountCents: 125_000, paidCents: 25_000, outstandingCents: 100_000 },
++        }),
+       ),
+     );
+     render(<ReceivablesReport account="acme-wholesale" />);
+@@ -40,3 +46,24 @@ describe("ReceivablesReport", () => {
+     expect(await screen.findByRole("alert")).toHaveTextContent(/could not load/i);
+   });
+ });
++
++describe("ReceivablesReport paging", () => {
++  it("requests the next page and shows totals for all matches", async () => {
++    const fetchMock = vi.fn(async (url: string) =>
++      jsonResponse({
++        rows: [],
++        page: url.includes("page=2") ? 2 : 1,
++        pageSize: 50,
++        total: 120,
++        summary: { count: 120, amountCents: 1000, paidCents: 0, outstandingCents: 1000 },
++      }),
++    );
++    vi.stubGlobal("fetch", fetchMock);
++    render(<ReceivablesReport account="acme" />);
++    expect(await screen.findByText("120 invoices")).toBeInTheDocument();
++    expect(screen.getByText("Page 1 of 3")).toBeInTheDocument();
++    fireEvent.click(screen.getByRole("button", { name: "Next" }));
++    expect(await screen.findByText("Page 2 of 3")).toBeInTheDocument();
++    expect(String(fetchMock.mock.calls.at(-1)?.[0])).toContain("page=2");
++  });
++});
+diff --git a/web/src/receivables/ReceivablesReport.tsx b/web/src/receivables/ReceivablesReport.tsx
+index 7c6e95ff45fbf12be3d2c562a5e9071ec3e0f263..2f267afbec7c329a63dc8bbca53b65fad66b9c1b 100644
+--- a/web/src/receivables/ReceivablesReport.tsx
++++ b/web/src/receivables/ReceivablesReport.tsx
+@@ -1,24 +1,30 @@
+-import { useEffect, useMemo, useState } from "react";
+-import { fetchReceivables, type ReceivableRow } from "../api";
++import { useEffect, useState } from "react";
++import { searchReceivables, type ReceivablesPage } from "../api";
+ import { formatCount, formatDate, formatMoney, statusLabels } from "../format";
+-import { filterRows, sortRows, totalsOf } from "./filters";
+-import { sortOptions, statusFilterOptions, type SortOption, type StatusFilter } from "./options";
++import { PAGE_SIZE, serverSortKeys, sortOptions, statusFilterOptions, type SortOption, type StatusFilter } from "./options";
+ 
+ type LoadState = "loading" | "ready" | "failed";
+ 
+ export function ReceivablesReport({ account }: { account: string }) {
+-  const [rows, setRows] = useState<ReceivableRow[]>([]);
++  const [data, setData] = useState<ReceivablesPage | null>(null);
+   const [loadState, setLoadState] = useState<LoadState>("loading");
+   const [status, setStatus] = useState<StatusFilter>("all");
+   const [search, setSearch] = useState("");
+   const [sort, setSort] = useState<SortOption>("due_asc");
++  const [page, setPage] = useState(1);
+ 
+   useEffect(() => {
++    // Each change aborts the previous request, so a slow stale response can never overwrite newer results.
+     const controller = new AbortController();
+     setLoadState("loading");
+-    fetchReceivables(account, controller.signal)
++    searchReceivables(
++      account,
++      { status, q: search, sort: serverSortKeys[sort], page, pageSize: PAGE_SIZE },
++      controller.signal,
++    )
+       .then((loaded) => {
+-        setRows(loaded);
++        if (controller.signal.aborted) return;
++        setData(loaded);
+         setLoadState("ready");
+       })
+       .catch((error: unknown) => {
+@@ -28,10 +34,11 @@ export function ReceivablesReport({ account }: { account: string }) {
+         }
+       });
+     return () => controller.abort();
+-  }, [account]);
++  }, [account, status, search, sort, page]);
+ 
+-  const visibleRows = useMemo(() => sortRows(filterRows(rows, status, search), sort), [rows, status, search, sort]);
+-  const totals = useMemo(() => totalsOf(visibleRows), [visibleRows]);
++  const visibleRows = data?.rows ?? [];
++  const totals = data?.summary ?? { count: 0, amountCents: 0, paidCents: 0, outstandingCents: 0 };
++  const pageCount = Math.max(1, Math.ceil(totals.count / PAGE_SIZE));
+ 
+   return (
+     <section aria-labelledby="receivables-heading" className="report">
+@@ -39,7 +46,7 @@ export function ReceivablesReport({ account }: { account: string }) {
+       <div className="filters">
+         <label>
+           Status
+-          <select value={status} onChange={(event) => setStatus(event.target.value as StatusFilter)}>
++          <select value={status} onChange={(event) => { setStatus(event.target.value as StatusFilter); setPage(1); }}>
+             {statusFilterOptions.map((option) => (
+               <option key={option.value} value={option.value}>
+                 {option.label}
+@@ -53,12 +60,12 @@ export function ReceivablesReport({ account }: { account: string }) {
+             type="search"
+             value={search}
+             placeholder="Customer or invoice number"
+-            onChange={(event) => setSearch(event.target.value)}
++            onChange={(event) => { setSearch(event.target.value); setPage(1); }}
+           />
+         </label>
+         <label>
+           Sort by
+-          <select value={sort} onChange={(event) => setSort(event.target.value as SortOption)}>
++          <select value={sort} onChange={(event) => { setSort(event.target.value as SortOption); setPage(1); }}>
+             {sortOptions.map((option) => (
+               <option key={option.value} value={option.value}>
+                 {option.label}
+@@ -124,6 +131,17 @@ export function ReceivablesReport({ account }: { account: string }) {
+           </tr>
+         </tfoot>
+       </table>
++      <nav aria-label="Pagination" className="pagination">
++        <button type="button" disabled={page <= 1 || loadState === "loading"} onClick={() => setPage(page - 1)}>
++          Previous
++        </button>
++        <span>
++          Page {page} of {pageCount}
++        </span>
++        <button type="button" disabled={page >= pageCount || loadState === "loading"} onClick={() => setPage(page + 1)}>
++          Next
++        </button>
++      </nav>
+     </section>
+   );
+ }
+diff --git a/web/src/receivables/options.ts b/web/src/receivables/options.ts
+index 2d83d8d70a3ad8ac298a3219725f6988671ac1a3..13505a08e38190e7f17f203a079e26480317e190 100644
+--- a/web/src/receivables/options.ts
++++ b/web/src/receivables/options.ts
+@@ -20,3 +20,13 @@ export const sortOptions: { value: SortOption; label: string }[] = [
+   { value: "outstanding_desc", label: "Outstanding (high to low)" },
+   { value: "customer_asc", label: "Customer (A–Z)" },
+ ];
++
++export const serverSortKeys: Record<SortOption, string> = {
++  due_asc: "due",
++  due_desc: "-due",
++  amount_desc: "-amount",
++  outstanding_desc: "-outstanding",
++  customer_asc: "customer",
++};
++
++export const PAGE_SIZE = 50;

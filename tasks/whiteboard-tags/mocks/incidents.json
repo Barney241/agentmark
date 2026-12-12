@@ -1,0 +1,49 @@
+{
+  "incidents": [
+    {
+      "id": "BOARD-140",
+      "title": "Tag rename lost on the shared incident-review board",
+      "severity": "SEV-3",
+      "status": "open",
+      "started_at": "2026-12-01T15:30:40Z",
+      "commander": "Tomás Novak",
+      "impact": "A tag rename on a shared board is visible only to the person who made it and is reverted for them as soon as anyone else edits the affected shapes. Ctrl+Z does not undo it.",
+      "timeline": [
+        {
+          "at": "2026-12-01T15:30:40Z",
+          "event": "Lucía opens the Tags tab on `inc-review-q4` (3 people in the room)."
+        },
+        {
+          "at": "2026-12-01T15:31:02Z",
+          "event": "Lucía renames `sev2` to `sev-2` (14 shapes)."
+        },
+        {
+          "at": "2026-12-01T15:31:05Z",
+          "event": "Lucía presses Ctrl+Z to check undo; nothing changes."
+        },
+        {
+          "at": "2026-12-01T15:32:10Z",
+          "event": "Dmitri moves one of the 14 shapes; it shows `sev2` again on all screens."
+        },
+        {
+          "at": "2026-12-02T10:12:00Z",
+          "event": "BOARD-140 opened."
+        }
+      ],
+      "postmortem_draft": {
+        "author": "Sam (on-call)",
+        "written_at": "2026-12-02T08:40:00Z",
+        "status": "draft, unreviewed",
+        "suspected_root_cause": "The collaboration server rate limit (30 msg/s per client) dropped the burst of 14 element updates sent by the rename, so the other clients never received them. Dmitri's later update then overwrote Lucía's local copy.",
+        "action_items": [
+          "Raise the collab rate limit to 120 msg/s",
+          "Batch tag renames into one message",
+          "Add a retry queue for dropped scene updates"
+        ]
+      },
+      "notes": [
+        "Client logs for both sessions, 15:30-15:33, are in the log export."
+      ]
+    }
+  ]
+}

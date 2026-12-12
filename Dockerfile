@@ -7,7 +7,7 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN go test -count=1 -run 'TestOnlyExampleTaskFolderIsHelloAPI' ./test/examples
+RUN go test -count=1 -run 'TestImageContextHoldsOnlyTheExampleTask' ./test/examples
 RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags "-s -w -X main.version=${VERSION} -X main.commit=${COMMIT}" -o /out/agentmarkd ./cmd/agentmarkd
 
 FROM alpine:3.22

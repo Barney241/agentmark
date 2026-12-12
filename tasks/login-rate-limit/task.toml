@@ -1,0 +1,18 @@
+id = "login-rate-limit"
+title = "Stop brute-force sign-in attempts"
+tier = "easy"
+minutes = 20
+tags = ["backend", "go"]
+grade = "tests"
+allowed_paths = ["internal/**", "cmd/**", "README.md"]
+test_cmd = "go test ./..."
+image = "golang:1.27"
+setup = "go mod download"
+setup_minutes = 1
+requires = ["go>=1.27"]
+deps = []
+protected_paths = ["go.mod"]
+
+[[runner]]
+kind = "go"
+dir = "."

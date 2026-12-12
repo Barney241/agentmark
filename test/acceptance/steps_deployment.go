@@ -36,9 +36,9 @@ func (w *world) registerDeployment(sc *godog.ScenarioContext) {
 	sc.Step(`^"agentmarkd --version" prints "([^"]*)"$`, w.imageVersion)
 	sc.Step(`^"/pb_data" exists owned by the agentmark user before VOLUME is declared, so a fresh named volume is writable$`, w.dataVolumeWritable)
 
-	sc.Step(`^"\./agentmark-tasks" is a clone of the private repo github\.com/Barney241/agentmark-tasks$`, w.composeWithPack)
+	sc.Step(`^AGENTMARK_TASKS_PATH is a git checkout of a task pack$`, w.composeWithPack)
 	sc.Step(`^compose mounts it at "/tasks" read-only and AGENTMARK_TASKS_DIR "/tasks" loads its tasks$`, w.composeLoadsPack)
-	sc.Step(`^"\./agentmark-tasks" does not exist$`, w.composeWithoutPack)
+	sc.Step(`^AGENTMARK_TASKS_PATH is an empty folder$`, w.composeWithoutPack)
 	sc.Step(`^agentmarkd starts with only the example task and logs "([^"]*)"$`, w.composeExamplesOnly)
 }
 
@@ -202,7 +202,7 @@ func (w *world) composeLoadsPack() error {
 	if err != nil {
 		return err
 	}
-	if strings.Contains(logs, taskreg.NoPackLogLine) || !strings.Contains(logs, "pack=agentmark-tasks@"+w.packCommit) {
+	if strings.Contains(logs, taskreg.NoPackLogLine) || !strings.Contains(logs, "pack=pack@"+w.packCommit) {
 		return fmt.Errorf("pack not loaded from /tasks:\n%s", logs)
 	}
 	return nil

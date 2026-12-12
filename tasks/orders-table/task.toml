@@ -1,0 +1,18 @@
+id = "orders-table"
+title = "Orders list: fix filtering, sorting and paging, make it keyboard accessible"
+tier = "easy"
+minutes = 25
+tags = ["frontend", "typescript", "react"]
+grade = "tests"
+allowed_paths = ["src/**"]
+test_cmd = "npx vitest run"
+image = "agentmark/task-orders-table:2"
+setup = "npm ci"
+setup_minutes = 1
+requires = ["node>=22.13"]
+deps = ["node_modules"]
+protected_paths = ["package.json", "package-lock.json", "vite.config.ts", "vitest.config.ts", "src/test/setup.ts"]
+
+[[runner]]
+kind = "vitest"
+dir = "."

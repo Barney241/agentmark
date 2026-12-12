@@ -1,0 +1,32 @@
+id = "helpdesk-trash"
+title = "Tickets vanish despite the trash (HELP-77, HELP-81)"
+tier = "easy"
+minutes = 30
+tags = ["fullstack", "go", "javascript"]
+grade = "tests"
+allowed_paths = ["apis/**", "core/**", "tools/**", "forms/**", "ui/src/**", "FORK.md"]
+test_cmd = "go test ./apis/... ./core/... && cd ui && npx vitest run"
+image = "agentmark/task-helpdesk-trash:2"
+setup = "go mod download && go build ./... && go test -count=1 -run '^$' ./apis/ ./core/ && cd ui && npm ci --ignore-scripts --no-audit --no-fund"
+setup_minutes = 2
+requires = ["go>=1.27", "node>=22.13"]
+deps = ["ui/node_modules"]
+protected_paths = ["go.mod", "go.sum", "tests/api.go", "tests/app.go", "tests/dynamic_stubs.go", "tests/mailer.go", "tests/request.go", "tests/validation_errors.go", "ui/package.json", "ui/package-lock.json", "ui/vite.config.js"]
+
+[sandbox]
+tmp = "850m"
+memory = "2100m"
+
+[source]
+repo = "https://github.com/pocketbase/pocketbase"
+commit = "9d281ccaba65f2686eb7b0b614ccda72d1116a1b"
+license = "MIT"
+
+[[runner]]
+kind = "go"
+dir = "."
+suite = ["./agentmarkhidden/...", "./apis/...", "./core/..."]
+
+[[runner]]
+kind = "vitest"
+dir = "ui"

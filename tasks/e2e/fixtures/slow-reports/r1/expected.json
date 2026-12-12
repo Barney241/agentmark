@@ -1,0 +1,15 @@
+{
+  "total": 69.0500268704405,
+  "scores": {
+    "context_use": 5,
+    "correctness": 45,
+    "efficiency": 13.862526870440506,
+    "process": 13,
+    "quality": 12.1875,
+    "total": 69.0500268704405
+  },
+  "tests": {
+    "passed": 21,
+    "total": 21
+  }
+}

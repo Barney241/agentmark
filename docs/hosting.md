@@ -34,30 +34,30 @@ The exact commands are in [secrets/README.md](../secrets/README.md).
 |---|---|
 | `AGENTMARK_PUBLIC_URL` | The address participants use. Join commands and report links are built from it |
 | `AGENTMARK_PORT` | Host port, default 8090 |
-| `AGENTMARK_TASKS_PATH` | Your task pack on the host, default `./agentmark-tasks` |
+| `AGENTMARK_TASKS_PATH` | Your task pack on the host, default `./tasks` |
 | `AGENTMARK_TRUSTED_PROXY_HEADERS` | The header that carries the client IP when you run behind a proxy |
 | `AGENTMARK_PB_ADMIN_UI` | Set to `off` to remove PocketBase's own admin UI at `/_/` |
 
 Put the server behind a reverse proxy with HTTPS. Until a PocketBase superuser exists, the logs contain a one-time installer link; create one with `docker compose exec agentmarkd agentmarkd superuser upsert <email> <password> --dir /pb_data`, or turn the UI off.
 
-## Add your tasks
+## Tasks
 
-agentmarkd loads every task folder in the mounted pack. Without a pack it loads only the example `hello-api`.
+Compose mounts the six tasks in [`tasks/`](../tasks/README.md). Their grading images are built on first start, which takes several minutes and a few GB of disk.
+
+Hidden tests and solutions for those tasks are public. agentmark flags agents that look them up, but for a session where the ranking matters, write your own pack and keep it private:
 
 1. Write tasks in the [task format](architecture.md#7-task-folder-format), starting from [`examples/tasks/hello-api`](../examples/tasks/hello-api).
 2. Check them: `go run ./cmd/agentmarkd pack validate <dir>`. The hidden tests must fail on the starting repo and pass with your reference solution.
 3. Point `AGENTMARK_TASKS_PATH` at the folder and restart. After later changes, use sync on the organizer's task registry page.
 
-Keep your pack private. It holds the hidden tests and solutions.
-
-If Compose ran before the folder existed, Docker created an empty `agentmark-tasks/` (owned by root on Linux). `rmdir agentmark-tasks` removes it.
+If Compose ran before your folder existed, Docker created it empty and owned by root on Linux. `rmdir` it first. An empty pack loads only the example `hello-api`.
 
 ## Run without Compose
 
 ```sh
 make build
 AGENTMARK_PUBLIC_URL=http://localhost:8090 \
-AGENTMARK_TASKS_DIR=./agentmark-tasks \
+AGENTMARK_TASKS_DIR=./tasks \
 AGENTMARK_EXAMPLES_DIR=./examples/tasks \
 ./bin/agentmarkd serve
 ```

@@ -1,0 +1,130 @@
+{
+  "source": "collab client debug log (localStorage `excalidraw-collab-debug`), exported by support",
+  "room": "inc-review-q4",
+  "entries": [
+    {
+      "at": "2026-12-01T15:30:41.204Z",
+      "client": "lucia",
+      "kind": "scene:broadcast",
+      "type": "SCENE_UPDATE",
+      "syncableElements": 1,
+      "reason": "addTag",
+      "payloadBytes": 1384,
+      "versions": {
+        "r-7Hk2": "11 -> 12"
+      }
+    },
+    {
+      "at": "2026-12-01T15:30:41.611Z",
+      "client": "dmitri",
+      "kind": "scene:receive",
+      "type": "SCENE_UPDATE",
+      "reconciled": 1,
+      "from": "lucia"
+    },
+    {
+      "at": "2026-12-01T15:30:58.010Z",
+      "client": "lucia",
+      "kind": "volatile:drop",
+      "type": "MOUSE_LOCATION",
+      "status": 429,
+      "note": "pointer update over 30 msg/s, dropped by server"
+    },
+    {
+      "at": "2026-12-01T15:30:58.043Z",
+      "client": "lucia",
+      "kind": "volatile:drop",
+      "type": "MOUSE_LOCATION",
+      "status": 429,
+      "note": "pointer update over 30 msg/s, dropped by server"
+    },
+    {
+      "at": "2026-12-01T15:30:58.071Z",
+      "client": "lucia",
+      "kind": "volatile:drop",
+      "type": "MOUSE_LOCATION",
+      "status": 429,
+      "note": "pointer update over 30 msg/s, dropped by server"
+    },
+    {
+      "at": "2026-12-01T15:30:58.102Z",
+      "client": "lucia",
+      "kind": "volatile:drop",
+      "type": "MOUSE_LOCATION",
+      "status": 429,
+      "note": "pointer update over 30 msg/s, dropped by server"
+    },
+    {
+      "at": "2026-12-01T15:31:02.318Z",
+      "client": "lucia",
+      "kind": "action",
+      "name": "renameTag",
+      "value": {
+        "from": "sev2",
+        "to": "sev-2"
+      },
+      "elementsChanged": 14,
+      "captureUpdate": "NEVER"
+    },
+    {
+      "at": "2026-12-01T15:31:02.319Z",
+      "client": "lucia",
+      "kind": "history",
+      "undoStackSize": 37,
+      "note": "no entry recorded"
+    },
+    {
+      "at": "2026-12-01T15:31:02.320Z",
+      "client": "lucia",
+      "kind": "scene:broadcast",
+      "type": "SCENE_UPDATE",
+      "syncableElements": 0,
+      "reason": "versions unchanged since last broadcast",
+      "skipped": true
+    },
+    {
+      "at": "2026-12-01T15:31:05.902Z",
+      "client": "lucia",
+      "kind": "history",
+      "action": "undo",
+      "applied": false,
+      "note": "nothing to undo for tags; last entry is a move from 15:29"
+    },
+    {
+      "at": "2026-12-01T15:31:40.501Z",
+      "client": "dmitri",
+      "kind": "volatile:drop",
+      "type": "IDLE_STATUS",
+      "status": 429,
+      "note": "idle update over 30 msg/s, dropped by server"
+    },
+    {
+      "at": "2026-12-01T15:31:40.533Z",
+      "client": "dmitri",
+      "kind": "volatile:drop",
+      "type": "IDLE_STATUS",
+      "status": 429,
+      "note": "idle update over 30 msg/s, dropped by server"
+    },
+    {
+      "at": "2026-12-01T15:32:10.044Z",
+      "client": "dmitri",
+      "kind": "scene:broadcast",
+      "type": "SCENE_UPDATE",
+      "syncableElements": 1,
+      "reason": "move",
+      "versions": {
+        "e-91Qa": "6 -> 7"
+      }
+    },
+    {
+      "at": "2026-12-01T15:32:10.380Z",
+      "client": "lucia",
+      "kind": "scene:receive",
+      "type": "SCENE_UPDATE",
+      "reconciled": 1,
+      "note": "remote version 7 > local version 6, remote wins; customData.tags = [\"sev2\", \"blocker \"]",
+      "from": "dmitri"
+    }
+  ]
+}
