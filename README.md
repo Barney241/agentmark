@@ -103,7 +103,7 @@ Then open <http://localhost:8090/s/BRNO-7K2Q>.
 | [`payments-idempotency`](tasks/payments-idempotency/brief.md) | backend, Traefik fork | medium | Retries through the gateway charge customers twice |
 | [`whiteboard-tags`](tasks/whiteboard-tags/brief.md) | frontend, Excalidraw fork | hard | Renamed tags snap back on shared boards |
 
-Tiers come from blind calibration runs, not guesses; [tasks/README.md](tasks/README.md) has the method and numbers.
+Tiers come from blind calibration runs; [tasks/README.md](tasks/README.md) has the method and numbers.
 
 > [!IMPORTANT]
 > The hidden tests and solutions are in this repo too. agentmark flags agents that look them up, but if the ranking matters, write your own pack and keep it private.

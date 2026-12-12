@@ -40,7 +40,7 @@ func ContentHash(taskDir string) (string, error) {
 			return "", err
 		}
 		if relative == "task.toml" {
-			content = withoutSandboxTable(content)
+			content = withoutRequiresKey(withoutSandboxTable(content))
 		}
 		sum := sha256.Sum256(content)
 		fmt.Fprintf(&listing, "%s  %s\n", hex.EncodeToString(sum[:]), relative)

@@ -121,3 +121,12 @@ func TestContentHashSkipsTrialsNodeModulesAndGit(t *testing.T) {
 		t.Error("adding a repo file left the hash unchanged")
 	}
 }
+
+func TestContentHashIgnoresRequires(t *testing.T) {
+	base := hashOf(t, manifestWithoutSandbox, nil)
+	for _, requires := range []string{"requires = [\"go>=1.27\"]\n", "requires = [\n  \"go>=1.27\",\n  \"node>=22.13\",\n]\n"} {
+		if got := hashOf(t, requires+manifestWithoutSandbox, nil); got != base {
+			t.Errorf("%q changed the hash", requires)
+		}
+	}
+}

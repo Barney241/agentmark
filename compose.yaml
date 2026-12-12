@@ -23,7 +23,7 @@ services:
       interval: 5s
       timeout: 3s
       retries: 12
-      start_period: 5s
+      start_period: 20m
     restart: unless-stopped
 volumes:
   pb_data:

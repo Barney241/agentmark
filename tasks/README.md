@@ -186,7 +186,7 @@ How each run is set up:
 
 | field | meaning |
 |---|---|
-| `task_id`, `tier`, `content_hash`, `calibrated_at` | task id, declared tier, SHA-256 over the task tree excluding `trials/` and the `[sandbox]` table (see below), end of the latest run (RFC3339) |
+| `task_id`, `tier`, `content_hash`, `calibrated_at` | task id, declared tier, SHA-256 over the task tree excluding `trials/`, the `[sandbox]` table and the `requires` key (see below), end of the latest run (RFC3339) |
 | `runs[]` | `id, agent (claude-code or codex), model (resolved id), effort, setup (one-shot or guided), pass_rate, wall_s (integer), turns, tokens {input, cache_write, cache_read, output}, cost_usd, transcript (trials/<run>/ or empty)`, plus extras: `model_alias, harness` (the neutral agent setup), `command, hidden, canary, changed_files, usage, concurrency` |
 | `medians` | `minutes` (median wall time of passing one-shot runs, or all one-shot runs when none pass), `cost_usd`, `turns`, `one_shot_pass_rate` (share of one-shot runs with pass_rate >= 0.8) |
 | `verdict` | `{status: ok or mismatch, reason}`. A run passes at pass_rate >= 0.8. It needs at least 4 one-shot runs over 2 models. Measured tier is the harder of two tiers. The pass-rate tier is easy if >= 0.75 of one-shot runs pass, medium for 0.25 to < 0.75, hard below 0.25. The time tier comes from the median wall time of passing runs: easy under 8 min, medium 8–15 min, hard over 15 min. `ok` means the measured tier equals `tier` and that median falls in 2–30 min |
@@ -198,7 +198,7 @@ Trials run concurrently on one machine (`-parallel`; the published calibrations 
 
 `tokens` for claude is input + cache read + cache write + output. For codex it is input (cached input included) + output.
 
-`content_hash` is the SHA-256 of a listing with one `<sha256 hex>  <path>\n` line per regular file, sorted by relative slash path, skipping the `trials/`, `node_modules/` and `.git` directories. `task.toml` is hashed with its `[sandbox]` table removed as text: drop every line from the one whose trimmed, comment-stripped text is exactly `[sandbox]` up to, but not including, the next line whose trimmed text starts with `[`, or to the end of the file. Grading limits do not change what the agent sees, so tuning `[sandbox]` keeps the hash and the calibration. agentmarkd's taskpack uses the same rule. For a task without `[sandbox]`, this reproduces it:
+`content_hash` is the SHA-256 of a listing with one `<sha256 hex>  <path>\n` line per regular file, sorted by relative slash path, skipping the `trials/`, `node_modules/` and `.git` directories. `task.toml` is hashed with its `[sandbox]` table removed as text: drop every line from the one whose trimmed, comment-stripped text is exactly `[sandbox]` up to, but not including, the next line whose trimmed text starts with `[`, or to the end of the file. Grading limits do not change what the agent sees, so tuning `[sandbox]` keeps the hash and the calibration. The top-level `requires` key is dropped the same way. agentmarkd's taskpack uses the same rules. For a task with neither, this reproduces it:
 
 ```sh
 cd <task-id> && find . -path ./trials -prune -o -path '*/node_modules' -prune -o -name .git -prune -o -type f -printf '%P\0' \
