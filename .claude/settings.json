@@ -1,0 +1,18 @@
+{
+  "sandbox": {
+    "filesystem": {
+      "denyWrite": [
+        "scripts/agent-vault",
+        ".claude/settings.json",
+        ".claude/settings.local.json",
+        ".envrc",
+        ".env",
+        ".env.local",
+        "secrets"
+      ],
+      "denyRead": [
+        "~/.config/agent-vault"
+      ]
+    }
+  }
+}

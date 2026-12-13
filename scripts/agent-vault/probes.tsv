@@ -1,0 +1,1 @@
+default	http	ANTHROPIC_API_KEY	GET	https://api.anthropic.com/v1/models	x-api-key: {p}|anthropic-version: 2023-06-01	-	^2	anthropic
