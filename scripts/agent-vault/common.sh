@@ -39,9 +39,12 @@ agent_vault_profiles() {
 	for file in "$agent_vault_dir"/refs.env "$agent_vault_dir"/refs.*.env; do
 		[ -f "$file" ] || continue
 		name=${file##*/}
-		name=${name#refs.}
-		name=${name%.env}
-		[ "$name" = refs ] && name=default
+		if [ "$name" = refs.env ]; then
+			name=default
+		else
+			name=${name#refs.}
+			name=${name%.env}
+		fi
 		printf '%s\n' "$name"
 	done
 }

@@ -245,6 +245,15 @@ check_env_overrides_ignored() {
 	[ "$seen" != /bin/sh ] && pass bin-env-ignored "AGENT_VAULT_BIN outside /nix/store is ignored" || fail bin-env-ignored "AGENT_VAULT_BIN outside /nix/store was accepted"
 }
 
+listing_has_ref() {
+	local listing=$1 ref=$2
+	if command -v jq >/dev/null; then
+		jq -e --arg ref "$ref" '[(.credentials // [])[], (.databases // [])[]] | any(.ref == $ref)' <<<"$listing" >/dev/null 2>&1
+	else
+		grep -qF -e "\"ref\":\"$ref\"" -e "\"ref\": \"$ref\"" <<<"$listing"
+	fi
+}
+
 check_namespace_listing() {
 	local listing namespace name
 	listing=$(agent_vault_cli status --token-file "$agent_vault_token_file" --json 2>/dev/null) || { fail namespace "agent status failed with the real token"; return; }
@@ -257,7 +266,7 @@ check_namespace_listing() {
 	while IFS= read -r ref; do
 		name=${ref##*/}
 		name=${name//%20/ }
-		grep -q "\"$name\"" <<<"$listing" && pass "listed:$name" "" || fail "listed:$name" "not in the namespace listing"
+		listing_has_ref "$listing" "$ref" && pass "listed:$name" "" || fail "listed:$name" "not in the namespace listing"
 	done < <(agent_vault_all_refs | sed -E 's/^[^=]*=//' | sort -u)
 }
 
