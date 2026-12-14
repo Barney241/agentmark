@@ -31,6 +31,21 @@ safe_url() {
 	[[ $1 =~ $https_re ]]
 }
 
+skipped_by_run() {
+	case " ${AGENT_VAULT_CHECK_SKIPPED:-} " in
+	*" $1 "*) return 0 ;;
+	esac
+	return 1
+}
+
+ref_is_skipped() {
+	local entry
+	while IFS= read -r entry; do
+		[ "${entry#*=}" = "$1" ] && [ -n "$(agent_vault_skipped_reason "${entry%%=*}")" ] && return 0
+	done < <(agent_vault_all_refs)
+	return 1
+}
+
 resolved_by_vault() {
 	case " ${AGENT_VAULT_CHECK_NAMES:-} " in
 	*" $1 "*) return 0 ;;
@@ -139,6 +154,7 @@ check_credential_tunnels() {
 	while IFS= read -r ref; do
 		is_database_ref "$ref" && continue
 		name=${ref%%=*}
+		skipped_by_run "$name" && { skip "tunnel:$name" "skipped by run.sh"; continue; }
 		host=$(credential_host "${ref#*=}") || host=""
 		if [ -z "$host" ]; then
 			fail "tunnel:$name" "no host listed for the credential"
@@ -155,6 +171,7 @@ check_database_modes() {
 	while IFS= read -r ref; do
 		is_database_ref "$ref" || continue
 		name=${ref%%=*}
+		skipped_by_run "$name" && { skip "mode:$name" "skipped by run.sh"; continue; }
 		mode=$(inside_vault_cli status "${agent_vault_token_args[@]}" --json 2>/dev/null | jq -r --arg ref "${ref#*=}" '[.databases[] | select(.ref == $ref) | .access.mode][0] // empty')
 		case $mode in
 		read-only) pass "mode:$name" "database access is read-only" ;;
@@ -244,7 +261,7 @@ inside_vault_cli() {
 }
 
 is_loopback_proxy() {
-	local pattern='^([A-Za-z][A-Za-z0-9+.-]*://)?(127(\.[0-9]{1,3}){3}|localhost|\[::1\])(:[0-9]+)?/?$'
+	local pattern='^([A-Za-z][A-Za-z0-9+.-]*://)?([^/]*@)?(127(\.[0-9]{1,3}){3}|localhost|\[::1\])(:[0-9]+)?/?$'
 	[[ $1 =~ $pattern ]]
 }
 
@@ -308,7 +325,13 @@ check_namespace_listing() {
 	while IFS= read -r ref; do
 		name=${ref##*/}
 		name=${name//%20/ }
-		listing_has_ref "$listing" "$ref" && pass "listed:$name" "" || fail "listed:$name" "not in the namespace listing"
+		if listing_has_ref "$listing" "$ref"; then
+			pass "listed:$name" ""
+		elif ref_is_skipped "$ref"; then
+			skip "listed:$name" "not in the namespace listing, skipped by run.sh"
+		else
+			fail "listed:$name" "not in the namespace listing"
+		fi
 	done < <(agent_vault_all_refs | sed -E 's/^[^=]*=//' | sort -u)
 }
 
@@ -318,7 +341,13 @@ check_run_env() {
 	names=$(agent_vault_all_refs | sed -E 's/=.*//' | tr '\n' ' ')
 	set_names=$(clean_mode_env "$agent_vault_dir/run.sh" "${profile_args[@]}" bash -c 'for n in "$@" HTTPS_PROXY SSL_CERT_FILE NODE_EXTRA_CA_CERTS REQUESTS_CA_BUNDLE; do [ -n "${!n-}" ] && echo "$n"; done' _ $names 2>/dev/null)
 	for name in $names HTTPS_PROXY SSL_CERT_FILE NODE_EXTRA_CA_CERTS REQUESTS_CA_BUNDLE; do
-		if grep -qx "$name" <<<"$set_names"; then
+		if [ -n "$(agent_vault_skipped_reason "$name")" ]; then
+			if grep -qx "$name" <<<"$set_names"; then
+				fail "run:$name" "skipped ($(agent_vault_skipped_reason "$name")) but still set by run.sh"
+			else
+				skip "run:$name" "$(agent_vault_skipped_reason "$name"); left unset by run.sh"
+			fi
+		elif grep -qx "$name" <<<"$set_names"; then
 			pass "run:$name" "set for the command by run.sh"
 		else
 			fail "run:$name" "not set by run.sh"
@@ -349,9 +378,9 @@ check_profile() {
 	agent_vault_use_profile "$profile" || { fail "profile:$profile" "profile file missing"; return; }
 	echo
 	echo "== profile $profile: namespace and env =="
+	agent_vault_resolve
 	check_namespace_listing
 	check_run_env "$profile"
-	agent_vault_resolve
 	while IFS= read -r ref; do
 		[ -z "$ref" ] || refs+=(--ref "$ref")
 	done <<<"$agent_vault_resolved_refs"
@@ -360,7 +389,8 @@ check_profile() {
 		return
 	fi
 	AGENT_VAULT_CHECK_NAMES=$(sed -E 's/=.*//' <<<"$agent_vault_resolved_refs" | tr '\n' ' ')
-	export AGENT_VAULT_CHECK_NAMES
+	AGENT_VAULT_CHECK_SKIPPED=$(agent_vault_skipped_names | tr '\n' ' ')
+	export AGENT_VAULT_CHECK_NAMES AGENT_VAULT_CHECK_SKIPPED
 	[ "$agent_vault_broker" = 1 ] && export_outer_proxy
 	agent_vault_build_run_prefix
 	"${agent_vault_run_prefix[@]}" "${refs[@]}" -- bash "${BASH_SOURCE[0]}" --inside-vault "$profile"
