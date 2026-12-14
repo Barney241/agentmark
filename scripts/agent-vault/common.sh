@@ -11,6 +11,8 @@ esac
 agent_vault_state=out
 agent_vault_attempted=0
 agent_vault_resolved_refs=""
+agent_vault_skipped_refs=""
+agent_vault_listing=""
 agent_vault_refs_file=$agent_vault_dir/refs.env
 
 agent_vault_profile_file() {
@@ -286,26 +288,20 @@ agent_vault_all_refs() {
 	grep -E '^[A-Za-z_][A-Za-z0-9_]*=vault://' "$agent_vault_refs_file"
 }
 
-agent_vault_missing_names() {
-	local ref
-	while IFS= read -r ref; do
-		case $'\n'"$1"$'\n' in
-		*$'\n'"$ref"$'\n'*) ;;
-		*) printf ' %s' "${ref%%=*}" ;;
-		esac
-	done < <(agent_vault_all_refs)
-}
-
 agent_vault_exec_with_refs() {
-	local refs=() ref problem
+	local refs=() ref problem name unset_args=()
 	while IFS= read -r ref; do
 		[ -z "$ref" ] || refs+=(--ref "$ref")
 	done <<<"$agent_vault_resolved_refs"
+	while IFS= read -r name; do
+		[ -z "$name" ] || unset_args+=(-u "$name")
+	done < <(agent_vault_skipped_names)
 	if [ ${#refs[@]} -eq 0 ]; then
 		if agent_vault_required; then
 			echo "agent-vault: no credential resolved (AGENT_VAULT_REQUIRED=1, stopping)" >&2
 			return 1
 		fi
+		[ ${#unset_args[@]} -eq 0 ] || exec env "${unset_args[@]}" "$@"
 		exec "$@"
 	fi
 	if [ "$agent_vault_broker" = 1 ]; then
@@ -313,7 +309,7 @@ agent_vault_exec_with_refs() {
 			agent_vault_degrade "no trusted agent-vault CLI" || return 1
 		else
 			agent_vault_build_run_prefix
-			exec "${agent_vault_run_prefix[@]}" "${refs[@]}" -- "$@"
+			exec env ${unset_args[@]+"${unset_args[@]}"} "${agent_vault_run_prefix[@]}" "${refs[@]}" -- "$@"
 		fi
 		exec "$@"
 	fi
@@ -324,7 +320,7 @@ agent_vault_exec_with_refs() {
 		agent_vault_degrade "no trusted agent-vault CLI or vault address" || return 1
 	else
 		agent_vault_build_run_prefix
-		exec "${agent_vault_run_prefix[@]}" "${refs[@]}" -- "$@"
+		exec env ${unset_args[@]+"${unset_args[@]}"} "${agent_vault_run_prefix[@]}" "${refs[@]}" -- "$@"
 	fi
 	exec "$@"
 }
@@ -342,9 +338,70 @@ listing_has_ref() {
 	fi
 }
 
+agent_vault_ref_kind() {
+	case ${1#vault://*/} in
+	postgres/* | redis/*) echo database ;;
+	*) echo credential ;;
+	esac
+}
+
+agent_vault_load_listing() {
+	[ -n "$agent_vault_listing" ] || agent_vault_listing=$(agent_vault_cli status "${agent_vault_token_args[@]}" --json 2>/dev/null) || agent_vault_listing=""
+	[ -n "$agent_vault_listing" ]
+}
+
+agent_vault_database_listener_up() {
+	command -v jq >/dev/null || return 1
+	jq -e --arg ref "$2" '[(.databases // [])[] | select(.ref == $ref) | .port] | any(type == "number" and . > 0)' <<<"$1" >/dev/null 2>&1
+}
+
+agent_vault_skip_reason() {
+	local ref=$1
+	agent_vault_load_listing || { echo "the vault listing is unavailable"; return 0; }
+	listing_has_ref "$agent_vault_listing" "$ref" || { echo "not granted to this namespace"; return 0; }
+	[ "$(agent_vault_ref_kind "$ref")" = database ] || return 1
+	command -v jq >/dev/null || { echo "jq is not installed, so its database listener cannot be confirmed"; return 0; }
+	agent_vault_database_listener_up "$agent_vault_listing" "$ref" && return 1
+	echo "the vault advertises no database listener for it"
+}
+
+agent_vault_record_skip() {
+	local name=${1%%=*} reason
+	reason=$(agent_vault_skip_reason "${1#*=}") || reason="the vault could not serve it"
+	agent_vault_skipped_refs="$agent_vault_skipped_refs$name"$'\t'"$reason"$'\n'
+	echo "agent-vault: skipped $name: $reason" >&2
+}
+
+agent_vault_skipped_names() {
+	cut -f1 <<<"$agent_vault_skipped_refs" | grep -v '^$' || true
+}
+
+agent_vault_skipped_reason() {
+	awk -F'\t' -v name="$1" '$1 == name { print $2; exit }' <<<"$agent_vault_skipped_refs"
+}
+
+agent_vault_skip_unserved() {
+	local ref served=""
+	agent_vault_load_listing || true
+	for ref in "$@"; do
+		if grep -qxF -- "$ref" <<<"$agent_vault_resolved_refs"; then
+			if [ "$(agent_vault_ref_kind "${ref#*=}")" = database ] && agent_vault_skip_reason "${ref#*=}" >/dev/null; then
+				agent_vault_record_skip "$ref"
+				continue
+			fi
+			served="$served$ref"$'\n'
+		else
+			agent_vault_record_skip "$ref"
+		fi
+	done
+	agent_vault_resolved_refs=$served
+}
+
 agent_vault_resolve() {
-	local refs=() ref status missing listing
+	local refs=() ref status skipped listing
 	agent_vault_resolved_refs=""
+	agent_vault_skipped_refs=""
+	agent_vault_listing=""
 	while IFS= read -r ref; do refs+=("$ref"); done < <(agent_vault_all_refs)
 	if [ ${#refs[@]} -eq 0 ]; then
 		agent_vault_degrade "refs.env lists no credentials"
@@ -357,50 +414,43 @@ agent_vault_resolve() {
 			agent_vault_degrade "$(agent_vault_status_message "$status")"
 			return
 		fi
+		agent_vault_listing=$listing
 		for ref in "${refs[@]}"; do
 			listing_has_ref "$listing" "${ref#*=}" && agent_vault_resolved_refs="$agent_vault_resolved_refs$ref"$'\n'
 		done
-		missing=$(agent_vault_missing_names "$agent_vault_resolved_refs")
-		[ -n "$missing" ] || return 0
-		if agent_vault_required; then
-			agent_vault_resolved_refs=""
-			agent_vault_degrade "not in the vault namespace:$missing"
-			return
-		fi
-		echo "agent-vault: not in the vault namespace, left as they are:$missing" >&2
-		return 0
-	fi
-	agent_vault_can_resolve "${refs[@]}"
-	status=$?
-	if [ "$status" -eq 0 ]; then
-		agent_vault_resolved_refs=$(printf '%s\n' "${refs[@]}")
-		return 0
-	fi
-	case $status in
-	3 | 4 | 124)
-		agent_vault_degrade "$(agent_vault_status_message "$status")"
-		return
-		;;
-	esac
-	for ref in "${refs[@]}"; do
-		agent_vault_can_resolve "$ref"
+	else
+		agent_vault_can_resolve "${refs[@]}"
 		status=$?
-		case $status in
-		0) agent_vault_resolved_refs="$agent_vault_resolved_refs$ref"$'\n' ;;
-		3 | 4 | 124)
-			agent_vault_resolved_refs=""
-			agent_vault_degrade "$(agent_vault_status_message "$status")"
-			return
-			;;
-		esac
-	done
-	missing=$(agent_vault_missing_names "$agent_vault_resolved_refs")
-	[ -n "$missing" ] || return 0
+		if [ "$status" -eq 0 ]; then
+			agent_vault_resolved_refs=$(printf '%s\n' "${refs[@]}")
+		else
+			case $status in
+			3 | 4 | 124)
+				agent_vault_degrade "$(agent_vault_status_message "$status")"
+				return
+				;;
+			esac
+			for ref in "${refs[@]}"; do
+				agent_vault_can_resolve "$ref"
+				status=$?
+				case $status in
+				0) agent_vault_resolved_refs="$agent_vault_resolved_refs$ref"$'\n' ;;
+				3 | 4 | 124)
+					agent_vault_resolved_refs=""
+					agent_vault_degrade "$(agent_vault_status_message "$status")"
+					return
+					;;
+				esac
+			done
+		fi
+	fi
+	agent_vault_skip_unserved "${refs[@]}"
+	[ -n "$agent_vault_skipped_refs" ] || return 0
 	if agent_vault_required; then
+		skipped=$(agent_vault_skipped_names | tr '\n' ' ')
 		agent_vault_resolved_refs=""
-		agent_vault_degrade "not in the vault namespace:$missing"
+		agent_vault_degrade "not usable through the vault: ${skipped% }"
 		return
 	fi
-	echo "agent-vault: not in the vault namespace, left as they are:$missing" >&2
 	return 0
 }
