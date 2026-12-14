@@ -130,7 +130,7 @@ run_probes() {
 
 credential_host() {
 	command -v jq >/dev/null || return 1
-	agent_vault_cli status --token-file "$agent_vault_token_file" --json 2>/dev/null | jq -r --arg ref "$1" '[.credentials[] | select(.ref == $ref) | .host][0] // empty'
+	agent_vault_cli status "${agent_vault_token_args[@]}" --json 2>/dev/null | jq -r --arg ref "$1" '[.credentials[] | select(.ref == $ref) | .host][0] // empty'
 }
 
 check_credential_tunnels() {
@@ -155,7 +155,7 @@ check_database_modes() {
 	while IFS= read -r ref; do
 		is_database_ref "$ref" || continue
 		name=${ref%%=*}
-		mode=$(agent_vault_cli status --token-file "$agent_vault_token_file" --json 2>/dev/null | jq -r --arg ref "${ref#*=}" '[.databases[] | select(.ref == $ref) | .access.mode][0] // empty')
+		mode=$(agent_vault_cli status "${agent_vault_token_args[@]}" --json 2>/dev/null | jq -r --arg ref "${ref#*=}" '[.databases[] | select(.ref == $ref) | .access.mode][0] // empty')
 		case $mode in
 		read-only) pass "mode:$name" "database access is read-only" ;;
 		"") fail "mode:$name" "database not listed for the token" ;;
@@ -185,6 +185,12 @@ inside_vault() {
 check_prerequisites() {
 	local problem
 	command -v curl >/dev/null || { fail prerequisites "curl is missing"; return 1; }
+	if [ "$agent_vault_broker" = 1 ]; then
+		[ -n "$agent_vault_bin" ] || { fail prerequisites "no trusted agent-vault CLI (Nix profile or system paths, or AGENT_VAULT_BIN inside /nix/store)"; return 1; }
+		problem=$(agent_vault_cli broker --self-test 2>&1) || { fail prerequisites "broker self-test failed: ${problem:-no output}"; return 1; }
+		pass prerequisites "broker self-test: ${problem:-ok}"
+		return 0
+	fi
 	[ -e "$agent_vault_token_file" ] || { fail prerequisites "no token file at the configured path (see docs/agent-vault.md)"; return 1; }
 	problem=$(agent_vault_token_problem)
 	[ -z "$problem" ] || { fail token-file "the token file $problem"; return 1; }
@@ -218,6 +224,7 @@ check_opt_out_unchanged() {
 
 check_bad_token() {
 	local scratch status connect code ran
+	[ "$agent_vault_broker" = 1 ] && { skip bad-token "the broker holds the token, nothing to replace in broker mode"; return; }
 	scratch=$(mktemp -d "$agent_vault_token_root/.check.XXXXXX") || { fail bad-token "could not create a scratch directory under $agent_vault_token_root"; return; }
 	(umask 077 && printf 'test-bogus-token\n' >"$scratch/token")
 	agent_vault_cli status --token-file "$scratch/token" >/dev/null 2>&1
@@ -245,18 +252,9 @@ check_env_overrides_ignored() {
 	[ "$seen" != /bin/sh ] && pass bin-env-ignored "AGENT_VAULT_BIN outside /nix/store is ignored" || fail bin-env-ignored "AGENT_VAULT_BIN outside /nix/store was accepted"
 }
 
-listing_has_ref() {
-	local listing=$1 ref=$2
-	if command -v jq >/dev/null; then
-		jq -e --arg ref "$ref" '[(.credentials // [])[], (.databases // [])[]] | any(.ref == $ref)' <<<"$listing" >/dev/null 2>&1
-	else
-		grep -qF -e "\"ref\":\"$ref\"" -e "\"ref\": \"$ref\"" <<<"$listing"
-	fi
-}
-
 check_namespace_listing() {
 	local listing namespace name
-	listing=$(agent_vault_cli status --token-file "$agent_vault_token_file" --json 2>/dev/null) || { fail namespace "agent status failed with the real token"; return; }
+	listing=$(agent_vault_cli status "${agent_vault_token_args[@]}" --json 2>/dev/null) || { fail namespace "agent status failed with the real token"; return; }
 	namespace=$(namespace_of_refs)
 	if grep -q "\"$namespace\"" <<<"$listing"; then
 		pass namespace "token belongs to $namespace"
@@ -274,7 +272,7 @@ check_run_env() {
 	local profile=$1 names set_names name profile_args=()
 	[ "$profile" = default ] || profile_args=(--profile "$profile")
 	names=$(agent_vault_all_refs | sed -E 's/=.*//' | tr '\n' ' ')
-	set_names=$(clean_env AGENT_VAULT_TOKEN_FILE="$agent_vault_token_file" "$agent_vault_dir/run.sh" "${profile_args[@]}" bash -c 'for n in "$@" HTTPS_PROXY SSL_CERT_FILE NODE_EXTRA_CA_CERTS REQUESTS_CA_BUNDLE; do [ -n "${!n-}" ] && echo "$n"; done' _ $names 2>/dev/null)
+	set_names=$(clean_env ${AGENT_VAULT_BROKER:+AGENT_VAULT_BROKER="$AGENT_VAULT_BROKER"} AGENT_VAULT_TOKEN_FILE="$agent_vault_token_file" "$agent_vault_dir/run.sh" "${profile_args[@]}" bash -c 'for n in "$@" HTTPS_PROXY SSL_CERT_FILE NODE_EXTRA_CA_CERTS REQUESTS_CA_BUNDLE; do [ -n "${!n-}" ] && echo "$n"; done' _ $names 2>/dev/null)
 	for name in $names HTTPS_PROXY SSL_CERT_FILE NODE_EXTRA_CA_CERTS REQUESTS_CA_BUNDLE; do
 		if grep -qx "$name" <<<"$set_names"; then
 			pass "run:$name" "set for the command by run.sh"
@@ -305,7 +303,8 @@ check_profile() {
 	fi
 	AGENT_VAULT_CHECK_NAMES=$(sed -E 's/=.*//' <<<"$agent_vault_resolved_refs" | tr '\n' ' ')
 	export AGENT_VAULT_CHECK_NAMES
-	env -u AGENT_VAULT_ADDR -u AGENT_VAULT_TOKEN "$agent_vault_bin" agent run --vault "$agent_vault_addr" --token-file "$agent_vault_token_file" "${refs[@]}" -- bash "${BASH_SOURCE[0]}" --inside-vault "$profile"
+	agent_vault_build_run_prefix
+	"${agent_vault_run_prefix[@]}" "${refs[@]}" -- bash "${BASH_SOURCE[0]}" --inside-vault "$profile"
 	inner=$?
 	[ "$inner" -eq 0 ] || fail "profile:$profile" "the checks through the vault failed"
 }
