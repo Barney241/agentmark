@@ -130,7 +130,7 @@ run_probes() {
 
 credential_host() {
 	command -v jq >/dev/null || return 1
-	agent_vault_cli status "${agent_vault_token_args[@]}" --json 2>/dev/null | jq -r --arg ref "$1" '[.credentials[] | select(.ref == $ref) | .host][0] // empty'
+	inside_vault_cli status "${agent_vault_token_args[@]}" --json 2>/dev/null | jq -r --arg ref "$1" '[.credentials[] | select(.ref == $ref) | .host][0] // empty'
 }
 
 check_credential_tunnels() {
@@ -155,7 +155,7 @@ check_database_modes() {
 	while IFS= read -r ref; do
 		is_database_ref "$ref" || continue
 		name=${ref%%=*}
-		mode=$(agent_vault_cli status "${agent_vault_token_args[@]}" --json 2>/dev/null | jq -r --arg ref "${ref#*=}" '[.databases[] | select(.ref == $ref) | .access.mode][0] // empty')
+		mode=$(inside_vault_cli status "${agent_vault_token_args[@]}" --json 2>/dev/null | jq -r --arg ref "${ref#*=}" '[.databases[] | select(.ref == $ref) | .access.mode][0] // empty')
 		case $mode in
 		read-only) pass "mode:$name" "database access is read-only" ;;
 		"") fail "mode:$name" "database not listed for the token" ;;
@@ -202,6 +202,50 @@ check_prerequisites() {
 
 clean_env() {
 	env -i HOME="${HOME:-}" USER="${USER:-}" PATH="$PATH" ${AGENT_VAULT_BIN:+AGENT_VAULT_BIN="$AGENT_VAULT_BIN"} "$@"
+}
+
+outer_proxy_names=(HTTPS_PROXY HTTP_PROXY NO_PROXY https_proxy http_proxy no_proxy)
+
+clean_mode_env() {
+	local name mode_env=()
+	if [ "$agent_vault_broker" = 1 ]; then
+		mode_env=(AGENT_VAULT_BROKER="$AGENT_VAULT_BROKER")
+		for name in "${outer_proxy_names[@]}"; do
+			[ -z "${!name-}" ] || mode_env+=("$name=${!name}")
+		done
+	else
+		mode_env=(AGENT_VAULT_TOKEN_FILE="$agent_vault_token_file")
+	fi
+	clean_env "${mode_env[@]}" "$@"
+}
+
+export_outer_proxy() {
+	local name
+	for name in "${outer_proxy_names[@]}"; do
+		[ -z "${!name-}" ] || export "AGENT_VAULT_CHECK_OUTER_$name=${!name}"
+	done
+}
+
+restore_outer_proxy() {
+	local name saved
+	for name in "${outer_proxy_names[@]}"; do
+		saved=AGENT_VAULT_CHECK_OUTER_$name
+		unset "$name"
+		[ -z "${!saved-}" ] || export "$name=${!saved}"
+	done
+}
+
+inside_vault_cli() {
+	if [ "$agent_vault_broker" = 1 ]; then
+		(restore_outer_proxy; agent_vault_cli "$@")
+	else
+		agent_vault_cli "$@"
+	fi
+}
+
+is_loopback_proxy() {
+	local pattern='^([A-Za-z][A-Za-z0-9+.-]*://)?(127(\.[0-9]{1,3}){3}|localhost|\[::1\])(:[0-9]+)?/?$'
+	[[ $1 =~ $pattern ]]
 }
 
 without_shell_bookkeeping() {
@@ -272,7 +316,7 @@ check_run_env() {
 	local profile=$1 names set_names name profile_args=()
 	[ "$profile" = default ] || profile_args=(--profile "$profile")
 	names=$(agent_vault_all_refs | sed -E 's/=.*//' | tr '\n' ' ')
-	set_names=$(clean_env ${AGENT_VAULT_BROKER:+AGENT_VAULT_BROKER="$AGENT_VAULT_BROKER"} AGENT_VAULT_TOKEN_FILE="$agent_vault_token_file" "$agent_vault_dir/run.sh" "${profile_args[@]}" bash -c 'for n in "$@" HTTPS_PROXY SSL_CERT_FILE NODE_EXTRA_CA_CERTS REQUESTS_CA_BUNDLE; do [ -n "${!n-}" ] && echo "$n"; done' _ $names 2>/dev/null)
+	set_names=$(clean_mode_env "$agent_vault_dir/run.sh" "${profile_args[@]}" bash -c 'for n in "$@" HTTPS_PROXY SSL_CERT_FILE NODE_EXTRA_CA_CERTS REQUESTS_CA_BUNDLE; do [ -n "${!n-}" ] && echo "$n"; done' _ $names 2>/dev/null)
 	for name in $names HTTPS_PROXY SSL_CERT_FILE NODE_EXTRA_CA_CERTS REQUESTS_CA_BUNDLE; do
 		if grep -qx "$name" <<<"$set_names"; then
 			pass "run:$name" "set for the command by run.sh"
@@ -283,7 +327,21 @@ check_run_env() {
 }
 
 check_no_global_proxy() {
-	[ -z "${HTTPS_PROXY-}${https_proxy-}" ] && pass "no-global-proxy" "HTTPS_PROXY is not exported in this shell" || fail "no-global-proxy" "HTTPS_PROXY is exported in this shell; it must only exist inside run.sh"
+	local value sandbox_proxy=0
+	for value in "${HTTPS_PROXY-}" "${https_proxy-}"; do
+		[ -n "$value" ] || continue
+		if [ "$agent_vault_broker" = 1 ] && is_loopback_proxy "$value"; then
+			sandbox_proxy=1
+			continue
+		fi
+		fail "no-global-proxy" "HTTPS_PROXY is exported in this shell; it must only exist inside run.sh"
+		return
+	done
+	if [ "$sandbox_proxy" = 1 ]; then
+		pass "no-global-proxy" "HTTPS_PROXY is only the loopback proxy of the sandbox"
+	else
+		pass "no-global-proxy" "HTTPS_PROXY is not exported in this shell"
+	fi
 }
 
 check_profile() {
@@ -303,6 +361,7 @@ check_profile() {
 	fi
 	AGENT_VAULT_CHECK_NAMES=$(sed -E 's/=.*//' <<<"$agent_vault_resolved_refs" | tr '\n' ' ')
 	export AGENT_VAULT_CHECK_NAMES
+	[ "$agent_vault_broker" = 1 ] && export_outer_proxy
 	agent_vault_build_run_prefix
 	"${agent_vault_run_prefix[@]}" "${refs[@]}" -- bash "${BASH_SOURCE[0]}" --inside-vault "$profile"
 	inner=$?
@@ -326,7 +385,9 @@ outside_vault() {
 	[ "$failed" -eq 0 ]
 }
 
-case ${1:-} in
---inside-vault) inside_vault "${2:-default}" ;;
-*) outside_vault ;;
-esac
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+	case ${1:-} in
+	--inside-vault) inside_vault "${2:-default}" ;;
+	*) outside_vault ;;
+	esac
+fi
