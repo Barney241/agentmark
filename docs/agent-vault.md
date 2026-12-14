@@ -46,6 +46,16 @@ Without the token and address, `run.sh` runs the command unchanged (byte-identic
 
 `.claude/settings.json` denies writes to `scripts/agent-vault`, the settings files, the env files and `secrets/`, and denies reads of `~/.config/agent-vault`. An agent cannot repoint the wiring or read the token.
 
+### Broker mode
+
+A sandboxed command cannot read the token file or dial the vault. When the host runs a broker for the sandbox, it sets `AGENT_VAULT_BROKER=127.0.0.1:<port>` and the broker adds the token on the host side. The scripts switch to broker mode when `AGENT_VAULT_BROKER` is set and no token file is readable:
+
+- `check.sh` runs `agent-vault agent broker --self-test` as its prerequisite check and skips the bad-token checks.
+- `run.sh` and `check.sh` call `agent-vault agent status|run` without `--token-file`, and the vault address file is not needed.
+- Databases are reachable only inside `run.sh`, because `agent env` refuses database refs in broker mode and `agent run` gives them loopback forwarder URLs.
+
+With a readable token file, the scripts behave as before.
+
 ## Failure modes
 
 | Situation | Result |

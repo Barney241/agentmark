@@ -154,9 +154,18 @@ if [ -n "${AGENT_VAULT_TOKEN_FILE:-}" ]; then
 	esac
 fi
 
+agent_vault_broker=0
+agent_vault_token_args=(--token-file "$agent_vault_token_file")
+if [ -n "${AGENT_VAULT_BROKER:-}" ] && [ ! -r "$agent_vault_token_file" ]; then
+	agent_vault_broker=1
+	agent_vault_token_args=()
+fi
+
 agent_vault_bin=""
 agent_vault_addr=""
-if [ -e "$agent_vault_token_file" ] || [ -L "$agent_vault_token_file" ]; then
+if [ "$agent_vault_broker" = 1 ]; then
+	agent_vault_bin=$(agent_vault_pick_bin)
+elif [ -e "$agent_vault_token_file" ] || [ -L "$agent_vault_token_file" ]; then
 	agent_vault_bin=$(agent_vault_pick_bin)
 	agent_vault_addr=$(agent_vault_read_addr || true)
 fi
@@ -192,14 +201,22 @@ agent_vault_run_with_deadline() {
 }
 
 agent_vault_cli() {
-	local timeout_bin subcommand=$1
+	local timeout_bin subcommand=$1 vault_args=()
 	shift
+	[ "$agent_vault_broker" = 1 ] || vault_args=(--vault "$agent_vault_addr")
 	timeout_bin=$(agent_vault_find timeout || agent_vault_find gtimeout || true)
 	if [ -n "$timeout_bin" ]; then
-		"$timeout_bin" "$agent_vault_timeout_seconds" env -u AGENT_VAULT_ADDR -u AGENT_VAULT_TOKEN "$agent_vault_bin" agent "$subcommand" --vault "$agent_vault_addr" "$@"
+		"$timeout_bin" "$agent_vault_timeout_seconds" env -u AGENT_VAULT_ADDR -u AGENT_VAULT_TOKEN "$agent_vault_bin" agent "$subcommand" "${vault_args[@]}" "$@"
 	else
-		agent_vault_run_with_deadline env -u AGENT_VAULT_ADDR -u AGENT_VAULT_TOKEN "$agent_vault_bin" agent "$subcommand" --vault "$agent_vault_addr" "$@"
+		agent_vault_run_with_deadline env -u AGENT_VAULT_ADDR -u AGENT_VAULT_TOKEN "$agent_vault_bin" agent "$subcommand" "${vault_args[@]}" "$@"
 	fi
+}
+
+agent_vault_run_prefix=()
+
+agent_vault_build_run_prefix() {
+	agent_vault_run_prefix=(env -u AGENT_VAULT_ADDR -u AGENT_VAULT_TOKEN "$agent_vault_bin" agent run)
+	[ "$agent_vault_broker" = 1 ] || agent_vault_run_prefix+=(--vault "$agent_vault_addr" "${agent_vault_token_args[@]}")
 }
 
 agent_vault_status_message() {
@@ -218,6 +235,21 @@ agent_vault_token_problem() {
 agent_vault_activate() {
 	local problem status
 	agent_vault_state=out
+	if [ "$agent_vault_broker" = 1 ]; then
+		agent_vault_attempted=1
+		if [ -z "$agent_vault_bin" ]; then
+			agent_vault_degrade "AGENT_VAULT_BROKER is set but no trusted agent-vault CLI was found (Nix profile or system paths only; none under the repo or a temp dir)"
+			return
+		fi
+		agent_vault_cli broker --self-test >/dev/null 2>&1
+		status=$?
+		if [ "$status" -eq 0 ]; then
+			agent_vault_state=active
+			return 0
+		fi
+		agent_vault_degrade "the broker self-test failed: $(agent_vault_status_message "$status")"
+		return
+	fi
 	if [ ! -e "$agent_vault_token_file" ] && [ ! -L "$agent_vault_token_file" ]; then
 		agent_vault_required || return 0
 		agent_vault_attempted=1
@@ -276,28 +308,67 @@ agent_vault_exec_with_refs() {
 		fi
 		exec "$@"
 	fi
+	if [ "$agent_vault_broker" = 1 ]; then
+		if [ -z "$agent_vault_bin" ]; then
+			agent_vault_degrade "no trusted agent-vault CLI" || return 1
+		else
+			agent_vault_build_run_prefix
+			exec "${agent_vault_run_prefix[@]}" "${refs[@]}" -- "$@"
+		fi
+		exec "$@"
+	fi
 	problem=$(agent_vault_token_problem)
 	if [ -n "$problem" ]; then
 		agent_vault_degrade "the token file $problem" || return 1
 	elif [ -z "$agent_vault_bin" ] || [ -z "$agent_vault_addr" ]; then
 		agent_vault_degrade "no trusted agent-vault CLI or vault address" || return 1
 	else
-		exec env -u AGENT_VAULT_ADDR -u AGENT_VAULT_TOKEN "$agent_vault_bin" agent run --vault "$agent_vault_addr" --token-file "$agent_vault_token_file" "${refs[@]}" -- "$@"
+		agent_vault_build_run_prefix
+		exec "${agent_vault_run_prefix[@]}" "${refs[@]}" -- "$@"
 	fi
 	exec "$@"
 }
 
 agent_vault_can_resolve() {
-	agent_vault_cli env --token-file "$agent_vault_token_file" --format json "$@" >/dev/null 2>&1
+	agent_vault_cli env "${agent_vault_token_args[@]}" --format json "$@" >/dev/null 2>&1
+}
+
+listing_has_ref() {
+	local listing=$1 ref=$2
+	if command -v jq >/dev/null; then
+		jq -e --arg ref "$ref" '[(.credentials // [])[], (.databases // [])[]] | any(.ref == $ref)' <<<"$listing" >/dev/null 2>&1
+	else
+		grep -qF -e "\"ref\":\"$ref\"" -e "\"ref\": \"$ref\"" <<<"$listing"
+	fi
 }
 
 agent_vault_resolve() {
-	local refs=() ref status missing
+	local refs=() ref status missing listing
 	agent_vault_resolved_refs=""
 	while IFS= read -r ref; do refs+=("$ref"); done < <(agent_vault_all_refs)
 	if [ ${#refs[@]} -eq 0 ]; then
 		agent_vault_degrade "refs.env lists no credentials"
 		return
+	fi
+	if [ "$agent_vault_broker" = 1 ]; then
+		listing=$(agent_vault_cli status "${agent_vault_token_args[@]}" --json 2>/dev/null)
+		status=$?
+		if [ "$status" -ne 0 ]; then
+			agent_vault_degrade "$(agent_vault_status_message "$status")"
+			return
+		fi
+		for ref in "${refs[@]}"; do
+			listing_has_ref "$listing" "${ref#*=}" && agent_vault_resolved_refs="$agent_vault_resolved_refs$ref"$'\n'
+		done
+		missing=$(agent_vault_missing_names "$agent_vault_resolved_refs")
+		[ -n "$missing" ] || return 0
+		if agent_vault_required; then
+			agent_vault_resolved_refs=""
+			agent_vault_degrade "not in the vault namespace:$missing"
+			return
+		fi
+		echo "agent-vault: not in the vault namespace, left as they are:$missing" >&2
+		return 0
 	fi
 	agent_vault_can_resolve "${refs[@]}"
 	status=$?
